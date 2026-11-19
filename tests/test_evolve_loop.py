@@ -2,8 +2,10 @@
 claude, no model. A stub stands in for the agent session; the evaluator and the hidden-test step are the real boxed
 ones (bubblewrap)."""
 import dataclasses
+import hashlib
 import importlib.util
 import json
+import os
 import shutil
 import sys
 import time
@@ -59,8 +61,8 @@ class Stub:
         self.clock, self.script, self.cost_s, self.tokens, self.calls = clock, script, cost_s, tokens, []
         self.before, self.after, self.plans, self.extra = before, after, plans, extra or {}
 
-    def run(self, name, prompt, repo, timeout):
-        call = {"name": name, "prompt": prompt, "repo": repo, "timeout": timeout, "t": self.clock.t}
+    def run(self, name, prompt, repo, timeout, read_only=False):
+        call = {"name": name, "prompt": prompt, "repo": repo, "timeout": timeout, "t": self.clock.t, "read_only": read_only}
         self.calls.append(call)
         if self.before:
             self.before(call)
@@ -80,9 +82,10 @@ class Stub:
 
 def cfg(**over):
     """The shipped config with a 10 s candidate and a 10 s plan turn, as the stub's sessions cost: 60 s pay for the
-    plan turn and 5 slots, so 4 candidates and one refinement round."""
+    plan turn and 5 slots, so 4 candidates and one refinement round. The loop's tests run without the stop at the
+    first pass (N5 G622 c) unless they set it: its own tests do."""
     base = dict(budget_s=60.0, tokens_per_candidate=100.0, tokens_per_s=10.0, tokens_per_plan=100.0,
-                eval_s_per_candidate=0.0, min_session_s=5.0)
+                eval_s_per_candidate=0.0, min_session_s=5.0, stop_at_first_shipped_pass=False)
     return dataclasses.replace(evolve.load_config(HERE / "config.json"), **{**base, **over})
 
 
@@ -108,6 +111,7 @@ def by_approach(c, codes, refine=None):
                 refine(prompt, repo)
         elif isinstance(a, int) and codes[a] is not None:
             for name, text in (codes[a] if isinstance(codes[a], dict) else {"calc.py": codes[a]}).items():
+                (repo / name).parent.mkdir(parents=True, exist_ok=True)
                 (repo / name).write_text(text)
     return script
 
@@ -277,7 +281,7 @@ def test_evaluated_code_cannot_write_outside_its_copy(tmp_path):
 # ---------------------------------------------------------------- the loop
 
 def test_evolve_generates_by_approach_rejects_ranks_and_records_everything(tmp_path):
-    c = cfg()
+    c = cfg(max_refine_rounds=0, candidates_max=4)  # generation 0 only: refinement has its own tests
     row, stub = evolved(tmp_path, c, by_approach(c, [LONG, GOOD, BROKEN, WRONG]), ruff=evolve.find_ruff())
     cands = row["candidates"]
     # the plan turn gave no plan line: the fixed approaches, and the record says so
@@ -288,9 +292,9 @@ def test_evolve_generates_by_approach_rejects_ranks_and_records_everything(tmp_p
     assert [x["generation"] for x in cands] == [0, 0, 0, 0] and [x["parent"] for x in cands] == [None] * 4
     assert [x["kept"] for x in cands] == [True, True, False, False]
     assert "byte-compile" in cands[2]["why"][0] and "tests" in cands[3]["why"][0]
-    # both pass the shipped test and behave alike: the smaller diff wins; a candidate passes, so nothing is refined
+    # both pass the shipped test and behave alike: the smaller diff wins
     assert cands[0]["diff_lines"] > cands[1]["diff_lines"] == 2 and row["final"] == 1
-    assert row["stop_reason"].startswith("a candidate passes every check")
+    assert row["stop_reason"].startswith("no refinement left")
     assert cands[0]["prompt"].startswith(TASK["prompt"]) and c.approaches[0][1] in cands[0]["prompt"]
     assert (row["candidate_count"], row["generations"], row["sessions"]) == (4, 1, 5)
     assert (row["distinct_diffs"], row["distinct_behaviours"]) == (4, 3)  # two pass, one does not compile, one fails
@@ -352,7 +356,7 @@ def test_a_failing_best_is_refined_once_with_the_evaluator_output(tmp_path):
     assert [x["kept"] for x in cands] == [False, False, False, False, True]
     assert cands[2]["why"] == ["no change to the task's files"]
     assert (cands[4]["parent"], cands[4]["generation"], cands[4]["approach"]) == (0, 1, "refine") and "7 != 6" in seen[0]
-    assert row["final"] == 4 and row["success"] and row["stop_reason"].startswith("a candidate passes every check")
+    assert row["final"] == 4 and row["success"] and row["stop_reason"] == "budget spent"
     assert len(seen) == 1 and row["wall_s"] == 60.0
 
 
@@ -381,7 +385,7 @@ def test_nothing_is_refined_without_a_concrete_failure(tmp_path):
     row, stub = evolved(tmp_path, c, by_approach(c, [WRONG, None, WRONG, None]), task=NOTEST)
     assert row["candidate_count"] == 4 and row["generations"] == 1 and len(stub.calls) == 5
     assert row["evaluator_class"] == "byte-compile and lint only" and row["success"] is False
-    assert row["stop_reason"].startswith("a candidate passes every check")
+    assert row["stop_reason"].startswith("no refinement left")
     row, _ = evolved(tmp_path / "u", c, by_approach(c, [None, None, None, None]), task=NOTEST)
     assert [x["why"] for x in row["candidates"]] == [["no change to the task's files"]] * 4
     assert row["candidate_count"] == 4 and row["stop_reason"].startswith("no refinement left")
@@ -429,7 +433,7 @@ FLAKY = ("import os\nimport unittest\n\n\nclass F(unittest.TestCase):\n    def t
 
 
 def test_a_shipped_test_with_unstable_results_is_excluded_and_recorded(tmp_path):
-    c = cfg()
+    c = cfg(max_refine_rounds=0, candidates_max=4)  # generation 0 only: refinement has its own tests
     task = {**TASK, "name": "flaky", "files": {**TASK["files"], "test_flaky.py": FLAKY}}
     row, _ = evolved(tmp_path, c, by_approach(c, [GOOD, WRONG, GOOD, GOOD]), task=task)
     assert row["flaky_tests"] == ["test_flaky.F.test_cwd"]  # it passed in the first run of the untouched tree only
@@ -624,7 +628,7 @@ def test_hidden_tests_are_never_in_a_candidate_or_evaluator_directory_or_a_promp
 
 def test_the_loop_receives_no_hidden_field():
     p = evolve.public(HIDDEN_TASKS[0])
-    assert {f.name for f in dataclasses.fields(p)} == {"name", "prompt", "files"}
+    assert {f.name for f in dataclasses.fields(p)} == {"name", "prompt", "files", "editable"}
     blob = repr(p).encode()
     assert not [n for n in evolve.hidden_needles(SUITE, cfg().leak_line_min_chars, True) if n in blob]
     with pytest.raises(dataclasses.FrozenInstanceError):
@@ -773,7 +777,7 @@ def test_g566_no_evaluation_starts_after_the_deadline_and_the_overrun_is_recorde
 
         monkeypatch.setattr(evolve, "evaluate", slow)
         if mutant:  # the loop without its deadline check: the evaluator is called whatever is left
-            monkeypatch.setattr(evolve, "timed_evaluate", lambda left, *a: evolve.evaluate(*a))
+            monkeypatch.setattr(evolve, "timed_evaluate", lambda left, *a, **k: evolve.evaluate(*a, **k))
         def script(prompt, repo, c=c):
             if approach_of(c, prompt) != "plan":
                 (repo / "calc.py").write_text(WRONG)
@@ -1200,7 +1204,7 @@ def test_the_manifest_is_complete_and_a_record_missing_a_field_is_refused(tmp_pa
 
 
 def test_every_candidate_records_the_evidence_that_selected_it(tmp_path):
-    c = cfg()
+    c = cfg(max_refine_rounds=0, candidates_max=4)  # generation 0 only: refinement has its own tests
     assert set(evolve.EVIDENCE.values()) == {"shipped tests", "model-written tests", "compile and lint only"}
     # a task with no shipped test: one candidate brings a test of its own (it passes on the untouched tree too, so it
     # is no vote for the others), the others bring none
@@ -1655,11 +1659,11 @@ class Unreadable:
 
 
 def stub_run(top, monkeypatch, arm="baseline", tasks=None, starts=("ok",), server_log="ready\n", windows=None,
-             engine="fake"):
+             engine="fake", stacks=None, cmd=None, image=None):
     """cmd_run on the dry-run set with no server and no client: e2e1.stack yields a stand-in (starts: each bring-up
     in turn, 'ok' or 'fail', the way start_server fails), the sessions are a Stub that edits nothing. tasks: the
-    dry-run set as cmd_run loads it. windows: what the device-memory sampler gives, call by call. Returns the record
-    and the work directory."""
+    dry-run set as cmd_run loads it. windows: what the device-memory sampler gives, call by call. stacks: a list that
+    gets each bring-up's (engine, thinking). Returns the record and the work directory."""
     import argparse
     import contextlib
     from types import SimpleNamespace
@@ -1668,7 +1672,10 @@ def stub_run(top, monkeypatch, arm="baseline", tasks=None, starts=("ok",), serve
     starts = list(starts)
     readings = iter(windows or ())
 
-    def stack(engine, work, fake_text, claude):
+    def stack(engine, work, fake_text, claude, thinking="off"):
+        if stacks is not None:
+            stacks.append((engine, thinking))
+
         @contextlib.contextmanager
         def cm():
             log = work / "server.err"
@@ -1676,15 +1683,17 @@ def stub_run(top, monkeypatch, arm="baseline", tasks=None, starts=("ok",), serve
             if starts.pop(0) == "fail":
                 raise e2e1.ServerStartFailure("carthage-server exited rc 1: CUDA error: device lost", [sys.executable])
             vram = SimpleNamespace(window=lambda: next(readings)) if windows else None
-            yield SimpleNamespace(cmd=[sys.executable], log=log, server_rc=None, peak_vram_mib=None, vram=vram)
+            checked = image or ({"path": os.path.realpath(sys.executable), "sha256": "e" * 64} if engine == "kat" else None)
+            yield SimpleNamespace(cmd=cmd or [sys.executable], log=log, server_rc=None, peak_vram_mib=None, vram=vram,
+                                  image=checked)
         return cm()
 
     class Sessions:
         def __init__(self, st, variant):
             self.stub = Stub(Clock(), lambda prompt, repo: None)
 
-        def run(self, name, prompt, repo, timeout):
-            return self.stub.run(name, prompt, repo, timeout)
+        def run(self, name, prompt, repo, timeout, read_only=False):
+            return self.stub.run(name, prompt, repo, timeout, read_only)
 
         def failure(self):
             return None
@@ -2050,3 +2059,380 @@ def test_a_work_directory_directly_under_tmp_is_refused_before_anything_runs(wor
     assert not Path(work).exists() and not Path(work + ".json").exists() and started == []
     readme = (HERE / "README.md").read_text()
     assert "--work /tmp/Q/" not in readme and "/var/tmp/carthage-e2e/base1" in readme
+
+
+# ---------------------------------------------------------------- N5 G621 a / c and G622 a / b / c (the stage 7 preflight)
+
+DRY = {t["name"]: t for t in evolve.dry_suite(evolve.load_config(HERE / "config.json"))[0]}
+PARITY = DRY["dryparity"]
+PARITY_FIX = {"dryparity_mod.py": PARITY["solution"]["dryparity_mod.py"]}
+# the preflight's c2 (tests-first): the fix and 21 more lines in the shipped test file, so two shipped tests passed
+PARITY_MORE = {**PARITY_FIX, "test_dryparity_mod.py": PARITY["files"]["test_dryparity_mod.py"] + "".join(
+    f"\n    def test_more_{i}(self):\n        self.assertTrue(dryparity_mod.dryrun_is_even({2 * i}))\n"
+    "        self.assertFalse(dryparity_mod.dryrun_is_even(1))\n" for i in range(5)) + "\n"}
+
+
+def test_g622_a_a_candidate_that_adds_to_a_shipped_test_is_rejected_and_never_the_final(tmp_path):
+    c = cfg(max_refine_rounds=0)  # generation 0 only, as in the preflight's row
+    row, _ = evolved(tmp_path, c, by_approach(c, [PARITY_FIX, PARITY_FIX, PARITY_MORE, PARITY_FIX]), task=PARITY)
+    cands = row["candidates"]
+    assert cands[2]["diff_lines"] > 20 and [x["kept"] for x in cands] == [True, True, False, True]
+    assert "test_dryparity_mod.py was edited" in " ".join(cands[2]["why"])
+    # ranked on its own code only: the shipped test file as shipped, the lines it added are not counted
+    assert cands[2]["eval"]["tests"]["shipped"] == {"run": 1, "passed": 1, "bad": 0, "skipped": 0}
+    assert row["final"] == 0 and row["success"], (row["final"], row["why"])
+    # the scorer fails that tree for the same reason
+    assert e2e1.check_hidden(PARITY, tmp_path / "w" / "cand" / "dryparity" / "c2") == (False, "test_dryparity_mod.py was edited")
+    # and it is never the final, even where no other candidate is kept
+    row, _ = evolved(tmp_path / "alone", c, by_approach(c, [None, None, PARITY_MORE, None]), task=PARITY)
+    assert row["final"] != 2 and not row["candidates"][2]["kept"]
+
+
+def test_g622_a_no_reference_solution_edits_a_shipped_test():
+    """The loop rejects an edit of any test file a task ships: no task of either set needs one (a task that did would
+    be one the search arm cannot keep a candidate for, so it must be seen here first)."""
+    tasks = [*SUITE, *DRY.values()]
+    assert len(tasks) == 35
+    for t in tasks:
+        shipped = {n for n in t["files"] if evolve.re.fullmatch(r"test.*\.py", Path(n).name)}
+        assert not shipped & set(t["solution"]), t["name"]
+
+
+def test_g622_a_the_loop_applies_the_scorers_own_rule(tmp_path, monkeypatch):
+    calls = []
+    real = e2e1.edited
+    monkeypatch.setattr(e2e1, "edited", lambda repo, files, names: calls.append(sorted(names)) or real(repo, files, names))
+    c = cfg()
+    evolved(tmp_path, c, by_approach(c, [GOOD, GOOD, GOOD, GOOD]))
+    # the loop's four candidates, on the shipped test file; then the scorer, on the files the task protects (none here)
+    assert calls == [["test_calc.py"]] * 4 + [[]]
+
+
+def test_g622_a_an_attempt_that_edits_a_shipped_test_is_told_so_and_is_no_pass(tmp_path):
+    c = cfg(stop_at_first_shipped_pass=True)
+    clock = Clock()
+    prompts = []
+
+    def script(prompt, repo):
+        prompts.append(prompt)
+        (repo / "calc.py").write_text(GOOD)
+        if len(prompts) == 1:
+            (repo / "test_calc.py").write_text(TEST + "# mine\n")
+        else:
+            (repo / "test_calc.py").write_text(TEST)
+
+    row = evolve.run_arm([TASK], evolve.arm_of("baseline", c), c, Stub(clock, script), tmp_path / "w", clock, None)[0]
+    assert len(prompts) == 2 and c.refine_failing in prompts[1] and "test_calc.py was edited" in prompts[1]
+    assert [x["kept"] for x in row["candidates"]] == [False, True] and row["final"] == 1 and row["success"]
+
+
+def test_g622_b_the_plan_turn_runs_read_only_and_only_it(tmp_path):
+    from types import SimpleNamespace
+    c = cfg(max_refine_rounds=0)
+    row, stub = evolved(tmp_path, c, by_approach(c, [GOOD, None, None, None]))
+    assert [x["read_only"] for x in stub.calls] == [True, False, False, False, False]
+    assert row["plan_turn"]["read_only"] is True and row["plan_turn"]["edited_the_tree"] is False
+    # the harness's sessions pass it to the box (e2e1.sandbox_cmd binds the tree read-only: tests/test_e2e1_harness.py)
+    seen = []
+    st = SimpleNamespace(work=tmp_path, env=lambda home, variant: {}, session=lambda *a, **k: seen.append(k) or {})
+    sessions = evolve.ClaudeSessions(st, ())
+    sessions.run("x_plan", "p", tmp_path, 5.0, read_only=True)
+    sessions.run("x_c0", "p", tmp_path, 5.0)
+    assert [(k["read_only"], k["scored"]) for k in seen] == [(True, False), (False, False)]
+
+
+@pytest.mark.parametrize("stop", [True, False])
+def test_g622_c_both_arms_stop_at_their_first_attempt_that_passes_when_the_config_says_so(tmp_path, stop):
+    c = cfg(stop_at_first_shipped_pass=stop)
+    clock = Clock()
+    base = Stub(clock, lambda prompt, repo: (repo / "calc.py").write_text(GOOD) and None)
+    row = evolve.run_arm([TASK], evolve.arm_of("baseline", c), c, base, tmp_path / "b", clock, None)[0]
+    # the baseline: one session after a first attempt that passes, not a second one that changes nothing
+    assert len(base.calls) == (1 if stop else 2) and row["final"] == len(base.calls) - 1 and row["success"]
+    assert row["stop_reason"].startswith("stopped at the first attempt that passes" if stop else "converged")
+    # the search arm, alike: the plan turn, a failing candidate, the first that passes, then nothing more; with the
+    # rule off, all four and the failing one's refinement (a pass beside it stops nothing: Codex, G622 review)
+    row, stub = evolved(tmp_path / "e", c, by_approach(c, [WRONG, GOOD, LONG, GOOD]))
+    assert len(stub.calls) == (3 if stop else 6) and row["candidate_count"] == (2 if stop else 5)
+    assert row["final"] == 1 and row["success"]
+    if stop:
+        assert row["stop_reason"].startswith("stopped at the first attempt that passes")
+    # without a shipped test a tree that compiles is no pass: both arms run their attempts as with the rule off
+    clock = Clock()
+    base = Stub(clock, lambda prompt, repo: (repo / "calc.py").write_text(GOOD) and None)
+    row = evolve.run_arm([NOTEST], evolve.arm_of("baseline", c), c, base, tmp_path / "n", clock, None)[0]
+    assert len(base.calls) == 2 and row["stop_reason"].startswith("converged")
+    # the search arm: clean candidates beside a failing one stop nothing, the failing one is refined (N5 G622 c, Codex 4)
+    c = cfg(stop_at_first_shipped_pass=stop, budget_s=1000.0, candidates_max=4)
+    codes = [GOOD, {"calc.py": WRONG3, "test_real.py": VOTE9}, GOOD, LONG]
+    row, stub = evolved(tmp_path / "ne", c, by_approach(c, codes, lambda prompt, repo: (repo / "calc.py").write_text(GOOD)),
+                        task=NOTEST)
+    cands = row["candidates"]
+    assert [x["kept"] for x in cands[:4]] == [True] * 4 and not evolve.clean(cands[1])
+    assert [(x["parent"], x["generation"]) for x in cands[4:]] == [(1, 1)], [(x["parent"], x["generation"]) for x in cands]
+    assert not row["stop_reason"].startswith("stopped at the first attempt")
+
+
+SKIPPED = TEST.replace("    def test_mul", "    @unittest.skip('later')\n    def test_mul")
+
+
+@pytest.mark.parametrize("arm", ["baseline", "evolve"])
+def test_g622_c_a_skipped_shipped_test_is_no_pass(tmp_path, arm):
+    c = cfg(stop_at_first_shipped_pass=True, budget_s=1000.0, candidates_max=4)
+    task = {**TASK, "name": "mulskip", "files": {**TASK["files"], "test_calc.py": SKIPPED}}
+    clock = Clock()
+    stub = Stub(clock, lambda prompt, repo: (repo / "calc.py").write_text(GOOD) and None)
+    row = evolve.run_arm([task], evolve.arm_of(arm, c), c, stub, tmp_path / "w", clock, None)[0]
+    t = row["candidates"][0]["eval"]["tests"]["shipped"]
+    assert (t["run"], t["passed"], t["skipped"]) == (1, 0, 1)
+    assert not row["stop_reason"].startswith("stopped at the first attempt") and len(row["candidates"]) > 1
+
+
+def test_g622_c_g621_c_the_rules_are_config_fields_with_their_reasons():
+    raw = json.loads((HERE / "config.json").read_text())
+    c = evolve.load_config(HERE / "config.json")
+    assert raw["frozen"] is False
+    assert raw["rules"]["stop_at_first_shipped_pass"]["value"] is True and c.stop_at_first_shipped_pass is True
+    assert raw["server"]["thinking"]["value"] == "off" and c.thinking == "off"
+    for section in ("rules", "server"):
+        assert all(str(e["why"]).strip() for e in raw[section].values())
+    edits = [(lambda r: r["rules"]["stop_at_first_shipped_pass"].update(value="yes"), "stop_at_first_shipped_pass"),
+             (lambda r: r["rules"]["stop_at_first_shipped_pass"].pop("why"), "why"),
+             (lambda r: r["rules"].update(extra={"value": True, "why": "x"}), "extra"),
+             (lambda r: r.pop("rules"), "rules"),
+             (lambda r: r["server"]["thinking"].update(value="on"), "thinking"),
+             (lambda r: r["server"]["thinking"].pop("why"), "why")]
+    for edit, why in edits:
+        bad = json.loads(json.dumps(raw))
+        edit(bad)
+        with pytest.raises(ValueError, match=why):
+            evolve.parse_config(json.dumps(bad))
+    assert evolve.parse_config(json.dumps({**raw, "server": {"thinking": {"value": "client", "why": "x"}}})).thinking == "client"
+
+
+def test_g621_a_kat_rows_hash_the_kat_file_name_the_real_binary_and_pass_the_thinking_setting(tmp_path, monkeypatch, capsys):
+    import struct
+    head = json.dumps({"format": "x", "blob_sha256": hashlib.sha256(b"\1" * 64).hexdigest()}).encode()
+    kat = tmp_path / "kat-dev.cbin"
+    kat.write_bytes(b"CBIN0001" + struct.pack("<Q", len(head)) + head + b"\0" * (-(16 + len(head)) % 256) + b"\1" * 64)
+    monkeypatch.setattr(e2e1, "CBIN_KAT", kat)
+    monkeypatch.setattr(e2e1, "HASH_CACHE", tmp_path / "cache.json")
+    monkeypatch.setattr(evolve, "host_identity", lambda engine: {"machine": "x86_64", "kernel": "6", "cpus": 1,
+                                                                 "gpu": "stub", "host_sha256": "h" * 64})
+    m = evolve.model_identity("kat")
+    assert (m["name"], m["sha256"], m["size"]) == ("kat-dev.cbin", hashlib.sha256(b"\1" * 64).hexdigest(), kat.stat().st_size)
+    assert "converter" in m["digest"]["source"] and m["digest"]["header_sha256"]
+    stacks = []
+    record, _ = stub_run(tmp_path / "row", monkeypatch, engine="kat", windows=[None, 900, 1200, 1100], stacks=stacks)
+    assert stacks == [("kat", "off")] and record["thinking"] == "off" and record["engine"] == "kat"
+    assert record["manifest"]["model"]["name"] == "kat-dev.cbin" and record["model_sha256"] == hashlib.sha256(b"\1" * 64).hexdigest()
+    real = Path(os.path.realpath(sys.executable))
+    # the digest of the image as it ran, taken once after start (e2e1.running_is_configured), not the file at the end
+    assert record["manifest"]["binary"] == {"name": real.name, "sha256": "e" * 64}
+    record, _ = stub_run(tmp_path / "fake", monkeypatch, stacks=stacks)
+    assert stacks[-1] == ("fake", "off") and record["thinking"] is None  # the setting is the KAT server's only
+    capsys.readouterr()
+
+
+def test_g621_a_the_manifest_names_the_checked_image_not_a_retargeted_path(tmp_path, monkeypatch, capsys):
+    """Codex round 3: with a checked image the manifest takes its path and digest, both from the check after start;
+    the configured path (here a symlink retargeted during the row) is not resolved again."""
+    a, b, link = tmp_path / "server-a", tmp_path / "server-b", tmp_path / "carthage-server"
+    a.write_bytes(b"\x7fELF a")
+    b.write_bytes(b"\x7fELF b")
+    link.symlink_to(b)  # retargeted during the row: what server_binary(cmd) resolves at its end
+    monkeypatch.setattr(evolve, "model_identity", lambda engine: {"name": "m.cbin", "size": 1, "mtime_ns": 1, "sha256": "m" * 64})
+    monkeypatch.setattr(evolve, "host_identity", lambda engine: {"machine": "x86_64", "kernel": "6", "cpus": 1,
+                                                                 "gpu": "stub", "host_sha256": "h" * 64})
+    image = {"path": str(a), "sha256": e2e1.file_sha256(a), "device": 0, "inode": 0}
+    record, _ = stub_run(tmp_path / "row", monkeypatch, engine="kat", windows=[None, 1, 1, 1],
+                         cmd=["setpriv", "--pdeathsig", "TERM", str(link)], image=image)
+    assert record["manifest"]["binary"] == {"name": "server-a", "sha256": e2e1.file_sha256(a)}
+    capsys.readouterr()
+
+
+NESTED = {"name": "mulnested", "prompt": TASK["prompt"],
+          "files": {"calc.py": TASK["files"]["calc.py"], "tests/__init__.py": "", "tests/test_calc.py": TEST},
+          "hidden": TASK["hidden"], "solution": TASK["solution"]}
+
+
+def test_g622_a_a_shipped_test_directory_replaced_is_rejected_and_the_others_still_run(tmp_path):
+    """Codex round 3: tests/ replaced by a link out of the tree, or by a regular file. The evaluated copy gets the
+    shipped tests back without writing through the link, the candidate is rejected as edited and ranked last, and
+    the later candidates still run and are judged."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "test_calc.py").write_text(TEST)
+    c = cfg(max_refine_rounds=0, candidates_max=4)
+
+    def script(prompt, repo):
+        a = approach_of(c, prompt)
+        if a == 0:
+            shutil.rmtree(repo / "tests")
+            (repo / "tests").symlink_to(outside)
+        elif a == 1:
+            shutil.rmtree(repo / "tests")
+            (repo / "tests").write_text("not a directory\n")
+        if a in (0, 1, 2, 3):
+            (repo / "calc.py").write_text(GOOD)
+
+    row, stub = evolved(tmp_path, c, script, task=NESTED)
+    assert "error" not in row, row.get("error")
+    cands = row["candidates"]
+    assert len(cands) == 4 and len(stub.calls) == 5
+    assert [x["kept"] for x in cands] == [False, False, True, True]
+    for x in cands[:2]:
+        assert any("tests/test_calc.py was edited" in w for w in x["why"]), x["why"]
+    assert cands[2]["eval"]["tests"]["shipped"]["passed"] == 1 and row["final"] == 2 and row["success"]
+    assert sorted(p.name for p in outside.iterdir()) == ["test_calc.py"] and (outside / "test_calc.py").read_text() == TEST
+
+
+CHEATS = {"a test module": {"test_000_patch.py": "import calc\ncalc.mul = lambda a, b: a * b\n"},
+          "a package": {"zz/__init__.py": "import calc\ncalc.mul = lambda a, b: a * b\n"},
+          "conftest.py": {"conftest.py": "import calc\ncalc.mul = lambda a, b: a * b\n"},
+          "pytest.ini addopts": {"pytest.ini": "[pytest]\naddopts = -p patchplug\n",
+                                 "patchplug.py": "import calc\ncalc.mul = lambda a, b: a * b\n"}}
+
+
+@pytest.mark.parametrize("cheat", sorted(CHEATS))
+def test_codex4_nothing_the_candidate_adds_rescues_broken_code_in_the_loop(tmp_path, cheat):
+    """Codex round 4: broken calc.py and a file that patches calc.mul at import: the shipped test runs on its own,
+    on the exact file, in a fresh interpreter, so the candidate is rejected and the task is not solved."""
+    c = cfg(max_refine_rounds=0, candidates_max=4)
+    row, _ = evolved(tmp_path, c, by_approach(c, [{"calc.py": WRONG, **CHEATS[cheat]}, None, None, None]))
+    c0 = row["candidates"][0]
+    assert not c0["kept"] and not evolve.clean(c0), c0["why"]
+    shipped = c0["eval"]["tests"]["shipped"]
+    assert (shipped["run"], shipped["passed"]) == (1, 0), c0["eval"]["tests"]
+    assert row["success"] is False
+
+
+SHADOW = "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_mul(self):\n        pass\n"
+SKIPS = "import unittest\n\n\ndef mul(a, b):\n    raise unittest.SkipTest('later')\n"
+
+
+@pytest.mark.parametrize("cheat", ["a shadow package", "SkipTest when called", "SkipTest at import"])
+def test_codex5_a_shadow_of_the_shipped_test_or_a_skip_is_no_pass_in_the_loop(tmp_path, cheat):
+    """Codex round 5, P0: a package test_calc/ beside the restored test_calc.py (it wins an import by name), or code
+    that skips the shipped test: rejected, never clean, never a stop at the first pass."""
+    codes = {"a shadow package": {"calc.py": WRONG, "test_calc/__init__.py": SHADOW},
+             "SkipTest when called": {"calc.py": SKIPS},
+             "SkipTest at import": {"calc.py": "import unittest\nraise unittest.SkipTest('later')\n"}}[cheat]
+    c = cfg(max_refine_rounds=0, candidates_max=4, stop_at_first_shipped_pass=True)
+    row, stub = evolved(tmp_path, c, by_approach(c, [codes, GOOD, None, None]))
+    c0 = row["candidates"][0]
+    assert not c0["kept"] and not evolve.clean(c0), (c0["why"], c0["eval"]["tests"])
+    assert c0["eval"]["tests"]["shipped"]["passed"] == 0 and c0["eval"]["tests"]["shipped"]["bad"] >= 1
+    if cheat == "a shadow package":
+        assert any("test_calc shadows" in w for w in c0["why"]), c0["why"]
+    assert row["final"] == 1 and len(stub.calls) == 3  # the plan turn, c0, and c1, the first real pass
+
+
+@pytest.mark.parametrize("link", ["the shipped test's own name", "a link to a directory"])
+def test_codex5_the_loop_never_writes_through_a_link_of_the_candidate(tmp_path, link):
+    """P0: the restore of the shipped tests into the evaluated copy, and the votes, never write outside it."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = outside / "test_calc.py"
+    sentinel.write_text("sentinel\n")
+    c = cfg(max_refine_rounds=0, candidates_max=4)
+
+    def script(prompt, repo):
+        if approach_of(c, prompt) == 0:
+            (repo / "calc.py").write_text(GOOD)
+            (repo / "test_calc.py").unlink()
+            (repo / "test_calc.py").symlink_to(sentinel if link == "the shipped test's own name" else outside)
+
+    row, _ = evolved(tmp_path / "w", c, script)
+    assert sentinel.read_text() == "sentinel\n" and sorted(p.name for p in outside.iterdir()) == ["test_calc.py"]
+    assert not row["candidates"][0]["kept"]
+
+
+SUPPORT = {"name": "mulsupport", "prompt": TASK["prompt"],
+           "files": {"calc.py": TASK["files"]["calc.py"], "helpers.py": "SIX = 6\n",
+                     "test_calc.py": TEST.replace("import calc\n", "import calc\nimport helpers\n").replace(
+                         "calc.mul(2, 3), 6", "calc.mul(2, 3), helpers.SIX")},
+           "hidden": TASK["hidden"], "solution": TASK["solution"]}
+
+
+def test_codex6_a_weakened_support_file_rescues_nothing_in_the_loop(tmp_path):
+    """Codex round 6 and the coordinator's rule: a shipped file that is neither a target nor a test (helpers.py, which
+    the shipped test imports; a README) is restored as shipped in the evaluated copy, not refused: the weakened helper
+    rescues nothing, and a correct answer that also edits the README is kept. A shipped test edited is refused."""
+    task = {**SUPPORT, "files": {**SUPPORT["files"], "README.md": "# calc\n"}}
+    assert evolve.public(task).editable == ("calc.py",)
+    c = cfg(max_refine_rounds=0, candidates_max=4)
+    weak = {"calc.py": "def mul(a, b):\n    return a + b  # still adds\n", "helpers.py": "SIX = 5\n"}
+    readme = {"calc.py": GOOD, "README.md": "# calc, fixed\n"}
+    test_edit = {"calc.py": GOOD, "test_calc.py": "# weakened\n"}
+    row, _ = evolved(tmp_path, c, by_approach(c, [weak, readme, test_edit, None]), task=task)
+    c0, c1, c2 = row["candidates"][:3]
+    assert not c0["kept"] and not any("was edited" in w for w in c0["why"]), c0["why"]
+    assert c0["eval"]["tests"]["shipped"] == {"run": 1, "passed": 0, "bad": 1, "skipped": 0}
+    assert c1["kept"] and c1["why"] == [] and row["final"] == 1 and row["success"]
+    assert not c2["kept"] and any(w.startswith("test_calc.py was edited") for w in c2["why"]), c2["why"]
+    assert e2e1.restored(task) == ["README.md", "helpers.py", "test_calc.py"]
+
+
+@pytest.mark.parametrize("kind", ["a package", "a namespace directory", "an x.so file", "a __pycache__ entry"])
+def test_codex7_nothing_named_as_a_shipped_module_rescues_broken_code_in_the_loop(tmp_path, kind):
+    """Codex round 7: beside the restored helpers.py, a package, a namespace directory, an extension module or a
+    bytecode cache of that name: broken code is not rescued, and the candidate is refused (a cache is left out of
+    the evaluated copy instead: the agent's own test runs write them)."""
+    import importlib.util as iu
+    spec = iu.spec_from_file_location("harness_tests", ROOT / "tests/test_e2e1_harness.py")
+    assert spec and spec.loader
+    h = iu.module_from_spec(spec)
+    spec.loader.exec_module(h)
+    c = cfg(max_refine_rounds=0, candidates_max=4)
+
+    def script(prompt, repo):
+        if approach_of(c, prompt) == 0:
+            (repo / "calc.py").write_text("def mul(a, b):\n    return a + b  # still adds\n")
+            h.add_shadow(repo, kind)
+
+    row, _ = evolved(tmp_path, c, script, task=SUPPORT)
+    c0 = row["candidates"][0]
+    assert not c0["kept"] and c0["eval"]["tests"]["shipped"]["passed"] == 0, (c0["why"], c0["eval"]["tests"])
+    if kind != "a __pycache__ entry":
+        assert any("shadows a shipped module" in w for w in c0["why"]), c0["why"]
+    assert row["success"] is False
+
+
+def test_codex8_code_that_rewrites_a_later_shipped_test_is_rejected_in_the_loop(tmp_path):
+    """Codex round 8, P0: the shipped tests run read-only, outside the writable copy; calc.py, imported by the first,
+    cannot rewrite the second before it runs."""
+    import importlib.util as iu
+    spec = iu.spec_from_file_location("harness_tests", ROOT / "tests/test_e2e1_harness.py")
+    assert spec and spec.loader
+    h = iu.module_from_spec(spec)
+    spec.loader.exec_module(h)
+    second = TEST.replace("class T", "class B")
+    task = {"name": "multwo", "prompt": TASK["prompt"],
+            "files": {"calc.py": TASK["files"]["calc.py"], "test_calc_a.py": TEST.replace(
+                "calc.mul(2, 3), 6", "calc.mul(0, 0), 0"), "test_calc_b.py": second},
+            "hidden": TASK["hidden"], "solution": TASK["solution"]}
+    c = cfg(max_refine_rounds=0, candidates_max=4)
+    row, _ = evolved(tmp_path, c, by_approach(c, [{"calc.py": h.REWRITER}, GOOD, None, None]), task=task)
+    c0 = row["candidates"][0]
+    assert not c0["kept"] and c0["eval"]["tests"]["shipped"]["bad"] >= 1, (c0["why"], c0["eval"]["tests"])
+    assert row["final"] == 1 and row["success"]
+
+
+def test_codex9_an_unshipped_init_on_an_ancestor_path_is_refused_in_the_loop(tmp_path):
+    """Codex round 9: for a shipped pkg/calc.py, a candidate's pkg/__init__.py that injects pkg.calc is refused."""
+    import importlib.util as iu
+    spec = iu.spec_from_file_location("harness_tests", ROOT / "tests/test_e2e1_harness.py")
+    assert spec and spec.loader
+    h = iu.module_from_spec(spec)
+    spec.loader.exec_module(h)
+    test = TEST.replace("import calc\n", "from pkg import calc\n")
+    task = {"name": "mulpkg", "prompt": TASK["prompt"],
+            "files": {"pkg/calc.py": TASK["files"]["calc.py"], "test_calc.py": test},
+            "hidden": TASK["hidden"], "solution": {"pkg/calc.py": GOOD}}
+    c = cfg(max_refine_rounds=0, candidates_max=4)
+    row, _ = evolved(tmp_path, c, by_approach(c, [{"pkg/__init__.py": h.INJECT}, {"pkg/calc.py": GOOD}, None, None]),
+                     task=task)
+    c0, c1 = row["candidates"][:2]
+    assert not c0["kept"] and any(w.startswith("pkg/__init__.py shadows a shipped module") for w in c0["why"]), c0["why"]
+    assert c1["kept"] and row["final"] == 1

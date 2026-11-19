@@ -2301,6 +2301,13 @@ def render(template, values):
 '''},
 })
 
+# Each task's editable targets (Codex round 6): no task states its own list, so it is derived once, here, as the files
+# its reference solution writes. Every other shipped file is run as shipped: the scorer and the search loop write it
+# back into the copy they test (e2e1.restored); what is refused when edited is unchanged (the files listed with None).
+# Not part of SUITE_SHA256: it is a function of the solution.
+for _task in TASKS:
+    _task.setdefault("editable", sorted(_task["solution"]))
+
 
 def suite_sha256(tasks: list[dict]) -> str:
     return hashlib.sha256(json.dumps(

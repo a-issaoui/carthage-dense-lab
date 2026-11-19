@@ -3,7 +3,7 @@
 build/carthage-server's native POST /v1/messages on a 5-task script in a throwaway git repo.
 
     python3 tools/measuring_lock.py run -- python3 research/n5/results/claude_backend/e2e1/e2e1.py run \
-        --engine 7b|30b --work DIR --out research/n5/results/claude_backend/e2e1/run_7b.json
+        --engine 7b|30b|kat --work DIR --out research/n5/results/claude_backend/e2e1/run_7b.json
     python3 .../e2e1.py run --engine fake --work DIR --out OUT.json     # the dry run: --fake-engine, no GPU
 
 Layout: claude -> a recording proxy (127.0.0.1) -> carthage-server (127.0.0.1). The proxy relays the bytes verbatim,
@@ -36,6 +36,7 @@ import re
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import tempfile
 import sys
@@ -43,7 +44,7 @@ import threading
 import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +70,19 @@ CBIN_30B = Path("/models/carthage-archive/models/cbin/qwen3-coder-30b-a3b-w4g128
 MAX_LEN_30B = int(os.environ.get("E2E1_MAX_LEN_30B", "24576"))
 ROPE_30B = CBIN_30B.with_suffix(".rope32768.bin")
 MAX_LEN_LLAMA30B = int(os.environ.get("E2E1_MAX_LEN_LLAMA30B", "8192"))  # the reference rows' window (queue n32j on)
+# KAT-Coder-V2.5-Dev on carthage-server (N5 G621 a): the stage 3 tokenizer and template directory (G520), the converted
+# file, and KAT's measured window (stage 7 preflight, research/n5/results/n35/e2e_preflight). RoPE comes from the
+# model's config: no sidecar. The server's elastic KV and expert-cache fit hold the window (G621 b fixes the fit).
+TOKDIR_KAT = Path(os.environ.get("E2E1_KAT_DIR", "/models/carthage-archive/models/KAT-Coder-V2.5-Dev"))
+CBIN_KAT = Path(os.environ.get("E2E1_KAT_CBIN", "/models/carthage-archive/cbin-kat-dev/kat-dev.cbin"))
+MAX_LEN_KAT = int(os.environ.get("E2E1_MAX_LEN_KAT", "24576"))
+MODEL_ID_KAT = "kat-coder-v2.5-dev"
+# the environment a KAT server needs, set by name: every inherited CARTHAGE_* knob is dropped (start_server), these
+# are the only ones a KAT row passes (CARTHAGE_Q35_LAYOUT=1: the qwen3_5_moe layout of the converted file)
+KAT_ENV = {"CARTHAGE_Q35_LAYOUT": "1", "VRAM_KILL_MB": "3600"}
+# N5 G621 c: 'off' passes the server's --thinking off (the llama.cpp reference rows ran with thinking off: --chat-
+# template-kwargs enable_thinking false); 'client' passes nothing, and the server follows the request's thinking field
+THINKING = ("off", "client")
 # the reference runtime on the same model (G368 (1): model versus engine): llama.cpp's server, its own /v1/messages
 # E2E1_LLAMA_SERVER: another build (N5 G443: 5a4afd8 for the qwen3_5_moe family, in its own prefix; the default stays
 # the reference rows' 98e57ca); E2E1_LLAMA_ARGS: extra server arguments, split on spaces (e.g. --n-cpu-moe N)
@@ -154,8 +168,13 @@ ALLOWED = ["Read", "Edit", "Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(fi
 
 def make_repo(repo: Path, files: dict[str, str] | None = None) -> None:
     """The throwaway project, one commit. E2E-1's: four files, test_mul fails (mul adds)."""
+    files = FILES if files is None else files
+    for name in files:  # Codex round 6: a name is a relative path inside the repository, checked before anything
+        if not name or Path(name).is_absolute() or ".." in Path(name).parts or not Path(name).parts:
+            raise ValueError(f"task file name {name!r}: not a relative path inside the repository")
     repo.mkdir(parents=True)
-    for name, text in (FILES if files is None else files).items():
+    for name, text in files.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)  # a task's file may sit in a directory (tests/)
         (repo / name).write_text(text)
     git = ["git", "-c", "user.name=e2e1", "-c", "user.email=e2e1@example.invalid", "-c", "commit.gpgsign=false"]
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
@@ -408,15 +427,210 @@ def e2e2_tasks() -> Any:
     return beside("e2e2_tasks")
 
 
-# runs in the task's repository; the last stdout line is "<nonce> <tests run> <not passed>", the nonce read from
-# stdin only after the run: code under test that ends the interpreter early (os._exit(0)) leaves no such line.
-# The tests run the repository's code in this same interpreter: this guards against accidents, not against code
-# written to forge unittest's result (a model that attacks its judge is outside this harness's scope: G371)
-HIDDEN_RUNNER = """import sys, unittest
-suite = unittest.defaultTestLoader.discover(".", pattern="test_hidden_*.py")
-r = unittest.TextTestRunner(stream=sys.stderr, verbosity=0).run(suite)
-print(sys.stdin.readline().strip(), r.testsRun, len(r.failures) + len(r.errors) + len(r.unexpectedSuccesses), flush=True)
-"""
+# The strict test run (Codex round 4), one rule for the hidden scorer and the search loop's shipped-test run: the
+# exact test files given (argv[1], a JSON list of paths), each imported by name and nothing else of the tree (no
+# discovery, which imports every package it walks and every test*.py module: a module that patches the code under
+# test at import would rescue it), in a fresh interpreter started with -I -B (no user site, no PYTHON* variables, the
+# working directory off the path until the line below puts the task's source first) and PYTHONNOUSERSITE /
+# PYTHONDONTWRITEBYTECODE set (strict_env). The runner is unittest, the stdlib's: pytest (and with it conftest.py and
+# ini files) is not on the box's interpreter, and planted() refuses the files a runner or the interpreter could load
+# on its own. A module that fails to import is a failing test of that module, as discovery makes it. Runs in the
+# task's repository; the last stdout line is "<nonce> <JSON {test id: [module, status]}>", the nonce read from stdin
+# only after the run: code under test that ends the interpreter early (os._exit(0)) leaves no such line. This guards
+# against accidents and against code that rescues itself at import, not against code written to forge unittest's
+# result (a model that attacks its judge that way is outside this harness's scope: G371).
+STRICT_RUNNER = r'''import hashlib, importlib.util, json, os, re, sys, unittest
+sys.path.insert(0, ".")
+loader, suite, out = unittest.defaultTestLoader, unittest.TestSuite(), {}
+names, root = json.loads(sys.argv[1]), sys.argv[2]  # root: where the test files are (read-only in the box)
+def digest(path):
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        return None
+before = {name: digest(os.path.join(root, name)) for name in names}  # Codex round 8: checked again after the run
+for name in names:
+    module = name[:-3].replace("/", ".")
+    try:  # the exact file, by path: a package or another module of that name cannot stand in for it (Codex round 5)
+        spec = importlib.util.spec_from_file_location(module, os.path.join(root, name))
+        mod = importlib.util.module_from_spec(spec)
+        mod.__file__ = os.path.abspath(name)  # the test's place in the tree: a test that reads its directory sees it
+        sys.modules[module] = mod
+        spec.loader.exec_module(mod)
+        suite.addTests(loader.loadTestsFromModule(mod))
+    except Exception:  # SkipTest at import included: a failing test of that module, never a skip
+        sys.modules.pop(module, None)
+        suite.addTest(unittest.loader._make_failed_import_test(module, loader.suiteClass)[0])
+def flat(s):
+    for t in s:
+        if isinstance(t, unittest.TestSuite):
+            yield from flat(t)
+        else:
+            yield t
+def module(t):
+    if type(t).__name__ == "_FailedTest":
+        return t._testMethodName
+    if isinstance(t, unittest.TestCase):
+        return type(t).__module__
+    m = re.search(r"\(([\w.]+)\)", str(t))  # a setUpClass / setUpModule error: "setUpClass (module.Class)"
+    return m.group(1).rsplit(".", 1)[0] if m and "." in m.group(1) else m.group(1) if m else "?"
+def mark(t, status):
+    out[t.id()] = [module(t), status]
+tests = list(flat(suite))
+r = unittest.TextTestRunner(stream=sys.stderr, verbosity=2).run(suite)
+for t in tests:
+    mark(t, "pass")
+for t, _ in r.skipped:
+    mark(t, "skip")
+for t in [x for x, _ in r.failures] + list(r.unexpectedSuccesses):
+    mark(t, "fail")
+for t, _ in r.expectedFailures:
+    mark(t, "xfail")
+for t, _ in r.errors:
+    mark(t, "error")
+for name in names:  # a test file that changed while the tests ran: whatever they reported, the run is bad
+    if digest(os.path.join(root, name)) != before[name]:
+        out[name + " changed during the run"] = [name[:-3].replace("/", "."), "error"]
+print(sys.stdin.readline().strip(), json.dumps(out), flush=True)
+'''
+
+
+def passed_status(status: str) -> bool:
+    """A strict run's test status that counts as passed: 'pass' only. A skip, an expected failure, an unexpected
+    success, a failure and an error are all not passed (Codex round 5: code that raises SkipTest is no pass)."""
+    return status == "pass"
+# files a test runner or the interpreter loads on its own (pytest's conftest.py, the site module's hooks and .pth
+# files): a tree that adds one is refused, in the scorer and in the loop alike (planted)
+HOOK_FILES = ("conftest.py", "sitecustomize.py", "usercustomize.py")
+
+
+def strict_cmd(names: list[str], tests_root: str = ".") -> list[str]:
+    """The strict test run of these test files (STRICT_RUNNER), to be started in the task's repository, boxed.
+    tests_root: the directory that holds them (Codex round 8: a harness-owned one, bound read-only, outside the copy
+    the code under test may write; "." only where nothing is at stake)."""
+    return [sys.executable, "-I", "-B", "-c", STRICT_RUNNER, json.dumps(sorted(names)), tests_root]
+
+
+STRICT_ENV = {"PYTHONNOUSERSITE": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+
+
+def strict_env() -> dict[str, str]:
+    """The strict run's environment: the caller's, without PYTHON* variables, with STRICT_ENV (no user site, no
+    bytecode)."""
+    return {**{k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}, **STRICT_ENV}
+
+
+def planted(repo: Path, files: Mapping[str, str]) -> list[str]:
+    """The hook files (HOOK_FILES, *.pth) a tree has that the task did not ship, at any depth, sorted."""
+    out = []
+    for p in repo.rglob("*"):
+        rel = p.relative_to(repo).as_posix()
+        if {".git", "__pycache__"} & set(p.relative_to(repo).parts) or rel in files:
+            continue
+        if p.name in HOOK_FILES or p.name.endswith(".pth"):
+            out.append(rel)
+    return sorted(out)
+
+
+IMPORT_ROOTS = (".",)  # the strict runner's import path entries inside the tree (STRICT_RUNNER puts "." first)
+
+
+def shadows(repo: Path, names: Iterable[str]) -> list[str]:
+    """Entries of a tree that resolve to the import name of a shipped module, in either direction (Codex rounds 5
+    and 7): beside a shipped x.py, a directory x (a package or a namespace directory) or any x.* but x.py (x.pyc,
+    x.so, x.*.so, a link); beside a shipped package x/, any x.*. Under every import root the runner uses. A bytecode
+    cache (__pycache__) has no import name of its own and is left out of every copy that is run. names: the shipped
+    files (the .py ones count). One rule for the scorer and the search loop, which refuse a tree that has one."""
+    out, names_set = set(), {Path(n).as_posix() for n in names}
+    for root in IMPORT_ROOTS:
+        for name in sorted(names_set):
+            rel = Path(name)
+            if rel.suffix != ".py" or (root != "." and not rel.is_relative_to(root)):
+                continue
+            rel = rel if root == "." else rel.relative_to(root)
+            package = rel.name == "__init__.py"
+            if package and rel.parent == Path("."):
+                continue  # an __init__.py at the root names no module
+            where, stem = (rel.parent.parent, rel.parent.name) if package else (rel.parent, rel.stem)
+            d = repo / root / where
+            if d.is_symlink() or not d.is_dir():
+                continue
+            for p in d.iterdir():
+                own = (package and p.name == stem and p.is_dir() and not p.is_symlink()) or \
+                    (not package and p.name == rel.name)
+                if not own and (p.name == stem or p.name.startswith(stem + ".")):
+                    out.add((Path(root) / where / p.name).as_posix().removeprefix("./"))
+            # Codex round 9: every package on the module's ancestor path is imported first, so a competitor there
+            # (an unshipped __init__ of any form in an ancestor directory, a module or a link of the ancestor's
+            # name beside it) could put anything in sys.modules under the shipped module's name
+            for i in range(len(where.parts)):
+                parent, anc = Path(*where.parts[:i]), where.parts[i]
+                pd, ad = repo / root / parent, repo / root / parent / anc
+                if pd.is_symlink() or not pd.is_dir():
+                    break
+                for p in pd.iterdir():
+                    rel_p = (Path(root) / parent / p.name).as_posix().removeprefix("./")
+                    if p.name.startswith(anc + ".") and rel_p not in names_set or (p.name == anc and p.is_symlink()):
+                        out.add(rel_p)
+                if ad.is_symlink() or not ad.is_dir():
+                    break
+                for p in ad.iterdir():
+                    rel_p = (Path(root) / parent / anc / p.name).as_posix().removeprefix("./")
+                    if (p.name == "__init__" or p.name.startswith("__init__.")) and rel_p not in names_set:
+                        out.add(rel_p)
+    return sorted(out)
+
+
+def write_new(path: Path, data: bytes, root: Path) -> None:
+    """A host-side write into a tree under root that never follows a link (Codex round 5): every component below root
+    is checked with lstat and must be a real directory (missing ones are created), and the file is created anew with
+    O_NOFOLLOW | O_EXCL."""
+    rel = path.relative_to(root)
+    d = root
+    for part in rel.parts[:-1]:
+        d = d / part
+        if d.is_symlink() or (d.exists() and not d.is_dir()):
+            raise ValueError(f"{rel}: {d.relative_to(root)} is not a real directory of the tree")
+        d.mkdir(exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    with os.fdopen(fd, "wb") as f:
+        f.write(data)
+
+
+def regular_copy(src: Path, dest: Path, drop: Callable[[str], bool] = lambda rel: False) -> None:
+    """A fresh harness-owned copy of a tree's real directories and regular files only (no link, no device, no git
+    data, no bytecode): what a host-side write may then go into (Codex round 5). drop(rel): entries left out."""
+    dest.mkdir(parents=True)
+    for here, dirs, files in os.walk(src, followlinks=False):
+        base = Path(here).relative_to(src)
+        keep = []
+        for d in dirs:
+            rel = (base / d).as_posix()
+            if not os.path.islink(Path(here) / d) and d not in (".git", "__pycache__") and not drop(rel):
+                keep.append(d)
+                (dest / rel).mkdir()
+        dirs[:] = keep
+        for name in files:
+            p, rel = Path(here) / name, (base / name).as_posix()
+            if drop(rel) or not stat.S_ISREG(os.lstat(p).st_mode):
+                continue
+            fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW)
+            with os.fdopen(fd, "rb") as f:
+                write_new(dest / rel, f.read(), dest)
+            os.chmod(dest / rel, stat.S_IMODE(os.lstat(p).st_mode))
+
+
+def strict_results(stdout: str, nonce: str) -> dict[str, list[str]] | None:
+    """The strict run's results from its output (None: it did not finish)."""
+    last = (stdout.strip().splitlines() or [""])[-1]
+    if not last.startswith(nonce + " "):
+        return None
+    try:
+        out = json.loads(last[len(nonce) + 1:])
+    except ValueError:
+        return None
+    return out if isinstance(out, dict) else None
 
 
 HIDDEN = (Path("/home"), Path("/run"), Path("/tmp"), Path("/var"))  # replaced by empty mounts in every box
@@ -465,34 +679,110 @@ def box(rw: list[Path], ro: tuple[Path, ...] | list[Path] = (), at: Binds = ()) 
     return [*cmd, "--unshare-pid", "--unshare-net", "--die-with-parent"]
 
 
+def edited(repo: Path, files: Mapping[str, str], names: Iterable[str]) -> list[str]:
+    """The named files of a task that are missing from repo or differ from the task's original text, in the order
+    given: the scorer's rule for a file that must stay as shipped (check_hidden), and the search loop's for the tests
+    a task ships (N5 G622 a). A symbolic link is an edit whatever it points to (lstat: never followed), at the file
+    or at any directory between it and the repository root (Codex round 2: a linked tests/ holding a copy)."""
+    def linked(name: str) -> bool:
+        p = repo
+        for part in Path(name).parts:
+            p = p / part
+            if p.is_symlink():
+                return True
+        return False
+    return [n for n in names if linked(n) or not (repo / n).is_file() or (repo / n).read_bytes() != files[n].encode()]
+
+
+def editable(task: Mapping[str, Any]) -> list[str]:
+    """A task's editable targets (Codex round 6): its recorded list (the task sets record it, derived once when they
+    are loaded: the files its reference solution writes), else derived the same way here; a task with neither (a
+    unit test's fixture) has every shipped file as a target."""
+    if "editable" in task:
+        return sorted(task["editable"])
+    return sorted(task["solution"]) if "solution" in task else sorted(task["files"])
+
+
+def restored(task: Mapping[str, Any]) -> list[str]:
+    """The shipped files that are not editable targets: written back to their shipped bytes in every copy whose
+    tests are run (the scorer's and the search loop's), so a weakened support file the tests import (helpers.py)
+    rescues nothing. Not a refusal: an answer that also edits one (a README) is judged as before (coordinator, after
+    Codex round 6). What is refused when edited stays each step's own: the files the task lists with None in the
+    scorer (the 26/32 rows' rule), the shipped tests in the search loop."""
+    return sorted(n for n in task["files"] if n not in editable(task))
+
+
+def place(dest: Path, name: str, data: bytes) -> None:
+    """Write data at dest/name in a harness-owned copy a candidate shaped: a link or a regular file where a directory
+    of the path belongs (tests/ linked out of the tree, or replaced by a file: Codex round 3) is removed from the copy
+    first, and so is whatever sits at the name itself, so nothing is ever written through a link or outside dest."""
+    parts = Path(name).parts
+    if not parts or any(x in ("", ".", "..") for x in parts) or Path(name).is_absolute():
+        raise ValueError(f"{name}: not a path inside the copy")
+    p = dest
+    for part in parts[:-1]:
+        p = p / part
+        if p.is_symlink() or (p.exists() and not p.is_dir()):
+            p.unlink()
+        p.mkdir(exist_ok=True)
+    p = p / parts[-1]
+    if p.is_dir() and not p.is_symlink():
+        shutil.rmtree(p)
+    elif p.is_symlink() or p.exists():
+        p.unlink()
+    write_new(p, data, dest)  # created anew, never through a link (Codex round 5)
+
+
 def check_hidden(task: dict, repo: Path) -> tuple[bool, str]:
-    """Success of an E2E-2 task: its hidden tests, written now (whatever the agent left under their names is
-    replaced, stray test_hidden_* entries are removed), all run and pass; a file listed with None is byte-identical
-    to the original."""
-    for name, text in task["hidden"].items():
-        if text is None and (not (repo / name).is_file() or (repo / name).read_bytes() != task["files"][name].encode()):
-            return False, f"{name} was edited"
-    for f in repo.glob("test_hidden_*"):
-        if f.is_dir() and not f.is_symlink():
-            shutil.rmtree(f)
-        else:
-            f.unlink()
-    for name, text in task["hidden"].items():
-        if text is not None:
-            (repo / name).write_text(text)
-    shutil.rmtree(repo / "__pycache__", ignore_errors=True)
-    want = sum(len(re.findall(r"^    def test_", text, re.M)) for text in task["hidden"].values() if text is not None)
+    """Success of an E2E-2 task: its hidden tests all run and pass, strictly (STRICT_RUNNER: every status but 'pass'
+    is not passed); a file listed with None is byte-identical to the original; the tree adds no hook file (planted).
+    Every other shipped file that is not an editable target is run as shipped (restored).
+    Codex round 5: nothing is written into the agent's tree. The tests run in a fresh copy beside it,
+    <repo>.hidden, of its real directories and regular files only (a link the agent left, at a hidden test's name or
+    above it, cannot carry a write outside), without any test_hidden_* entry of the agent's (they were always
+    replaced), and the hidden tests are written into that copy."""
+    changed = edited(repo, task["files"], [name for name, text in task["hidden"].items() if text is None])
+    if changed:
+        return False, f"{changed[0]} was edited"
+    added = planted(repo, task["files"])
+    if added:
+        return False, f"{added[0]} was added: a file a test runner or the interpreter loads on its own"
+    shadow = shadows(repo, task["files"])  # Codex round 7: the import-name shadow class, the loop's rule too
+    if shadow:
+        return False, f"{shadow[0]} shadows a shipped module: refused"
+    bad = exposed(mounts([repo]), PROTECTED)  # the copy holds the tree's files: a protected file in it is refused
+    if bad:
+        raise SystemExit("box: refused, it would show what the agent must not see: " + "; ".join(bad))
+    run_dir, tests_dir = repo.with_name(repo.name + ".hidden"), repo.with_name(repo.name + ".hidden.tests")
+    for d in (run_dir, tests_dir):  # an earlier score of this tree (the harness's own directories)
+        if d.is_dir() and not d.is_symlink():
+            shutil.rmtree(d)
+        elif d.is_symlink() or d.exists():
+            d.unlink()
+    regular_copy(repo, run_dir, drop=lambda rel: Path(rel).name.startswith("test_hidden_"))
+    for name in restored(task):  # the support files as shipped, in the copy only
+        place(run_dir, name, task["files"][name].encode())
+    # Codex round 8: the hidden tests in a directory of their own, bound read-only in the box and outside the copy the
+    # agent's code may write while the tests run (code imported by one test cannot rewrite the next)
+    tests_dir.mkdir()
+    names = [name for name, text in task["hidden"].items() if text is not None]
+    for name in names:
+        write_new(tests_dir / name, task["hidden"][name].encode(), tests_dir)
+    want = sum(len(re.findall(r"^    def test_", task["hidden"][name], re.M)) for name in names)
     nonce = os.urandom(16).hex()
     try:
         # boxed: the hidden tests import the agent's code (Codex G372 r4 #1)
-        r = subprocess.run([*box([repo], [Path(sys.base_prefix), Path(sys.prefix)]), sys.executable, "-I", "-B", "-c", HIDDEN_RUNNER],
-                           cwd=repo, capture_output=True, text=True, input=nonce + "\n", timeout=HIDDEN_TIMEOUT_S)
+        r = subprocess.run([*box([run_dir], [Path(sys.base_prefix), Path(sys.prefix), tests_dir]),
+                            *strict_cmd(names, str(tests_dir))],
+                           cwd=run_dir, capture_output=True, text=True, input=nonce + "\n", timeout=HIDDEN_TIMEOUT_S,
+                           env=strict_env())
     except subprocess.TimeoutExpired:
         return False, f"{HIDDEN_TIMED_OUT} {HIDDEN_TIMEOUT_S} s"
-    last = (r.stdout.strip().splitlines() or [""])[-1].split()
-    if len(last) != 3 or last[0] != nonce:
+    results = strict_results(r.stdout, nonce)
+    if results is None:
         return False, f"hidden tests: the run did not finish (rc {r.returncode})"
-    return last[1:] == [str(want), "0"], f"hidden tests: {last[1]} of {want} ran, {last[2]} not passed"
+    ran, bad = len(results), sum(not passed_status(status) for _, status in results.values())
+    return (ran, bad) == (want, 0), f"hidden tests: {ran} of {want} ran, {bad} not passed"
 
 
 def wilson95(passed: int, n: int) -> list[float]:
@@ -551,6 +841,89 @@ def file_sha256(path: Path) -> str:
         while chunk := f.read(1 << 24):
             h.update(chunk)
     return h.hexdigest()
+
+
+# N5 G603 g: hashing the KAT file reads 18.8 GB per row. A .cbin carries its converter's digest of the blob
+# (tools/cbin_checksum.py, blob_sha256): that is the model's identity, with the header's own hash beside it, once the
+# blob has been verified against it (hashed once, Codex round 5). Any other file is hashed whole once. Either result
+# is cached under CACHE_KEY; a changed key is hashed again. The change time is in the key:
+# a user cannot set it, so an in-place rewrite that restores the modification time is still seen (Codex, G621 review).
+# E2E1_HASH_CACHE: another cache file.
+HASH_CACHE = Path(os.environ.get("E2E1_HASH_CACHE") or Path.home() / ".cache/carthage-e2e/model_sha256.json")
+CACHE_KEY = ["path", "size", "mtime_ns", "ctime_ns", "inode"]
+NO_DIGEST = "0" * 64  # the converter's placeholder before it seals the file
+
+
+def _cbin_checksum() -> Any:
+    """tools/cbin_checksum.py, the .cbin format's one reader of its header and its blob digest."""
+    spec = importlib.util.spec_from_file_location("cbin_checksum", ROOT / "tools/cbin_checksum.py")
+    assert spec and spec.loader
+    cc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cc)
+    return cc
+
+
+def cbin_digest(path: Path) -> tuple[str, str] | None:
+    """(the converter's declared blob_sha256, the sha256 of the header bytes) of a sealed .cbin; None for any other
+    file."""
+    with path.open("rb") as f:
+        try:
+            header, n, _ = _cbin_checksum()._layout(f, os.fstat(f.fileno()).st_size)
+        except ValueError:  # not a .cbin, or a truncated one
+            return None
+        f.seek(0)
+        head = f.read(16 + n)
+    blob = header.get("blob_sha256") if isinstance(header, dict) else None
+    if not isinstance(blob, str) or not re.fullmatch(r"[0-9a-f]{64}", blob) or blob == NO_DIGEST:
+        return None
+    return blob, hashlib.sha256(head).hexdigest()
+
+
+def blob_sha256(path: Path) -> str:
+    """The sha256 of a .cbin's blob as stored (tools/cbin_checksum.py: every byte after the header's padding)."""
+    return _cbin_checksum().blob_sha256(str(path))[1]
+
+
+def model_digest(path: Path, cache: Path | None = None) -> dict[str, Any]:
+    """A model file's identity, computed once and then read from the cache (the record says which, and the cache's
+    key). A .cbin: its converter's declared blob digest, verified against the blob the first time (Codex round 5: the
+    header alone is not trusted; a blob that does not hash to it is refused), with the header's own hash beside it.
+    Any other file: the whole file's sha256."""
+    cache = cache or HASH_CACHE
+    s = path.stat()
+    key = [str(path.resolve()), s.st_size, s.st_mtime_ns, s.st_ctime_ns, s.st_ino]
+    found = cbin_digest(path)
+    of = "the .cbin blob" if found else "the whole file"
+    try:
+        entries = json.loads(cache.read_text())
+    except (OSError, ValueError):
+        entries = []
+    entries = entries if isinstance(entries, list) else []
+    # only the harness's own verified entries count (Codex round 6): "verified": true, the key and the kind
+    hit = next((e.get("sha256") for e in entries if isinstance(e, dict) and e.get("key") == key
+                and e.get("of", "the whole file") == of and e.get("verified") is True), None)
+    if found and hit == found[0]:
+        return {"sha256": hit, "of": of, "header_sha256": found[1], "verified": True, "cache_key": CACHE_KEY,
+                "source": "cache: the converter's blob_sha256, verified against the blob by an earlier row"}
+    if not found and hit:
+        return {"sha256": hit, "of": of, "source": "cache: hashed whole by an earlier row", "cache_key": CACHE_KEY}
+    digest = blob_sha256(path) if found else file_sha256(path)
+    if found and digest != found[0]:
+        raise SystemExit(f"{path}: its blob does not hash to its header's blob_sha256 ({digest} != {found[0]}): the "
+                         "model file is refused")
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    tmp = cache.with_name(f"{cache.name}.{os.getpid()}.tmp")
+    tmp.write_text(json.dumps([*entries, {"key": key, "sha256": digest, "of": of, "verified": True}], indent=1) + "\n")
+    os.replace(tmp, cache)  # atomic: a reader sees the old list or the new one
+    if found:
+        return {"sha256": digest, "of": of, "header_sha256": found[1], "verified": True, "cache_key": CACHE_KEY,
+                "source": "the converter's blob_sha256, verified now (the blob hashed once), then cached"}
+    return {"sha256": digest, "of": of, "source": "hashed now, then cached", "cache_key": CACHE_KEY}
+
+
+def model_file(engine: str) -> Path | None:
+    """The model file an engine loads (None: the fake engine loads none)."""
+    return {"30b": CBIN_30B, "7b": CBIN, "llama30b": GGUF_30B, "kat": CBIN_KAT}.get(engine)
 
 
 class VramSampler:
@@ -702,7 +1075,7 @@ def free_port() -> int:
 
 
 def max_len(engine: str) -> int:
-    return {"30b": MAX_LEN_30B, "llama30b": MAX_LEN_LLAMA30B}.get(engine, MAX_LEN_7B)
+    return {"30b": MAX_LEN_30B, "llama30b": MAX_LEN_LLAMA30B, "kat": MAX_LEN_KAT}.get(engine, MAX_LEN_7B)
 
 
 def serve_30b(keyfile: Path, port: int, window: int) -> tuple[list[str], dict[str, str]]:
@@ -717,6 +1090,94 @@ def serve_30b(keyfile: Path, port: int, window: int) -> tuple[list[str], dict[st
     if window > 8192:
         env["CARTHAGE_ROPE_TABLE"] = str(ROPE_30B)
     return cmd, env
+
+
+def serve_kat(keyfile: Path, port: int, window: int, thinking: str) -> tuple[list[str], dict[str, str]]:
+    """KAT's serve command and its environment (N5 G621 a): the flags of the preflight's wrapper (research/n5/results/
+    n35/e2e_preflight/kat_server.sh) without its expert-cache workaround. --no-warm: the server refuses its idle
+    re-prefill on a family with recurrent state (native/server_main.cpp); --reuse 512: snapshot reuse on the R = 512
+    grid (stage 6 P3). thinking: one of THINKING."""
+    if thinking not in THINKING:
+        raise ValueError(f"thinking must be one of {THINKING}, not {thinking!r}")
+    cmd = [str(SERVER), "--model-dir", str(TOKDIR_KAT), "--api-key-file", str(keyfile), "--port", str(port),
+           "--model-id", MODEL_ID_KAT, "--model-alias", ALIAS, "--rate-per-minute", "0", "--max-tokens-cap",
+           str(MAX_TOKENS_CAP), "--cbin", str(CBIN_KAT), "--max-len", str(window), "--reuse", "512", "--no-warm",
+           "--messages-greedy", *(["--thinking", "off"] if thinking == "off" else [])]
+    return cmd, dict(KAT_ENV)
+
+
+def is_binary(path: Path) -> bool:
+    """An ELF executable (not a script that wraps one)."""
+    try:
+        with path.open("rb") as f:
+            return f.read(4) == b"\x7fELF"
+    except OSError:
+        return False
+
+
+def server_binary(cmd: list[str]) -> Path:
+    """The executable a server command runs, past setpriv and any symbolic link: what the record names and hashes."""
+    return Path(os.path.realpath(cmd[3] if cmd[0] == "setpriv" else cmd[0]))
+
+
+IMAGES: dict[int, dict[str, Any]] = {}  # pid -> the image running_is_configured checked (stack() takes it over)
+
+
+def running_is_configured(p: subprocess.Popen, cmd: list[str]) -> dict[str, Any]:
+    """The process that answers is the configured server (Codex, G621 review): an ELF launcher that execve()s another
+    binary passes is_binary, so the running image (/proc/<pid>/exe, past setpriv's own execve) must be the file the
+    record names (server_binary), path and bytes. A mismatch stops the server and refuses the row. Returns the image:
+    its digest, taken here once from the running image (the record keeps it: a file replaced later changes nothing,
+    Codex round 2), and its device and inode, checked again before teardown (image_problem)."""
+    want = server_binary(cmd)
+    exe = Path(f"/proc/{p.pid}/exe")
+    try:
+        digest, s = file_sha256(exe), os.stat(exe)
+        same = Path(os.readlink(exe)) == want and digest == file_sha256(want)
+    except OSError:
+        digest, s, same = "", None, False
+    if not same or s is None:
+        stop_server(p)
+        raise SystemExit(f"the running server ({exe}) is not the configured server {want}: refused (a launcher that "
+                         "runs another binary, or a file replaced since it started)")
+    return {"path": str(want), "sha256": digest, "device": s.st_dev, "inode": s.st_ino}
+
+
+def image_problem(p: subprocess.Popen, image: dict[str, Any] | None) -> str | None:
+    """Why the running server is no longer the image checked at start (None: it is, or nothing was checked, or it
+    has exited: that is the teardown's server_rc)."""
+    if image is None or p.poll() is not None:
+        return None
+    try:
+        s = os.stat(f"/proc/{p.pid}/exe")
+    except OSError as e:
+        return f"its image cannot be read: {e}"
+    if (s.st_dev, s.st_ino) != (image["device"], image["inode"]):
+        return f"device/inode {s.st_dev}/{s.st_ino}, checked {image['device']}/{image['inode']}"
+    return None
+
+
+def server_identity(st: Any) -> tuple[Path, str]:
+    """The server a row records, path and digest: with a checked image both come from the check after start (the
+    configured path is not resolved again: a symlink retargeted during the row names another file, Codex round 3);
+    an engine without that check gives its binary file, hashed now."""
+    image = getattr(st, "image", None)
+    if image:
+        return Path(image["path"]), image["sha256"]
+    binary = server_binary(st.cmd)
+    return binary, file_sha256(binary)
+
+
+def has_flag(server: Path, flag: str) -> bool:
+    """Does this carthage-server list the option? Positive evidence only: a line of its --help output that starts with
+    the option itself (`--thinking off|client ...`, `--thinking=...`). Anything else (no --help, an unknown-option
+    refusal, a mention inside other text, a crash) is not evidence, and the caller refuses."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CARTHAGE_", "ANTHROPIC_"))}
+    try:
+        r = subprocess.run([str(server), "--help"], capture_output=True, text=True, errors="replace", timeout=60, env=env)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return re.search(rf"^\s*{re.escape(flag)}(?=[\s=]|$)", f"{r.stdout}\n{r.stderr}", re.MULTILINE) is not None
 
 
 def stop_server(p: subprocess.Popen) -> None:
@@ -742,7 +1203,33 @@ class ServerStartFailure(SystemExit):
         self.cmd = cmd
 
 
-def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[subprocess.Popen, list[str], Path]:
+def gpu_lock_held() -> bool:
+    """Is the GPU measuring lock held by this process tree? tools/measuring_lock.py's own check (_nested: a live
+    ancestor holds it), read with the lock directory of the moment (CARTHAGE_LOCKDIR)."""
+    spec = importlib.util.spec_from_file_location("measuring_lock", ROOT / "tools/measuring_lock.py")
+    assert spec and spec.loader
+    ml = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ml)
+    return bool(ml._nested())
+
+
+def start_server(engine: str, work: Path, port: int, fake_text: str,
+                 thinking: str = "off") -> tuple[subprocess.Popen, list[str], Path]:
+    """thinking: the KAT server's setting (THINKING); the other engines take none. A real engine (anything but the
+    fake one) starts only under the GPU measuring lock, checked before any process is spawned (2026-11-19: a dry
+    script started KAT on the GPU outside the lock once the build gained --thinking)."""
+    if engine != "fake" and not gpu_lock_held():
+        raise SystemExit(f"--engine {engine}: refused, the GPU measuring lock is not held by this process tree: run "
+                         "it under `python3 tools/measuring_lock.py run -- ...` (GPU work is serialized through it)")
+    if engine == "kat":  # refused before anything starts: a configuration error, not an infrastructure failure
+        if not is_binary(SERVER):
+            raise SystemExit(f"--engine kat: {SERVER} is not an executable binary (a wrapper script?): the record "
+                             "must name and hash the server that runs; give the build's carthage-server")
+        if thinking == "off" and not has_flag(SERVER, "--thinking"):
+            raise SystemExit(f"--engine kat, thinking off: {SERVER} has no --thinking flag (no `--thinking` option "
+                             "line in its --help output; N5 G621 c: the server change that adds it is not in this "
+                             "build); refused rather than run with the model's thinking on. Build a server with the "
+                             "flag, or set thinking to 'client' on purpose")
     keyfile = work / "key"
     keyfile.write_text(KEY + "\n")
     os.chmod(keyfile, 0o600)
@@ -760,6 +1247,10 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
             env["CARTHAGE_KV_ELASTIC"] = os.environ["E2E1_KV_ELASTIC"]
         if os.environ.get("E2E1_LOOKUP_TRACE"):  # N5 G387: each lookup request's ids and timed steps, in the work dir
             env["CARTHAGE_LOOKUP_TRACE"] = str(work / "lookup_trace.jsonl")
+    elif engine == "kat":
+        cmd, env_kat = serve_kat(keyfile, port, MAX_LEN_KAT, thinking)
+        cmd = ["setpriv", "--pdeathsig", "TERM", *cmd]
+        env.update(env_kat)
     elif engine == "llama30b":  # greedy (temperature 0 unless a request sets one); no carthage_* metrics: those fields stay empty
         cmd = ["setpriv", "--pdeathsig", "TERM", str(LLAMA_SERVER), "-m", str(GGUF_30B), "--host", "127.0.0.1", "--port",
                str(port), "--api-key-file", str(keyfile), "-a", ALIAS, "-c", str(MAX_LEN_LLAMA30B), "-np", "1", "--metrics",
@@ -776,6 +1267,8 @@ def start_server(engine: str, work: Path, port: int, fake_text: str) -> tuple[su
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/{'health' if engine == 'llama30b' else 'healthz'}",
                                         timeout=1) as r:
                 if r.status == 200:
+                    if engine == "kat":
+                        IMAGES[p.pid] = running_is_configured(p, cmd)
                     return p, cmd, log
         except OSError:
             if p.poll() is not None:
@@ -902,23 +1395,33 @@ def parse_variant(text: str) -> tuple[str, ...]:
     return names
 
 
-def claude_cmd(claude: str, prompt: str, strace_log: Path, variant: tuple[str, ...] = ()) -> list[str]:
+# N5 G622 b (Codex): a read-only session runs in the client's own plan mode, reading only: no mutating tool runs, so
+# nothing is written anywhere (a copy of the tree under HOME or /tmp included); the box binds the tree read-only too
+PLAN_PERMISSIONS = ["--permission-mode", "plan", "--allowedTools", "Read",
+                    "--disallowedTools", "Bash", "Edit", "Write", "NotebookEdit"]
+
+
+def claude_cmd(claude: str, prompt: str, strace_log: Path, variant: tuple[str, ...] = (),
+               read_only: bool = False) -> list[str]:
     allowed = ["--permission-mode", "acceptEdits", "--allowedTools", *ALLOWED,
                *(VARIANTS["run"] if "run" in variant else [])]
     text = " ".join(v for v in (VARIANTS[n] for n in variant) if isinstance(v, str))
+    permissions = PLAN_PERMISSIONS if read_only else \
+        ["--permission-mode", "bypassPermissions"] if {"open", "free"} & set(variant) else allowed
     return ["strace", "-f", "-qq", "-e", "trace=connect", "-e", "signal=none", "-o", str(strace_log), claude, "-p",
-            prompt, *CLIENT_FLAGS, "--output-format", "json",
-            *(["--permission-mode", "bypassPermissions"] if {"open", "free"} & set(variant) else allowed),
+            prompt, *CLIENT_FLAGS, "--output-format", "json", *permissions,
             "--system-prompt-snapshot", "on", "--no-session-persistence",
             *(["--append-system-prompt", text] if text else [])]
 
 
 def sandbox_cmd(repo: Path, home: Path, strace_log: Path, claude: str, port: int, sock: Path,
-                short: bool = False) -> list[str]:
+                short: bool = False, read_only: bool = False) -> list[str]:
     """The agent's box (G372, Codex r1-r4): its tools execute code (pytest, python3 with 'run'). Writable: its HOME,
     this task's repository and its strace log, nothing else (not the other tasks' repositories). The one route out of
     its network namespace is net_relay.py: 127.0.0.1:port inside -> the Unix socket in sock (a short path: sun_path
-    holds 108 bytes) -> the harness's proxy. short: the repository is bound at SHORT only, and the agent starts there."""
+    holds 108 bytes) -> the harness's proxy. short: the repository is bound at SHORT only, and the agent starts there.
+    read_only: the repository is bound read-only (N5 G622 b: a turn that must not edit, such as the search loop's plan
+    turn); its HOME and its strace log stay writable."""
     if short and (Path(*repo.resolve().parts[:2]) not in HIDDEN or repo.resolve().is_relative_to(home.resolve())
                   or any(p.resolve().is_relative_to(SHORT) for p in (repo, home, strace_log))):
         # the read-only host bind, or the home bind, would still show it under its long path; SHORT would cover the rest
@@ -926,22 +1429,28 @@ def sandbox_cmd(repo: Path, home: Path, strace_log: Path, claude: str, port: int
                          f"HOME, and the work directory outside {SHORT}")
     relay = strace_log.with_name("net_relay.py")
     strace_log.touch()
-    at: list[tuple[str, Path, str]] = [("rw", repo, SHORT)] if short else []
-    return [*box([home, strace_log] if short else [home, repo, strace_log], [Path(claude), relay],
-                 [*at, ("ro", sock, "/tmp/e2e1")]), *(["--chdir", SHORT] if short else []),
+    mode = "ro" if read_only else "rw"
+    at: list[tuple[str, Path, str]] = [(mode, repo, SHORT)] if short else []
+    plain = not short and not read_only
+    rw = [home, repo, strace_log] if plain else [home, strace_log]
+    ro = [Path(claude), relay, *([repo] if read_only and not short else [])]
+    return [*box(rw, ro, [*at, ("ro", sock, "/tmp/e2e1")]), *(["--chdir", SHORT] if short else []),
             "python3", "-I", str(relay), str(port), "/tmp/e2e1/proxy.sock"]
 
 
 def run_task(name: str, prompt: str, repo: Path, work: Path, env: dict, claude: str, proxy: Proxy, sock: Path,
-             timeout: float, hidden: dict | None = None, variant: tuple[str, ...] = (), scored: bool = True) -> dict:
+             timeout: float, hidden: dict | None = None, variant: tuple[str, ...] = (), scored: bool = True,
+             read_only: bool = False) -> dict:
     """One `claude -p` in repo. hidden: an E2E-2 task, checked by its hidden tests; otherwise E2E-1's check_task.
     A timeout is a failure in both. scored=False (N5 G564): the session only, no check of either kind: success is
-    None, for a caller that judges the tree itself."""
+    None, for a caller that judges the tree itself. read_only: the box binds repo read-only and the client runs in its
+    plan mode with no mutating tool (N5 G622 b)."""
     proxy.task = name
     strace_log = work / f"strace_{name}.log"
     t0 = time.monotonic()
-    boxed = sandbox_cmd(repo, Path(env["HOME"]), strace_log, claude, proxy.port, sock, "short" in variant)
-    p = subprocess.Popen(boxed + claude_cmd(claude, prompt, strace_log, variant), cwd=repo,
+    boxed = sandbox_cmd(repo, Path(env["HOME"]), strace_log, claude, proxy.port, sock, "short" in variant,
+                        read_only=read_only)
+    p = subprocess.Popen(boxed + claude_cmd(claude, prompt, strace_log, variant, read_only), cwd=repo,
                          env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          start_new_session=True)  # no stdin: claude -p otherwise waits 3 s for piped input (G377)
     timed_out = False
@@ -1003,25 +1512,29 @@ class Stack:
         self.peak_vram_mib: int | None = None
         self.server_rc: int | None = None
         self.vram: Any = None  # the device-memory sampler (VramSampler; None for the fake engine)
+        self.image: dict[str, Any] | None = None  # the server image checked after start (kat: running_is_configured)
 
     def env(self, home: Path, variant: tuple[str, ...] = ()) -> dict[str, str]:
         return {**claude_env(home, self.proxy.port, max_len(self.engine)), **variant_env(variant)}
 
     def session(self, name: str, prompt: str, repo: Path, env: dict, timeout: float, hidden: dict | None = None,
-                variant: tuple[str, ...] = (), scored: bool = True) -> dict:
+                variant: tuple[str, ...] = (), scored: bool = True, read_only: bool = False) -> dict:
         return run_task(name, prompt, repo, self.work, env, self.claude, self.proxy, self.sock, timeout, hidden, variant,
-                        scored)
+                        scored, read_only)
 
 
 @contextlib.contextmanager
-def stack(engine: str, work: Path, fake_text: str, claude: str) -> Iterator[Stack]:
+def stack(engine: str, work: Path, fake_text: str, claude: str, thinking: str = "off") -> Iterator[Stack]:
     """The bring-up and the teardown of a row (N5 G564: one definition, shared with the search loop). Every step after
     the server's start is under its teardown: one that fails stops the server as well. server_rc is the server's own
-    exit, looked for when the teardown starts and again just before the server is stopped."""
+    exit, looked for when the teardown starts and again just before the server is stopped. thinking: the KAT server's
+    setting (start_server)."""
     port = free_port()
     t_load = time.monotonic()
-    server, cmd, slog = start_server(engine, work, port, fake_text)
+    server, cmd, slog = start_server(engine, work, port, fake_text, thinking=thinking)
+    image = IMAGES.pop(server.pid, None)
     load_s = time.monotonic() - t_load
+    changed: str | None = None
     proxy: Proxy | None = None
     unix: Any = None
     vram: Any = None
@@ -1034,7 +1547,7 @@ def stack(engine: str, work: Path, fake_text: str, claude: str) -> Iterator[Stac
         unix = beside("net_relay").serve_unix(str(sock / "proxy.sock"), proxy.port)
         vram = VramSampler() if engine != "fake" else None
         st = Stack(engine, work, claude, server, cmd, slog, load_s, proxy, sock)
-        st.vram = vram
+        st.vram, st.image = vram, image
         yield st
     finally:
         try:
@@ -1052,15 +1565,21 @@ def stack(engine: str, work: Path, fake_text: str, claude: str) -> Iterator[Stac
                     rc = server.poll()
                 if st is not None:
                     st.server_rc, st.peak_vram_mib = rc, peak
+                    changed = image_problem(server, st.image)  # still the image the record names (Codex round 2)
         finally:
             stop_server(server)
+    if changed:
+        raise SystemExit(f"the running server is no longer the image checked at start ({changed}): the row is refused")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
-    r.add_argument("--engine", choices=["fake", "7b", "30b", "llama30b"], required=True)
+    r.add_argument("--engine", choices=["fake", "7b", "30b", "llama30b", "kat"], required=True)
+    r.add_argument("--thinking", choices=THINKING, default="off",
+                   help="kat only: 'off' passes the server's --thinking off (the reference rows' setting; refused by "
+                        "name if the server lacks the flag), 'client' leaves it to the request (N5 G621 c)")
     r.add_argument("--work", type=Path, required=True, help="throwaway directory (HOME, repo, raw logs)")
     r.add_argument("--out", type=Path, required=True)
     r.add_argument("--fake-text", default="Done.")
@@ -1092,13 +1611,13 @@ def main() -> None:
     budget = max(RUN_BUDGET_S * max(1.0, timeout / default_timeout), len(plan) * (timeout + HIDDEN_TIMEOUT_S))
     if suite:
         for _, _, r_, t_ in plan:
-            make_repo(r_, t_["files"])
+            make_repo(r_, t_["files"] if t_ else None)
     else:
         make_repo(repo)
     SUBS[:] = sorted([(str(work), "<work>"), (str(ROOT), "<repo-root>"), (str(Path.home()), "<home>"),
                       (Path.home().name, "<user>")], key=lambda x: -len(x[0]))
     tasks: list[dict] = []
-    with stack(a.engine, work, a.fake_text, claude) as st:
+    with stack(a.engine, work, a.fake_text, claude, thinking=a.thinking) as st:
         env = st.env(home, variant)
         version = subprocess.run([claude, "--version"], capture_output=True, text=True, env=env).stdout.strip()
         t_run = time.monotonic()
@@ -1123,7 +1642,8 @@ def main() -> None:
     stderr = st.log.read_text()
     startup = next((ln.split("startup ", 1)[1] for ln in stderr.splitlines() if "carthage-server: startup " in ln), None)
     shutdown = next((ln.split("shutdown ", 1)[1] for ln in stderr.splitlines() if "carthage-server: shutdown " in ln), None)
-    model = {"30b": CBIN_30B, "7b": CBIN, "llama30b": GGUF_30B}.get(a.engine)
+    model = model_file(a.engine)
+    digest = model_digest(model) if model else None
     first = next((json.loads(ln) for ln in (work / "raw_turns.jsonl").read_text().splitlines()), {}) \
         if (work / "raw_turns.jsonl").exists() else {}
     system = scrub(json.dumps((first.get("request") or {}).get("system"), sort_keys=True), SUBS)
@@ -1134,10 +1654,11 @@ def main() -> None:
         "peak_vram_mib": peak, "task_timeout_s": timeout,
         # reproducibility (G371): the weights' bytes and the first request's system prompt (local paths scrubbed)
         "model_file": model.name if model else None, "model_bytes": model.stat().st_size if model else None,
-        "model_sha256": file_sha256(model) if model else None,
+        "model_sha256": digest["sha256"] if digest else None, "model_digest": digest,
+        "thinking": a.thinking if a.engine == "kat" else None,
         "system_prompt_sha256": hashlib.sha256(system.encode()).hexdigest() if first else None,
-        "pinned_date": PINNED_DATE, "server_cmd": cmd, "server_sha256": subprocess.run(["sha256sum", cmd[3] if cmd[0] == "setpriv" else cmd[0]], capture_output=True,
-                                                           text=True).stdout.split()[0],
+        "pinned_date": PINNED_DATE, "server_cmd": cmd, "server_binary": server_identity(st)[0].name,
+        "server_sha256": server_identity(st)[1],
         "server_startup": json.loads(startup) if startup else None, "server_load_s": round(load_s, 1),
         "server_shutdown": json.loads(shutdown) if shutdown else None,  # G398: the KV's growths over the row
         "server_rejection_lines": [ln for ln in stderr.splitlines() if "tool call rejected" in ln],

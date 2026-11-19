@@ -42,6 +42,24 @@ tasks; with a real model it is refused until `config.json` has `"frozen": true`,
 (a subset is not an evaluation row). `E2E1_SERVER` and `E2E1_TOKDIR`
 override the server binary and the tokenizer directory, so the fake engine's dry run works from a worktree (N5 G568).
 
+Every real engine (`kat`, `30b`, `7b`, `llama30b`) starts only under the GPU measuring lock: `e2e1.start_server`
+refuses by name, before any process is spawned, unless `tools/measuring_lock.py`'s own check (`_nested`) finds
+the lock held by this process tree. The fake engine is exempt; dry runs use it, or go through `measuring_lock.py run`.
+
+`--engine kat` (N5 G621 a) serves KAT-Coder-V2.5-Dev on carthage-server: `e2e1.serve_kat`, the flags of the
+preflight's `kat_server.sh` without its expert-cache workaround (`--cbin` the KAT file, its tokenizer and template
+directory, `--max-len 24576`, `--reuse 512`, `--no-warm`, `--messages-greedy`), the environment `e2e1.KAT_ENV`
+(`CARTHAGE_Q35_LAYOUT=1`, `VRAM_KILL_MB=3600`; every inherited `CARTHAGE_*` is dropped). `server.thinking` in
+`config.json` (`off` by default, as in the llama.cpp reference rows) passes `--thinking off`. The flag is known only
+from positive evidence, an option line starting `--thinking` in the server's `--help` output (`e2e1.has_flag`); a
+server without one is refused by name before it starts (G621 c), and so is a server path that is a script rather
+than a binary. After start, the running image (`/proc/<pid>/exe`) must be the configured binary, by path and bytes,
+or the server is stopped and the row refused (`e2e1.running_is_configured`). The record names and hashes that binary
+(`e2e1.server_binary`). The model file's identity is the converter's `blob_sha256` in the .cbin header with the
+header's own hash, verified against the blob once and cached as verified (a blob that does not hash to it is refused); any other file is hashed whole once and cached by (path, size,
+mtime, ctime, inode) in `E2E1_HASH_CACHE` (`e2e1.model_digest`, G603 g). The record says which
+(`manifest.model.digest.source`).
+
 ## The hardened row (plan section 10)
 
 | Rule | How | Test |
@@ -90,30 +108,55 @@ from it.
 
 1. **Flakiness guard.** The untouched tree is evaluated `flaky_runs` times. A shipped test whose result differs between
    the runs is excluded from every later evaluation and listed in `flaky_tests`.
-2. **Plan turn.** One session is asked for N distinct plans, as lines `PLAN k: ...`, and told not to edit. Its answer
+2. **Plan turn.** One session is asked for N distinct plans, as lines `PLAN k: ...`, and told not to edit. It runs on
+   a copy of the task, read-only twice over (`read_only`, N5 G622 b): the client runs in its plan permission mode with
+   Read as its only tool (`e2e1.PLAN_PERMISSIONS`: Bash, Edit, Write, NotebookEdit denied, so nothing is written
+   anywhere, a copy under HOME or /tmp included), and the box binds the tree read-only. Its answer
    and the plans parsed from it are recorded. Plans that repeat are counted once. What it does not give is filled
-   from the fixed approach list in the config. Its tree is discarded; `edited_the_tree` records whether it edited.
+   from the fixed approach list in the config. Its tree is discarded; `edited_the_tree` records whether it changed.
 3. **Breadth.** One candidate per plan, each a fresh session on a fresh copy of the task, the prompt being the task's
    prompt plus `Approach: <plan>`. Decoding is exact greedy, so candidates differ only by this text.
 4. **Evaluation**, in a box without network: byte-compile, lint (ruff if present, otherwise stated as absent), the
-   shipped tests, the tests the agent wrote.
+   shipped tests as shipped (the evaluated copy gets the task's own test files back, so a candidate is judged on its
+   own code), the tests the agent wrote. The shipped tests and the agent's tests run in separate strict runs
+   (`e2e1.STRICT_RUNNER`, the hidden scorer's own rule: the exact files only, no discovery, a fresh `-I -B`
+   interpreter with the task's source first, `PYTHONNOUSERSITE` and `PYTHONDONTWRITEBYTECODE`), so no module of
+   the candidate's can rescue its code at import (Codex round 4). A tree that adds `conftest.py`,
+   `sitecustomize.py`, `usercustomize.py` or a `.pth` file is refused, here and by the scorer (`e2e1.planted`).
+   Codex round 5: each listed test file is loaded by path (a package or module of the same name cannot stand in for
+   it; Codex round 7: a tree with any entry that resolves to the import name of a shipped module, either way (x/ or x.so beside x.py, x.py beside a package x/), is refused, in the scorer and the loop alike, and the loop runs its tests without it: `e2e1.shadows`; bytecode caches are left out of every copy); every status but a pass (a skip, an expected failure, an
+   unexpected success) counts as not passed; every host-side write into a candidate's tree is created anew with
+   `O_NOFOLLOW` below lstat-checked real directories (`e2e1.write_new`), and the scorer writes the hidden tests into
+   a fresh copy of the tree's regular files only (`<tree>.hidden`, `e2e1.regular_copy`), never into the tree itself.
+   Codex round 8: the tests that judge (the hidden tests in the scorer, the shipped tests in the loop) sit in a
+   harness-owned directory beside the copy (`<tree>.hidden.tests`, `<copy>.tests`), bound read-only in the box and
+   loaded from there by path, so code imported by one test cannot rewrite the next; the runner hashes each test
+   file before the run and again after, and a change is a failing entry.
 5. **Rejection**, by proof only: no change, a session timeout, a compile error, an evaluation that did not finish, a
-   shipped test not passed, more lint findings than the untouched tree.
+   shipped test not passed, more lint findings than the untouched tree, a shipped test file edited or replaced by a
+   symbolic link (N5 G622 a, `e2e1.edited`). Every other shipped file that is not an editable target (a support
+   file the tests import, a README) is written back as shipped in the evaluated copy, not refused (`e2e1.restored`,
+   the scorer's own step). The feedback of a refinement says so.
 6. **Votes.** The test files the candidates wrote are pooled and run on the untouched tree and on every distinct
    candidate tree. A model-written test counts only if it fails on the untouched tree. It is a vote: it orders
    candidates and never rejects one. Each test's status is recorded.
 7. **Behaviour.** A candidate's behaviour is the hash of its evaluator outputs and its results on every test available.
    `agreement` is the number of distinct trees that share it.
 8. **Refinement.** At most `max_refine_rounds` rounds (1 by default), and only for a candidate with a concrete compiler,
-   lint or test failure to feed back. No round starts once a candidate passes every check.
-9. **Selection**, in this order of trust: kept by proof, shipped tests passed, votes passed, agreement, the smaller
-   diff, the earlier candidate. No model scores anything.
+   lint or test failure to feed back. A clean candidate beside a failing one stops no round: only the rule both arms
+   share (step 10) stops early.
+9. **Selection**, in this order of trust: kept by proof, no shipped test file edited, shipped tests passed, votes
+   passed, agreement, the smaller diff, the earlier candidate. No model scores anything.
+10. **Stop at the first shipped pass** (`rules.stop_at_first_shipped_pass`, true; N5 G622 c): a frozen rule of both
+   arms alike. On a task with shipped tests, the arm stops at its first attempt or candidate that passes every visible
+   check (kept, its shipped tests run and all passed, none of its own tests failing). On a task without shipped tests
+   nothing stops it early: a tree that compiles is no pass, and both arms run their configured attempts.
 
 A (tree, prompt) pair is never run twice: greedy decoding would repeat it.
 
 The baseline arm: the plain prompt, byte for byte, with no plan turn. Then further attempts, each starting from the
-previous tree with the evaluator's output, until the budget is spent or the next attempt would repeat a state. Its
-final tree is the last finished attempt.
+previous tree with the evaluator's output, until an attempt passes its shipped tests and every other visible check (on a task
+that ships tests: `rules.stop_at_first_shipped_pass`), the budget is spent or the next attempt would repeat a state. Its final tree is the last finished attempt.
 
 ## Controls
 
@@ -159,9 +202,30 @@ claimed.
 
 ## Limits
 
-- The plan turn's "do not edit" is a prompt instruction. An edit is recorded and its tree is discarded.
-- The evolve arm stops when a candidate passes every check, so it can leave budget unspent. The baseline stops only
-  when it would repeat a state.
+- The plan turn runs in the client's plan mode on a read-only tree; whether KAT answers with plans when it is offered
+  only Read is not measured yet. A change is still recorded (`edited_the_tree`) and its tree discarded.
+- On a task with shipped tests both arms stop at their first pass (`rules.stop_at_first_shipped_pass`), so either can
+  leave budget unspent. On a task without them, and with the rule off, the evolve arm ends when its rounds are used
+  or nothing has a failure to feed back, and the baseline when the budget is spent or it would repeat a state.
+- Every shipped file that is not one of a task's editable targets is run as shipped, in the loop and in the scorer
+  alike (`e2e1.restored`, Codex round 6): written back into the copy that is tested, never refused, so the E2E-2
+  scoring of the 26/32 rows holds (refused when edited: the files listed with None in the scorer, the shipped tests
+  in the loop). No task states its targets, so the task sets derive them once when they are loaded, as the files the
+  reference solution writes (`editable` in `e2e2_tasks.py` and `dry_tasks.py`). An answer that needs another
+  shipped file changed for its tests would fail them; none of the 35 reference solutions changes one.
+- The model digest of a .cbin is the converter's, verified against the blob once per (path, size, mtime, ctime,
+  inode); the cache of a whole-file hash trusts the same key. Only entries the harness wrote as `"verified": true`
+  count.
+- Threat model, a known limit (Codex round 9, rejected as a fix): the controls cover leakage of the hidden tests to
+  the search loop and selection effects, not a deliberately adversarial program that inspects its own grader while
+  it is scored. Code under test can read the hidden test source at scoring time (through `__spec__.origin` or its
+  frames): Python must read that source to run it. The tests cannot be rewritten (read-only, hashed), only read.
+- Import competitors are refused along every shipped module's ancestor path too (Codex round 9): an unshipped
+  `__init__` in an ancestor directory, or a module or link of an ancestor's name beside it (`e2e1.shadows`).
+- The hash cache is the harness's own state (`~/.cache/carthage-e2e/model_sha256.json`, or `E2E1_HASH_CACHE`), outside
+  every agent-controlled tree: the containment rules cover the agent's trees, not this file.
+- The `--thinking` check needs the server to print its options on `--help`: the build of 2026-11-19 prints none, so
+  the server change of G621 c must add that line with the flag.
 - An evaluation that starts before the deadline is cut at the deadline, so a task ends at most one process kill
   past its budget. The baseline arm keeps no evaluation time back: a session cut at the deadline leaves its tree
   unevaluated (`not_started`), and the final is then the last evaluated attempt.
@@ -185,4 +249,4 @@ claimed.
   dies of it without saying so is an infrastructure failure instead.
 - The real-model figures of the manifest (the model file's identity, the GPU name).
 - The plan turn against a real model: whether the answer follows the `PLAN k:` form is unknown.
-- The `--variant` options and the engines `7b`, `30b` and `llama30b`.
+- The `--variant` options and the engines `7b`, `30b`, `llama30b` and `kat` (unit-tested up to the server start; its first real row is research/n5/results/n35/e2e_preflight/README_next.md).

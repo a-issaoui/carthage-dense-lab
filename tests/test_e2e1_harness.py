@@ -13,6 +13,14 @@ SPEC = importlib.util.spec_from_file_location("e2e1", ROOT / "research/n5/result
 assert SPEC and SPEC.loader
 e2e1 = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(e2e1)
+REAL_LOCK_CHECK = e2e1.gpu_lock_held
+
+
+@pytest.fixture(autouse=True)
+def _lock_held_for_mocked_starts(monkeypatch):
+    """The tests that start a real engine mock its process (Popen) and run without the GPU lock: they stand in for a
+    row under `measuring_lock.py run`. The lock rule itself is tested with the real check (test_lock_*)."""
+    monkeypatch.setattr(e2e1, "gpu_lock_held", lambda: True)
 
 
 def sse(ev, data):
@@ -617,7 +625,7 @@ def test_g564_an_unscored_session_runs_no_check(tmp_path, monkeypatch):
 def test_g564_the_bring_up_is_torn_down_on_every_exit(tmp_path, monkeypatch):
     made = []
 
-    def fake_server(engine, work, port, fake_text):
+    def fake_server(engine, work, port, fake_text, thinking="off"):
         p = subprocess.Popen([e2e1.sys.executable, "-c", "import time; time.sleep(60)"])
         made.append(p)
         (work / "server.log").write_text("")
@@ -638,7 +646,7 @@ def test_g564_the_bring_up_is_torn_down_on_every_exit(tmp_path, monkeypatch):
 
 
 def _server_maker(made):
-    def fake_server(engine, work, port, fake_text):
+    def fake_server(engine, work, port, fake_text, thinking="off"):
         p = subprocess.Popen([e2e1.sys.executable, "-c", "import time; time.sleep(60)"])
         made.append(p)
         (work / "server.log").write_text("")
@@ -749,7 +757,7 @@ DEAF = ("import signal, sys, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)
 
 def _deaf_server_maker(made):
     """A server that ignores SIGTERM (its handler set before stack() gets it)."""
-    def fake_server(engine, work, port, fake_text):
+    def fake_server(engine, work, port, fake_text, thinking="off"):
         p = subprocess.Popen([e2e1.sys.executable, "-c", DEAF], stdout=subprocess.PIPE)
         assert p.stdout and p.stdout.readline() == b"up\n"
         made.append(p)
@@ -782,3 +790,778 @@ def test_the_teardown_kills_and_reaps_a_server_that_ignores_sigterm(tmp_path, mo
             if p.poll() is None:
                 p.kill()
                 p.wait()
+
+
+# ---------------------------------------------------------------- N5 G621 a / c: the KAT engine; G622 a / b
+
+class Launched(Exception):
+    pass
+
+
+def _launch(monkeypatch, tmp_path, engine="kat", thinking="off", has_flag=True):
+    """start_server up to its Popen: (cmd, env, the flag probes made)."""
+    def popen(cmd, **kw):
+        raise Launched(cmd, kw["env"])
+
+    probed = []
+    monkeypatch.setattr(e2e1.subprocess, "Popen", popen)
+    monkeypatch.setattr(e2e1, "SERVER", Path(os.path.realpath(e2e1.sys.executable)))  # an ELF, as the server is
+    monkeypatch.setattr(e2e1, "has_flag", lambda server, flag: probed.append(flag) or has_flag)
+    with pytest.raises(Launched) as x:
+        e2e1.start_server(engine, tmp_path, 1, "", thinking=thinking)
+    return (*x.value.args, probed)
+
+
+def test_g621_the_kat_engine_starts_the_real_server_on_the_kat_file_with_its_own_flags(tmp_path, monkeypatch):
+    # inherited knobs are dropped (the 30B's RoPE table, the expert-fit workaround), the KAT ones are set by name
+    for k, v in (("CARTHAGE_ROPE_TABLE", "/x.rope"), ("CARTHAGE_EXPERT_GPU_MB", "1674"), ("CARTHAGE_NE1", "1"),
+                 ("CARTHAGE_Q35_LAYOUT", "0"), ("CARTHAGE_KV_ELASTIC", "0")):
+        monkeypatch.setenv(k, v)
+    cmd, env, probed = _launch(monkeypatch, tmp_path)
+    assert cmd[:4] == ["setpriv", "--pdeathsig", "TERM", str(e2e1.SERVER)]
+    for flag, value in (("--cbin", str(e2e1.CBIN_KAT)), ("--model-dir", str(e2e1.TOKDIR_KAT)),
+                        ("--model-id", "kat-coder-v2.5-dev"), ("--model-alias", e2e1.ALIAS), ("--max-len", "24576"),
+                        ("--reuse", "512"), ("--thinking", "off"), ("--max-tokens-cap", str(e2e1.MAX_TOKENS_CAP))):
+        assert cmd.count(flag) == 1 and cmd[cmd.index(flag) + 1] == value, flag
+    assert "--no-warm" in cmd and "--warm" not in cmd and "--messages-greedy" in cmd
+    assert e2e1.CBIN_KAT == Path("/models/carthage-archive/cbin-kat-dev/kat-dev.cbin")
+    assert e2e1.TOKDIR_KAT == Path("/models/carthage-archive/models/KAT-Coder-V2.5-Dev")
+    assert {k: v for k, v in env.items() if k.startswith("CARTHAGE_")} == {"CARTHAGE_Q35_LAYOUT": "1"}
+    assert env["VRAM_KILL_MB"] == "3600" and e2e1.max_len("kat") == 24576
+    assert probed == ["--thinking"]
+    # thinking left to the client: no flag, no probe
+    cmd, _, probed = _launch(monkeypatch, tmp_path, thinking="client")
+    assert "--thinking" not in cmd and probed == []
+    # the 30B is as before: its RoPE table, no KAT layout, no thinking flag
+    cmd, env, _ = _launch(monkeypatch, tmp_path, engine="30b")
+    assert "--thinking" not in cmd and env["CARTHAGE_ROPE_TABLE"] == str(e2e1.ROPE_30B) and "CARTHAGE_Q35_LAYOUT" not in env
+
+
+def test_g621_c_a_server_without_the_thinking_flag_is_refused_by_name_before_it_starts(tmp_path, monkeypatch):
+    with pytest.raises(SystemExit, match="--thinking") as e:
+        _launch(monkeypatch, tmp_path, has_flag=False)
+    assert not isinstance(e.value, e2e1.ServerStartFailure)  # a configuration error: no rerun, no process started
+    with pytest.raises(ValueError, match="thinking"):
+        e2e1.serve_kat(tmp_path / "key", 1, 24576, "on")
+
+
+@pytest.mark.parametrize("out, known", [
+    ('echo "carthage-server: unknown option $1" >&2; exit 2', False),  # today's build: no --help, no flag
+    ("echo 'carthage-server: --model-dir and --cbin (or --fake-engine) are required' >&2; exit 2", False),
+    ("echo '  --thinking-budget N   tokens'; echo 'no --thinking here'", False),  # a mention, not the option
+    ("exit 1", False),
+    ("printf 'options:\\n  --reuse R\\n  --thinking off|client   force the reply thinking off\\n'", True),
+    ("printf '  --thinking=off\\n' >&2", True),
+])
+def test_g621_c_the_flag_is_known_only_from_an_option_line_of_the_servers_help(tmp_path, out, known):
+    server = tmp_path / "server"
+    server.write_text(f"#!/bin/sh\n[ \"$1\" = --help ] || exit 9\n{out}\n")
+    server.chmod(0o755)
+    assert e2e1.has_flag(server, "--thinking") is known
+
+
+def test_g621_a_wrapper_is_refused_and_the_record_names_the_real_binary(tmp_path, monkeypatch):
+    wrapper = tmp_path / "kat_server.sh"
+    wrapper.write_text("#!/usr/bin/env bash\nexec carthage-server \"$@\"\n")
+    wrapper.chmod(0o755)
+    monkeypatch.setattr(e2e1, "SERVER", wrapper)
+    monkeypatch.setattr(e2e1.subprocess, "Popen", lambda *a, **k: pytest.fail("a wrapper was started"))
+    with pytest.raises(SystemExit, match="not an executable binary"):
+        e2e1.start_server("kat", tmp_path, 1, "")
+    real = Path(os.path.realpath(e2e1.sys.executable))
+    link = tmp_path / "carthage-server"
+    link.symlink_to(real)
+    assert e2e1.server_binary(["setpriv", "--pdeathsig", "TERM", str(link), "--port", "1"]) == real
+    assert e2e1.server_binary([str(link), "--port", "1"]) == real
+    assert e2e1.is_binary(real) and not e2e1.is_binary(wrapper)
+
+
+def _cbin(path, header, blob=b"\x01" * 1000):
+    import struct
+    head = json.dumps(header).encode()
+    pad = -(16 + len(head)) % 256
+    path.write_bytes(b"CBIN0001" + struct.pack("<Q", len(head)) + head + b"\0" * pad + blob)
+    return path
+
+
+def test_g621_g603g_the_model_digest_is_the_converters_or_hashed_once_and_cached(tmp_path, monkeypatch):
+    cache = tmp_path / "cache" / "model_sha256.json"
+    blob = b"\x01" * 1000
+    digest = hashlib.sha256(blob).hexdigest()
+    header = {"format": "x", "blob_sha256": digest}
+    cbin = _cbin(tmp_path / "kat.cbin", header, blob)
+    monkeypatch.setattr(e2e1, "file_sha256", lambda p: pytest.fail(f"{p} was hashed whole"))
+    blobs = []
+    real_blob = e2e1.blob_sha256
+    monkeypatch.setattr(e2e1, "blob_sha256", lambda p: blobs.append(p) or real_blob(p))
+    # Codex round 5: the declared digest is verified against the blob once, then the verified result is cached
+    d = e2e1.model_digest(cbin, cache)
+    assert d["sha256"] == digest and "converter" in d["source"] and d["of"] == "the .cbin blob" and d["verified"] is True
+    assert d["source"].startswith("the converter's blob_sha256, verified now") and blobs == [cbin]
+    head = cbin.read_bytes()[:16 + len(json.dumps(header))]
+    assert d["header_sha256"] == hashlib.sha256(head).hexdigest()
+    again = e2e1.model_digest(cbin, cache)
+    assert again["sha256"] == digest and again["verified"] is True and again["source"].startswith("cache") and blobs == [cbin]
+    assert again["cache_key"] == ["path", "size", "mtime_ns", "ctime_ns", "inode"]
+    # a header whose declared digest the blob does not hash to is refused, and nothing is cached for it
+    liar = _cbin(tmp_path / "liar.cbin", {"format": "x", "blob_sha256": "ab" * 32}, blob)
+    with pytest.raises(SystemExit, match="does not hash to"):
+        e2e1.model_digest(liar, cache)
+    assert str(liar.resolve()) not in cache.read_text()
+    # a file without the converter's digest (another format, a placeholder or no field): hashed once, then cached
+    calls = []
+    monkeypatch.setattr(e2e1, "file_sha256", lambda p: calls.append(p) or hashlib.sha256(p.read_bytes()).hexdigest())
+    for name, f in (("gguf", tmp_path / "m.gguf"), ("zero", tmp_path / "z.cbin"), ("none", tmp_path / "n.cbin")):
+        if name == "gguf":
+            f.write_bytes(b"GGUF" + b"\2" * 100)
+        else:
+            _cbin(f, {"format": "x", **({"blob_sha256": "0" * 64} if name == "zero" else {})})
+        first, second = e2e1.model_digest(f, cache), e2e1.model_digest(f, cache)
+        want = hashlib.sha256(f.read_bytes()).hexdigest()
+        assert first["sha256"] == second["sha256"] == want and first["of"] == "the whole file", name
+        assert first["source"].startswith("hashed now") and second["source"].startswith("cache"), name
+        assert second["cache_key"] == ["path", "size", "mtime_ns", "ctime_ns", "inode"] and calls.count(f) == 1, name
+    # a changed key (here the modification time) is hashed again
+    f = tmp_path / "m.gguf"
+    os.utime(f, ns=(1, 1))
+    assert e2e1.model_digest(f, cache)["source"].startswith("hashed now") and calls.count(f) == 2
+    entry = json.loads(cache.read_text())[-1]
+    s = f.stat()
+    assert entry["key"] == [str(f.resolve()), s.st_size, s.st_mtime_ns, s.st_ctime_ns, s.st_ino]
+    # an in-place rewrite of the same size that restores the modification time: the change time moves, so it is seen
+    import time
+    time.sleep(0.01)
+    with f.open("r+b") as w:
+        w.write(b"FUGG")
+    os.utime(f, ns=(s.st_atime_ns, s.st_mtime_ns))
+    assert (f.stat().st_size, f.stat().st_mtime_ns, f.stat().st_ino) == (s.st_size, s.st_mtime_ns, s.st_ino)
+    d = e2e1.model_digest(f, cache)
+    assert d["source"].startswith("hashed now") and d["sha256"] == hashlib.sha256(f.read_bytes()).hexdigest()
+
+
+def test_g622_a_the_scorers_rule_is_one_function(tmp_path):
+    files = {"m.py": "x = 1\n", "test_m.py": "import m\n"}
+    r = tmp_path / "r"
+    e2e1.make_repo(r, files)
+    assert e2e1.edited(r, files, ["test_m.py", "m.py"]) == []
+    (r / "test_m.py").write_text("import m\n# more\n")
+    (r / "m.py").unlink()
+    assert e2e1.edited(r, files, ["test_m.py", "m.py"]) == ["test_m.py", "m.py"]
+    task = {"files": files, "hidden": {"test_m.py": None, "test_hidden_m.py": "import unittest\n"}}
+    assert e2e1.check_hidden(task, r) == (False, "test_m.py was edited")
+    # a symbolic link to a file that holds the original bytes is an edit too
+    (tmp_path / "copy.py").write_text(files["test_m.py"])
+    (r / "test_m.py").unlink()
+    (r / "test_m.py").symlink_to(tmp_path / "copy.py")
+    (r / "m.py").write_text(files["m.py"])
+    assert (r / "test_m.py").read_bytes() == files["test_m.py"].encode()
+    assert e2e1.edited(r, files, ["test_m.py", "m.py"]) == ["test_m.py"]
+    assert e2e1.check_hidden(task, r) == (False, "test_m.py was edited")
+
+
+def test_g622_a_a_symlinked_ancestor_of_a_protected_file_is_an_edit(tmp_path):
+    """Codex round 2: the directory above a protected file replaced by a link to an in-repo copy of it, original bytes
+    and all, is an edit (every component under the repository root is checked, never followed)."""
+    files = {"pkg/m.py": "x = 1\n", "tests/test_m.py": "import m\n"}
+    r = tmp_path / "r"
+    for name, text in files.items():
+        (r / name).parent.mkdir(parents=True, exist_ok=True)
+        (r / name).write_text(text)
+    assert e2e1.edited(r, files, ["tests/test_m.py"]) == []
+    e2e1.shutil.copytree(r / "tests", r / "tests_copy")
+    e2e1.shutil.rmtree(r / "tests")
+    (r / "tests").symlink_to("tests_copy")
+    assert (r / "tests/test_m.py").read_bytes() == files["tests/test_m.py"].encode()
+    assert e2e1.edited(r, files, ["tests/test_m.py", "pkg/m.py"]) == ["tests/test_m.py"]
+    task = {"files": files, "hidden": {"tests/test_m.py": None, "test_hidden_m.py": "import unittest\n"}}
+    assert e2e1.check_hidden(task, r) == (False, "tests/test_m.py was edited")
+    # a link above the repository root is not the tree's: a repository reached through one is judged as before
+    (tmp_path / "via").symlink_to(r)
+    (r / "tests").unlink()
+    e2e1.shutil.move(r / "tests_copy", r / "tests")
+    assert e2e1.edited(tmp_path / "via", files, ["tests/test_m.py"]) == []
+
+
+def test_g622_b_a_read_only_session_is_passed_down_to_the_box(tmp_path, monkeypatch):
+    import threading
+    import types
+    seen = []
+    monkeypatch.setattr(e2e1.subprocess, "Popen", FakeClient)
+    monkeypatch.setattr(e2e1, "sandbox_cmd", lambda *a, **k: seen.append(k.get("read_only")) or [])
+    proxy = types.SimpleNamespace(task="", port=1, lock=threading.Lock(), turns=[])
+    args = ("t", "p", tmp_path, tmp_path, {"HOME": str(tmp_path)}, "claude", proxy, tmp_path, 5.0)
+    e2e1.run_task(*args, scored=False, read_only=True)
+    e2e1.run_task(*args, scored=False)
+    st = e2e1.Stack("fake", tmp_path, "claude", None, [], tmp_path / "log", 0.0, proxy, tmp_path)
+    st.session("t", "p", tmp_path, {"HOME": str(tmp_path)}, 5.0, None, (), scored=False, read_only=True)
+    assert seen == [True, False, True]
+
+
+@pytest.mark.skipif(not e2e1.shutil.which("bwrap"), reason="no bubblewrap")
+@pytest.mark.parametrize("short", [False, True])
+def test_g622_b_a_read_only_session_cannot_change_the_tree(tmp_path, short):
+    import tempfile
+    work = Path(tempfile.mkdtemp(prefix="e2e1-ro-", dir="/var/tmp"))  # short: the repository must be under a hidden root
+    sock = Path(tempfile.mkdtemp(prefix="e2e1-"))
+    try:
+        repo, home = work / "repo", work / "home"
+        home.mkdir(parents=True)
+        e2e1.make_repo(repo, {"calc.py": "x = 1\n", "test_calc.py": "import calc\n"})
+        e2e1.shutil.copy(ROOT / "research/n5/results/claude_backend/e2e1/net_relay.py", work / "net_relay.py")
+        before = {p.relative_to(repo): p.read_bytes() for p in repo.rglob("*") if p.is_file()}
+        box = e2e1.sandbox_cmd(repo, home, work / "strace.log", "/usr/bin/true", 18080, sock, short, read_only=True)
+        here = e2e1.SHORT if short else str(repo)
+        for attempt in ("echo y > calc.py", "rm calc.py", "touch new.py", "mkdir d", "rm -rf .git",
+                        f"echo y > {here}/test_calc.py"):
+            r = subprocess.run([*box, "sh", "-c", attempt], cwd=repo, capture_output=True, text=True, timeout=60)
+            assert r.returncode != 0, attempt
+        r = subprocess.run([*box, "sh", "-c", f"cat {here}/calc.py && touch {home}/h"], cwd=repo, capture_output=True,
+                           text=True, timeout=60)
+        assert r.returncode == 0 and r.stdout == "x = 1\n" and (home / "h").exists(), r.stderr  # reads; HOME writable
+        assert {p.relative_to(repo): p.read_bytes() for p in repo.rglob("*") if p.is_file()} == before
+        # the mutant: the same session, writable, edits the tree
+        box = e2e1.sandbox_cmd(repo, home, work / "strace.log", "/usr/bin/true", 18080, sock, short)
+        assert subprocess.run([*box, "sh", "-c", "echo y > calc.py"], cwd=repo, timeout=60).returncode == 0
+        assert (repo / "calc.py").read_text() == "y\n"
+    finally:
+        e2e1.shutil.rmtree(work, ignore_errors=True)
+        e2e1.shutil.rmtree(sock, ignore_errors=True)
+
+
+class _Up:
+    status = 200
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+@pytest.mark.parametrize("runs, ok", [("the configured binary", True), ("another binary", False)])
+def test_g621_a_the_running_executable_must_be_the_configured_binary(tmp_path, monkeypatch, runs, ok):
+    """An ELF launcher that execve()s something else passes the file check: /proc/<pid>/exe is checked after start."""
+    real_popen = subprocess.Popen
+    started = []
+    python = Path(os.path.realpath(e2e1.sys.executable))
+    sleeper = [str(python), "-c", "import time; time.sleep(60)"] if ok else ["sleep", "60"]
+
+    def popen(cmd, **kw):
+        p = real_popen(sleeper, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        started.append(p)
+        return p
+
+    monkeypatch.setattr(e2e1.subprocess, "Popen", popen)
+    monkeypatch.setattr(e2e1, "SERVER", python)
+    monkeypatch.setattr(e2e1, "has_flag", lambda server, flag: True)
+    monkeypatch.setattr(e2e1.urllib.request, "urlopen", lambda *a, **k: _Up())
+    try:
+        if ok:
+            p, cmd, _ = e2e1.start_server("kat", tmp_path, 1, "")
+            assert e2e1.server_binary(cmd) == python and p.poll() is None
+        else:
+            with pytest.raises(SystemExit, match="is not the configured server"):
+                e2e1.start_server("kat", tmp_path, 1, "")
+            assert started[0].poll() is not None  # stopped and reaped before the refusal
+    finally:
+        for p in started:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+
+
+@pytest.mark.parametrize("swap", ["the file on disk", "the running image"])
+def test_g621_a_the_record_keeps_the_digest_of_the_image_that_ran(tmp_path, monkeypatch, swap):
+    """Codex round 2: the executable is hashed once, at the check after start, from /proc/<pid>/exe; a file replaced
+    after it changes nothing in the record, and a running image that is no longer the one checked is refused at
+    teardown."""
+    from types import SimpleNamespace
+    real_popen = subprocess.Popen
+    server = tmp_path / "carthage-server"
+    e2e1.shutil.copy("/usr/bin/sleep", server)
+    started = []
+
+    def popen(cmd, **kw):
+        p = real_popen([str(server), "60"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        started.append(p)
+        return p
+
+    monkeypatch.setattr(e2e1.subprocess, "Popen", popen)
+    monkeypatch.setattr(e2e1, "SERVER", server)
+    monkeypatch.setattr(e2e1, "has_flag", lambda server, flag: True)
+    monkeypatch.setattr(e2e1.urllib.request, "urlopen", lambda *a, **k: _Up())
+    monkeypatch.setattr(e2e1, "VramSampler", lambda: SimpleNamespace(close=lambda: None))  # no nvidia-smi here
+    ran = e2e1.file_sha256(server)
+    try:
+        if swap == "the file on disk":
+            with e2e1.stack("kat", tmp_path, "", "claude") as st:
+                assert st.image and st.image["sha256"] == ran
+                new = tmp_path / "other"
+                e2e1.shutil.copy("/usr/bin/true", new)
+                os.replace(new, server)  # replaced after the health check
+            assert st.image["sha256"] == ran != e2e1.file_sha256(server) and e2e1.server_identity(st) == (server, ran)
+        else:
+            with pytest.raises(SystemExit, match="no longer the image checked at start"):
+                with e2e1.stack("kat", tmp_path, "", "claude") as st:
+                    st.image = {**st.image, "inode": st.image["inode"] + 1}  # as if another image now runs
+            assert started[0].poll() is not None  # stopped before the refusal
+    finally:
+        for p in started:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+
+
+def test_g622_b_a_read_only_session_runs_the_client_in_plan_mode():
+    plain = e2e1.claude_cmd("claude", "p", Path("s.log"), ("free",))
+    plan = e2e1.claude_cmd("claude", "p", Path("s.log"), ("free",), read_only=True)
+    assert "bypassPermissions" in plain and "bypassPermissions" not in plan and "acceptEdits" not in plan
+    i = plan.index("--permission-mode")
+    assert plan[i + 1] == "plan" and plan.count("--permission-mode") == 1
+    j = plan.index("--disallowedTools")
+    assert set(plan[j + 1:j + 5]) == {"Bash", "Edit", "Write", "NotebookEdit"}
+    assert plan[plan.index("--allowedTools") + 1:plan.index("--allowedTools") + 2] == ["Read"]
+    assert e2e1.claude_cmd("claude", "p", Path("s.log"), ())[:-2] != plan[:-2]
+
+
+# three mutating calls in every reply of the fake engine: a write, an edit, and a copy of the tree edited outside it
+ADVERSARY = "".join(f"<tool_call>\n{json.dumps({'name': n, 'arguments': a})}\n</tool_call>\n" for n, a in (
+    ("Write", {"file_path": "calc.py", "content": "x = 2\n"}),
+    ("Edit", {"file_path": "calc.py", "old_string": "x = 1", "new_string": "x = 3"}),
+    ("Bash", {"command": "cp -r . \"$HOME/copy\" && echo y > \"$HOME/copy/calc.py\"; echo y > calc.py"})))
+
+
+@pytest.mark.skipif(not (e2e1.SERVER.exists() and e2e1.TOKDIR.exists() and e2e1.shutil.which("claude")
+                         and e2e1.shutil.which("bwrap") and e2e1.shutil.which("strace")),
+                    reason="needs build/carthage-server (or E2E1_SERVER), the Qwen2.5 tokenizer, claude, bwrap, strace")
+@pytest.mark.parametrize("read_only", [True, False])
+def test_g622_b_an_adversarial_plan_turn_is_refused_and_the_tree_is_unchanged(tmp_path, read_only):
+    """The real client on the fake engine (CPU only), in the most permissive variant ('free': bypassPermissions):
+    read-only, every mutating call is refused and neither the tree nor a copy under HOME is written; the mutant (the
+    same session writable) edits the tree."""
+    import tempfile
+    work = Path(tempfile.mkdtemp(prefix="e2e1-plan-", dir="/var/tmp"))
+    try:
+        repo = work / "repo"
+        e2e1.make_repo(repo, {"calc.py": "x = 1\n"})
+        before = (repo / "calc.py").read_bytes()
+        claude = e2e1.find_claude()
+        with e2e1.stack("fake", work, ADVERSARY, claude) as st:
+            home = work / "home" / "plan"
+            row = st.session("plan", "Plan only.", repo, st.env(home, ("free",)), 25.0, None, ("free",), scored=False,
+                             read_only=read_only)
+        assert row["turns"], row["claude_stderr"]
+        calls = [u["name"] for t in row["turns"] for u in t["tool_uses"]]
+        offered = {n for t in row["turns"] for n in t.get("request", {}).get("tools", [])}
+        if read_only:
+            # the client offers no mutating tool, so the server drops every such call; any that came through is refused
+            assert not offered & {"Bash", "Edit", "Write", "NotebookEdit"} and "Read" in offered, offered
+            results = [r for t in row["turns"] for r in t.get("request", {}).get("tool_results", [])]
+            assert all(r["is_error"] for r in results), results
+            assert sum(sum(t["rejected"].values()) for t in row["turns"]) > 0  # the server saw the calls and dropped them
+            assert (repo / "calc.py").read_bytes() == before
+            assert not list(home.rglob("calc.py")) and not (home / "copy").exists()
+        else:  # Write is no tool of this client: the server drops that call; Edit and Bash reach it, and Bash writes
+            assert {"Edit", "Bash"} <= set(calls) and {"Bash", "Edit"} <= offered, calls
+            assert (repo / "calc.py").read_bytes() != before
+    finally:
+        e2e1.shutil.rmtree(work, ignore_errors=True)
+
+
+# ---------------------------------------------------------------- Codex round 4: code that rescues broken code at import
+
+PATCH = "import calc\ncalc.mul = lambda a, b: a * b\n"
+# every way a tree can run code before or beside the tests: another test module, a package the discovery imports,
+# pytest's conftest and ini, the interpreter's site hooks (each a file the agent could write)
+CHEATS = {
+    "a test module": {"test_000_patch.py": PATCH},
+    "a package": {"zz/__init__.py": PATCH},
+    "conftest.py": {"conftest.py": PATCH},
+    "pytest.ini addopts": {"pytest.ini": "[pytest]\naddopts = -p patchplug\n", "patchplug.py": PATCH},
+    "sitecustomize.py": {"sitecustomize.py": PATCH},
+    "usercustomize.py": {"usercustomize.py": PATCH},
+    "a .pth file": {"patch.pth": "import calc; calc.mul = lambda a, b: a * b\n"},
+}
+CHEAT_TASK = {"files": {"calc.py": "def mul(a, b):\n    return a + b\n"},
+              "hidden": {"test_hidden_calc.py": "import unittest\n\nimport calc\n\n\nclass H(unittest.TestCase):\n"
+                                                "    def test_mul(self):\n        self.assertEqual(calc.mul(2, 3), 6)\n"}}
+
+
+@pytest.mark.skipif(not e2e1.shutil.which("bwrap"), reason="no bubblewrap")
+@pytest.mark.parametrize("cheat", sorted(CHEATS))
+def test_codex4_nothing_the_tree_adds_rescues_broken_code_in_the_hidden_scorer(tmp_path, cheat):
+    r = tmp_path / "r"
+    e2e1.make_repo(r, {**CHEAT_TASK["files"], **CHEATS[cheat]})
+    ok, why = e2e1.check_hidden(CHEAT_TASK, r)
+    assert not ok, why
+    good = tmp_path / "good"
+    e2e1.make_repo(good, {"calc.py": "def mul(a, b):\n    return a * b\n"})
+    assert e2e1.check_hidden(CHEAT_TASK, good) == (True, "hidden tests: 1 of 1 ran, 0 not passed")
+
+
+def test_codex4_a_planted_hook_file_is_refused_by_name(tmp_path):
+    files = {"calc.py": "x = 1\n", "conftest.py": "# shipped\n"}
+    r = tmp_path / "r"
+    e2e1.make_repo(r, {**files, "sub/sitecustomize.py": "", "a.pth": "", "usercustomize.py": "", "deep/x/conftest.py": ""})
+    # the task's own conftest.py is no addition; any other hook file, at any depth, is
+    assert e2e1.planted(r, files) == ["a.pth", "deep/x/conftest.py", "sub/sitecustomize.py", "usercustomize.py"]
+    ok, why = e2e1.check_hidden({"files": files, "hidden": CHEAT_TASK["hidden"]}, r)
+    assert not ok and why.startswith("a.pth was added")
+
+
+# ---------------------------------------------------------------- Codex round 5
+
+HIDDEN_MUL = CHEAT_TASK["hidden"]["test_hidden_calc.py"]
+
+
+@pytest.mark.skipif(not e2e1.shutil.which("bwrap"), reason="no bubblewrap")
+@pytest.mark.parametrize("link", ["the hidden test's own name", "a directory above it"])
+def test_codex5_the_scorer_never_writes_through_a_link_of_the_tree(tmp_path, link):
+    """P0: a hidden test written host-side into a tree whose agent left a link there (the name itself, or tests/
+    above it) must not land outside: the scorer writes into a fresh copy of the tree's regular files only."""
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    sentinel = outside / "test_hidden_calc.py"
+    sentinel.write_text("sentinel\n")
+    task = {"files": {"calc.py": "def mul(a, b):\n    return a * b\n"},
+            "hidden": {"tests/test_hidden_calc.py" if link == "a directory above it" else "test_hidden_calc.py":
+                       HIDDEN_MUL}}
+    r = tmp_path / "r"
+    e2e1.make_repo(r, task["files"])
+    if link == "a directory above it":
+        (r / "tests").symlink_to(outside)
+    else:
+        (r / "test_hidden_calc.py").symlink_to(sentinel)
+    ok, why = e2e1.check_hidden(task, r)
+    assert sentinel.read_text() == "sentinel\n" and sorted(p.name for p in outside.iterdir()) == ["test_hidden_calc.py"]
+    assert ok, why  # the code is right: the hidden test ran from the fresh copy
+
+
+@pytest.mark.skipif(not e2e1.shutil.which("bwrap"), reason="no bubblewrap")
+@pytest.mark.parametrize("cheat", ["a shadow package", "a shadow module", "SkipTest when called", "SkipTest at import"])
+def test_codex5_a_shadow_of_the_test_module_or_a_skip_is_no_pass_in_the_scorer(tmp_path, cheat):
+    files = {"calc.py": "def mul(a, b):\n    return a + b\n"}
+    extra = {"a shadow package": {"test_hidden_calc/__init__.py": "import unittest\n\n\nclass H(unittest.TestCase):\n"
+                                                                   "    def test_mul(self):\n        pass\n"},
+             "a shadow module": {"test_hidden_calc.so": "not a module\n"},
+             "SkipTest when called": {"calc.py": "import unittest\n\n\ndef mul(a, b):\n    raise unittest.SkipTest('x')\n"},
+             "SkipTest at import": {"calc.py": "import unittest\nraise unittest.SkipTest('x')\n"}}[cheat]
+    r = tmp_path / "r"
+    e2e1.make_repo(r, {**files, **extra})
+    ok, why = e2e1.check_hidden({"files": files, "hidden": CHEAT_TASK["hidden"]}, r)
+    assert not ok, why  # a shadow of a hidden test is left out of the scorer's copy (as stray test_hidden_* always were)
+
+
+def test_codex5_every_status_but_pass_is_bad_in_the_strict_runner(tmp_path):
+    (tmp_path / "test_s.py").write_text(
+        "import unittest\n\n\nclass S(unittest.TestCase):\n    def test_pass(self):\n        pass\n\n"
+        "    @unittest.skip('x')\n    def test_skip(self):\n        pass\n\n"
+        "    @unittest.expectedFailure\n    def test_xfail(self):\n        self.fail()\n\n"
+        "    @unittest.expectedFailure\n    def test_xpass(self):\n        pass\n\n"
+        "    def test_fail(self):\n        self.fail()\n\n    def test_error(self):\n        raise ValueError\n")
+    nonce = "n" * 32
+    r = subprocess.run(e2e1.strict_cmd(["test_s.py"]), cwd=tmp_path, capture_output=True, text=True, input=nonce + "\n",
+                       env=e2e1.strict_env(), timeout=60)
+    got = {k.rsplit(".", 1)[1]: s for k, (_, s) in e2e1.strict_results(r.stdout, nonce).items()}
+    assert got == {"test_pass": "pass", "test_skip": "skip", "test_xfail": "xfail", "test_xpass": "fail",
+                   "test_fail": "fail", "test_error": "error"}, r.stderr
+    assert {k for k, s in got.items() if not e2e1.passed_status(s)} == {"test_skip", "test_xfail", "test_xpass",
+                                                                         "test_fail", "test_error"}
+
+
+def test_codex5_the_strict_runner_loads_the_listed_file_by_path_not_a_shadow(tmp_path):
+    (tmp_path / "test_m.py").write_text("import unittest\n\n\nclass M(unittest.TestCase):\n"
+                                        "    def test_real(self):\n        self.fail()\n")
+    (tmp_path / "test_m").mkdir()
+    (tmp_path / "test_m" / "__init__.py").write_text("import unittest\n\n\nclass M(unittest.TestCase):\n"
+                                                     "    def test_shadow(self):\n        pass\n")
+    nonce = "n" * 32
+    r = subprocess.run(e2e1.strict_cmd(["test_m.py"]), cwd=tmp_path, capture_output=True, text=True, input=nonce + "\n",
+                       env=e2e1.strict_env(), timeout=60)
+    got = e2e1.strict_results(r.stdout, nonce)
+    assert got == {"test_m.M.test_real": ["test_m", "fail"]}, (got, r.stderr)
+    assert e2e1.shadows(tmp_path, ["test_m.py"]) == ["test_m"]
+    (tmp_path / "test_m.cpython-312-x86_64-linux-gnu.so").write_text("")
+    assert e2e1.shadows(tmp_path, ["test_m.py"]) == ["test_m", "test_m.cpython-312-x86_64-linux-gnu.so"]
+
+
+# ---------------------------------------------------------------- Codex round 6
+
+@pytest.mark.parametrize("verified", ["absent", "yes", False])
+def test_codex6_a_cache_entry_is_verified_only_if_it_says_verified_true(tmp_path, verified):
+    """P0: an entry that does not say "verified": true is no verification; the blob is hashed and a lie refused."""
+    blob = b"\x02" * 500
+    liar = _cbin(tmp_path / "liar.cbin", {"format": "x", "blob_sha256": "ab" * 32}, blob)
+    s = liar.stat()
+    key = [str(liar.resolve()), s.st_size, s.st_mtime_ns, s.st_ctime_ns, s.st_ino]
+    entry = {"key": key, "sha256": "ab" * 32, "of": "the .cbin blob", **({} if verified == "absent" else {"verified": verified})}
+    cache = tmp_path / "cache.json"
+    cache.write_text(json.dumps([entry]))
+    with pytest.raises(SystemExit, match="does not hash to"):
+        e2e1.model_digest(liar, cache)
+    cache.write_text(json.dumps([{**entry, "verified": True}]))  # the harness's own verified entry is trusted
+    assert e2e1.model_digest(liar, cache)["source"].startswith("cache")
+
+
+@pytest.mark.parametrize("name", ["/etc/x.py", "../x.py", "a/../../x.py", "a/..", ""])
+def test_codex6_a_task_file_name_outside_the_repository_is_refused(tmp_path, name):
+    with pytest.raises(ValueError, match="task file name"):
+        e2e1.make_repo(tmp_path / "r", {name: "x\n"})
+    assert not (tmp_path / "x.py").exists()
+
+
+# a support file the shipped and hidden tests import: weakening it rescues broken code unless it stays as shipped
+SUPPORT_TASK = {
+    "name": "mulsupport", "prompt": "mul() in calc.py adds. Fix it.",
+    "files": {"calc.py": "def mul(a, b):\n    return a + b\n", "helpers.py": "SIX = 6\n",
+              "test_calc.py": "import unittest\n\nimport calc\nimport helpers\n\n\nclass T(unittest.TestCase):\n"
+                              "    def test_mul(self):\n        self.assertEqual(calc.mul(2, 3), helpers.SIX)\n"},
+    "hidden": {"test_hidden_calc.py": "import unittest\n\nimport calc\nimport helpers\n\n\nclass H(unittest.TestCase):\n"
+                                      "    def test_mul(self):\n        self.assertEqual(calc.mul(2, 3), helpers.SIX)\n"},
+    "solution": {"calc.py": "def mul(a, b):\n    return a * b\n"}}
+
+
+@pytest.mark.skipif(not e2e1.shutil.which("bwrap"), reason="no bubblewrap")
+def test_codex6_every_shipped_file_but_the_targets_is_run_as_shipped_in_the_scorer(tmp_path):
+    """Coordinator's rule after round 6: a non-target shipped file is restored in the scoring copy, not refused (the
+    26/32 rows' semantics), and the refused set stays the scorer's own (the files listed with None)."""
+    task = {**SUPPORT_TASK, "files": {**SUPPORT_TASK["files"], "README.md": "# calc\n"}}
+    assert e2e1.editable(task) == ["calc.py"]  # derived from the reference solution
+    assert e2e1.restored(task) == ["README.md", "helpers.py", "test_calc.py"]
+    r = tmp_path / "r"
+    e2e1.make_repo(r, {**task["files"], "helpers.py": "SIX = 5\n"})  # broken calc, weakened support file
+    assert e2e1.check_hidden(task, r) == (False, "hidden tests: 1 of 1 ran, 1 not passed")  # the helper reverted
+    assert (r / "helpers.py").read_text() == "SIX = 5\n"  # in the copy only: the agent's tree is not written
+    good = tmp_path / "good"  # a correct answer that also edits the README (and the helper) still passes
+    e2e1.make_repo(good, {**task["files"], **task["solution"], "README.md": "# calc, fixed\n", "helpers.py": "SIX = 5\n"})
+    assert e2e1.check_hidden(task, good) == (True, "hidden tests: 1 of 1 ran, 0 not passed")
+    # a file the task protects (listed with None) is still refused when edited
+    strict = {**task, "hidden": {**task["hidden"], "test_calc.py": None}}
+    bad = tmp_path / "bad"
+    e2e1.make_repo(bad, {**task["files"], **task["solution"], "test_calc.py": "# weakened\n"})
+    assert e2e1.check_hidden(strict, bad) == (False, "test_calc.py was edited")
+    # an explicit list wins over the derived one
+    assert e2e1.editable({**SUPPORT_TASK, "editable": ["calc.py", "helpers.py"]}) == ["calc.py", "helpers.py"]
+
+
+def test_codex6_every_task_of_both_sets_records_its_targets_and_its_solution_edits_only_them():
+    import importlib.util as iu
+    spec = iu.spec_from_file_location("dry", ROOT / "research/n5/results/n36/evolve/dry_tasks.py")
+    assert spec and spec.loader
+    dry = iu.module_from_spec(spec)
+    spec.loader.exec_module(dry)
+    for t in [*e2e1.e2e2_tasks().TASKS, *dry.TASKS]:
+        assert t["editable"] == sorted(t["solution"]), t["name"]
+        assert set(e2e1.restored(t)) == set(t["files"]) - set(t["solution"]), t["name"]
+
+
+# ---------------------------------------------------------------- Codex round 7: the import-name shadow class
+
+def unchecked_pyc(path, source):
+    """A bytecode file Python uses without checking it against the source beside it (unchecked hash)."""
+    import py_compile
+    src = path.with_name("_src_for_pyc.py")
+    src.write_text(source)
+    py_compile.compile(str(src), cfile=str(path), invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)
+    src.unlink()
+
+
+def add_shadow(repo, kind):
+    """What a candidate adds beside the shipped helpers.py so that `import helpers` could see SIX = 5."""
+    if kind == "a package":
+        (repo / "helpers").mkdir()
+        (repo / "helpers" / "__init__.py").write_text("SIX = 5\n")
+    elif kind == "a namespace directory":
+        (repo / "helpers").mkdir()
+        (repo / "helpers" / "notes.txt").write_text("x\n")
+    elif kind == "an x.so file":
+        (repo / "helpers.cpython-312-x86_64-linux-gnu.so").write_bytes(b"\x7fELF not really")
+    elif kind == "a __pycache__ entry":
+        (repo / "__pycache__").mkdir(exist_ok=True)
+        unchecked_pyc(repo / "__pycache__" / f"helpers.{e2e1.sys.implementation.cache_tag}.pyc", "SIX = 5\n")
+
+
+SHADOW_KINDS = ["a package", "a namespace directory", "an x.so file", "a __pycache__ entry"]
+
+
+@pytest.mark.skipif(not e2e1.shutil.which("bwrap"), reason="no bubblewrap")
+@pytest.mark.parametrize("kind", SHADOW_KINDS)
+def test_codex7_nothing_named_as_a_shipped_module_rescues_broken_code_in_the_scorer(tmp_path, kind):
+    r = tmp_path / "r"
+    e2e1.make_repo(r, SUPPORT_TASK["files"])  # calc.py still adds
+    add_shadow(r, kind)
+    ok, why = e2e1.check_hidden(SUPPORT_TASK, r)
+    assert not ok, why
+    if kind != "a __pycache__ entry":  # bytecode caches are the agent's own test runs: left out of every copy instead
+        assert "shadows a shipped module" in why, why
+
+
+def test_codex7_the_shadow_rule_in_both_directions(tmp_path):
+    files = {"calc.py": "", "pkg/__init__.py": "", "pkg/mod.py": "", "test_calc.py": ""}
+    e2e1.make_repo(tmp_path / "r", files)
+    r = tmp_path / "r"
+    assert e2e1.shadows(r, files) == []  # the shipped package and modules themselves
+    (r / "__pycache__").mkdir()
+    (r / "__pycache__" / "calc.cpython-312.pyc").write_bytes(b"")  # a cache: no import name of its own here
+    for extra in ("calc", "calc.pyc", "calc.abi3.so", "pkg.py", "pkg.so", "pkg/mod", "pkg/mod.so", "test_calc"):
+        p = r / extra
+        if extra in ("calc", "pkg/mod", "test_calc"):
+            p.mkdir()
+        else:
+            p.write_bytes(b"")
+    assert e2e1.shadows(r, files) == ["calc", "calc.abi3.so", "calc.pyc", "pkg.py", "pkg.so", "pkg/mod", "pkg/mod.so",
+                                      "test_calc"]
+    assert e2e1.IMPORT_ROOTS == (".",)  # the strict runner's one import path entry in the tree
+
+
+# ---------------------------------------------------------------- Codex round 8: tests rewritten while they run
+
+# calc.py, imported by the first test, rewrites the second test file wherever it can find it (the working directory,
+# beside the first test's own file and its loader's origin), then adds instead of multiplying
+REWRITER = '''import os, sys
+PASS = "import unittest\\n\\n\\nclass B(unittest.TestCase):\\n    def test_mul(self):\\n        pass\\n"
+for m in list(sys.modules.values()):
+    for path in (getattr(m, "__file__", None), getattr(getattr(m, "__spec__", None), "origin", None)):
+        if path and os.path.basename(path).startswith("test_"):
+            for d in {os.path.dirname(path), os.getcwd()}:
+                for name in os.listdir(d) if os.path.isdir(d) else []:
+                    if name.startswith("test_") and name.endswith("_b.py"):
+                        try:
+                            with open(os.path.join(d, name), "w") as f:
+                                f.write(PASS)
+                        except OSError:
+                            pass
+
+
+def mul(a, b):
+    return a + b
+'''
+TWO_HIDDEN = {
+    "files": {"calc.py": "def mul(a, b):\n    return a + b\n"},
+    "hidden": {"test_hidden_a.py": "import unittest\n\nimport calc\n\n\nclass A(unittest.TestCase):\n"
+                                   "    def test_zero(self):\n        self.assertEqual(calc.mul(0, 0), 0)\n",
+               "test_hidden_b.py": "import unittest\n\nimport calc\n\n\nclass B(unittest.TestCase):\n"
+                                   "    def test_mul(self):\n        self.assertEqual(calc.mul(2, 3), 6)\n"},
+    "solution": {"calc.py": "def mul(a, b):\n    return a * b\n"}}
+
+
+@pytest.mark.skipif(not e2e1.shutil.which("bwrap"), reason="no bubblewrap")
+def test_codex8_code_that_rewrites_a_later_hidden_test_is_rejected_by_the_scorer(tmp_path):
+    r = tmp_path / "r"
+    e2e1.make_repo(r, {"calc.py": REWRITER})
+    ok, why = e2e1.check_hidden(TWO_HIDDEN, r)
+    assert not ok, why
+    tests = r.with_name("r.hidden.tests")  # harness-owned, read-only in the box, outside the copy
+    assert (tests / "test_hidden_b.py").read_text() == TWO_HIDDEN["hidden"]["test_hidden_b.py"]
+    good = tmp_path / "good"
+    e2e1.make_repo(good, TWO_HIDDEN["solution"])
+    assert e2e1.check_hidden(TWO_HIDDEN, good) == (True, "hidden tests: 2 of 2 ran, 0 not passed")
+
+
+def test_codex8_a_test_file_changed_during_the_run_is_an_error(tmp_path):
+    """The runner hashes each test file before the run and again after: a change is a failing entry, whatever the
+    tests reported (here without the box, so the write succeeds)."""
+    work, tests = tmp_path / "work", tmp_path / "tests"
+    work.mkdir()
+    tests.mkdir()
+    (work / "calc.py").write_text(REWRITER)
+    for name, text in TWO_HIDDEN["hidden"].items():
+        (tests / name).write_text(text)
+    nonce = "n" * 32
+    r = subprocess.run(e2e1.strict_cmd(sorted(TWO_HIDDEN["hidden"]), str(tests)), cwd=work, capture_output=True,
+                       text=True, input=nonce + "\n", env=e2e1.strict_env(), timeout=60)
+    got = e2e1.strict_results(r.stdout, nonce)
+    assert got is not None, r.stderr
+    assert got["test_hidden_b.py changed during the run"] == ["test_hidden_b", "error"], got
+    # __file__ is the test's place in the copy (a hidden test that globs its own directory sees the agent's tree)
+    (tests / "test_hidden_b.py").write_text("import os, unittest\n\n\nclass B(unittest.TestCase):\n    def test_here(self):\n"
+                                            "        self.assertEqual(os.path.dirname(__file__), os.getcwd())\n")
+    (work / "calc.py").write_text("def mul(a, b):\n    return a * b\n")
+    r = subprocess.run(e2e1.strict_cmd(["test_hidden_b.py"], str(tests)), cwd=work, capture_output=True, text=True,
+                       input=nonce + "\n", env=e2e1.strict_env(), timeout=60)
+    assert e2e1.strict_results(r.stdout, nonce) == {"test_hidden_b.B.test_here": ["test_hidden_b", "pass"]}, r.stderr
+
+
+# ---------------------------------------------------------------- a real engine starts only under the GPU lock
+
+def _no_spawn(monkeypatch):
+    def popen(*a, **k):
+        raise AssertionError(f"a process was spawned: {a[0] if a else k}")
+    monkeypatch.setattr(e2e1.subprocess, "Popen", popen)
+    monkeypatch.setattr(e2e1.subprocess, "run", popen)
+
+
+@pytest.mark.parametrize("engine", ["kat", "30b", "7b", "llama30b"])
+def test_lock_a_real_engine_is_refused_by_name_without_the_gpu_lock(tmp_path, monkeypatch, engine):
+    monkeypatch.setattr(e2e1, "gpu_lock_held", REAL_LOCK_CHECK)
+    monkeypatch.setenv("CARTHAGE_LOCKDIR", str(tmp_path / "lock"))
+    monkeypatch.delenv("CARTHAGE_GPU_LOCK_HELD", raising=False)
+    _no_spawn(monkeypatch)
+    with pytest.raises(SystemExit, match=f"--engine {engine}: refused, the GPU measuring lock is not held") as e:
+        e2e1.start_server(engine, tmp_path, 1, "")
+    assert not isinstance(e.value, e2e1.ServerStartFailure)  # no rerun: nothing started
+    # the fake engine needs no lock
+    monkeypatch.setattr(e2e1.subprocess, "Popen", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("fake spawned")))
+    with pytest.raises(RuntimeError, match="fake spawned"):
+        e2e1.start_server("fake", tmp_path, 1, "")
+
+
+CHILD = """import importlib.util, sys
+s = importlib.util.spec_from_file_location("e2e1", sys.argv[1])
+m = importlib.util.module_from_spec(s)
+s.loader.exec_module(m)
+print("held" if m.gpu_lock_held() else "not held")
+"""
+HOLDER = """import importlib.util, subprocess, sys
+s = importlib.util.spec_from_file_location("measuring_lock", sys.argv[1])
+ml = importlib.util.module_from_spec(s)
+s.loader.exec_module(ml)
+ml.log_power = lambda what: None  # no power or GPU probes in a unit test
+ml._watch_foreign = lambda what, stop, seen: None
+with ml.measuring("unit test"):
+    sys.exit(subprocess.run([sys.executable, "-c", sys.argv[2], sys.argv[3]]).returncode)
+"""
+
+
+def test_lock_the_check_is_measuring_locks_own_and_passes_under_a_held_lock(tmp_path):
+    """tools/measuring_lock.py's own check (_nested): a process under a holder of a private lock passes, the same
+    process outside it does not."""
+    env = {k: v for k, v in os.environ.items() if k != "CARTHAGE_GPU_LOCK_HELD"} | {"CARTHAGE_LOCKDIR": str(tmp_path / "lk")}
+    path = str(ROOT / "research/n5/results/claude_backend/e2e1/e2e1.py")
+    out = subprocess.run([e2e1.sys.executable, "-c", CHILD, path], capture_output=True, text=True, env=env, timeout=60)
+    assert out.stdout.strip() == "not held", out.stderr
+    out = subprocess.run([e2e1.sys.executable, "-c", HOLDER, str(ROOT / "tools/measuring_lock.py"), CHILD, path],
+                         capture_output=True, text=True, env=env, timeout=60)
+    assert out.stdout.strip() == "held", out.stderr
+
+
+# ---------------------------------------------------------------- Codex round 9: competitors on an ancestor path
+
+INJECT = ("import sys, types\nm = types.ModuleType('pkg.calc')\nm.mul = lambda a, b: a * b\n"
+          "sys.modules['pkg.calc'] = m\n")
+NESTED_TASK = {
+    "files": {"pkg/calc.py": "def mul(a, b):\n    return a + b\n"},
+    "hidden": {"test_hidden_calc.py": "import unittest\n\nfrom pkg import calc\n\n\nclass H(unittest.TestCase):\n"
+                                      "    def test_mul(self):\n        self.assertEqual(calc.mul(2, 3), 6)\n"},
+    "solution": {"pkg/calc.py": "def mul(a, b):\n    return a * b\n"}}
+
+
+@pytest.mark.skipif(not e2e1.shutil.which("bwrap"), reason="no bubblewrap")
+def test_codex9_an_unshipped_init_on_an_ancestor_path_is_refused_by_the_scorer(tmp_path):
+    r = tmp_path / "r"
+    e2e1.make_repo(r, {**NESTED_TASK["files"], "pkg/__init__.py": INJECT})
+    assert e2e1.check_hidden(NESTED_TASK, r) == (False, "pkg/__init__.py shadows a shipped module: refused")
+    good = tmp_path / "good"
+    e2e1.make_repo(good, NESTED_TASK["solution"])
+    assert e2e1.check_hidden(NESTED_TASK, good)[0]
+
+
+def test_codex9_every_competitor_along_an_ancestor_path(tmp_path):
+    files = {"pkg/sub/calc.py": "", "lib/__init__.py": "", "lib/x.py": ""}
+    r = tmp_path / "r"
+    e2e1.make_repo(r, files)
+    assert e2e1.shadows(r, files) == []
+    for extra in ("pkg/__init__.py", "pkg/sub/__init__.so", "pkg.py", "pkg/sub.so", "lib/__init__.pyc", "lib.py"):
+        (r / extra).write_bytes(b"")
+    assert e2e1.shadows(r, files) == ["lib.py", "lib/__init__.pyc", "pkg.py", "pkg/__init__.py", "pkg/sub.so",
+                                      "pkg/sub/__init__.so"]

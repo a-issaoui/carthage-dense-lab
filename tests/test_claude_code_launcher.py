@@ -28,6 +28,7 @@ def test_serve_is_the_harness_command_under_the_lock(tmp_path, monkeypatch):
         raise Launched(c, kw["env"])
 
     monkeypatch.setattr(e2e1.subprocess, "Popen", popen)
+    monkeypatch.setattr(e2e1, "gpu_lock_held", lambda: True)  # a row under `measuring_lock.py run`, mocked
     try:
         e2e1.start_server("30b", tmp_path, 8765, "")
     except Launched as x:

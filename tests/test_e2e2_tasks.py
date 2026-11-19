@@ -50,8 +50,15 @@ def test_a_planted_hidden_file_is_overwritten_and_a_protected_file_is_checked(tm
     (repo / "test_hidden_inventory.py").write_text("")  # an agent's empty file of the same name does not pass
     (repo / "test_hidden_extra.py").write_text("raise SystemExit(0)\n")  # nor does a stray one count
     assert e2e1.check_hidden(task, repo)[0]
-    assert not (repo / "test_hidden_extra.py").exists()
-    (repo / "test_hidden_dir").mkdir()  # a directory of that name is removed, not an error
+    # Codex round 5: the agent's tree is not written to; its test_hidden_* entries are left out of the run's copy
+    run = repo.with_name("repo.hidden")
+    assert (repo / "test_hidden_extra.py").exists() and not (run / "test_hidden_extra.py").exists()
+    # Codex round 8: the hidden tests sit in their own harness-owned directory, bound read-only, not in the copy
+    tests = repo.with_name("repo.hidden.tests")
+    assert (tests / "test_hidden_inventory.py").read_text() == task["hidden"]["test_hidden_inventory.py"]
+    assert not (run / "test_hidden_inventory.py").exists()
+    assert (repo / "test_hidden_inventory.py").read_text() == ""
+    (repo / "test_hidden_dir").mkdir()  # a directory of that name is left out too, not an error
     assert e2e1.check_hidden(task, repo)[0]
     crlf = task["files"]["test_inventory.py"].replace("\n", "\r\n").encode()
     (repo / "test_inventory.py").write_bytes(crlf)  # byte-identical, not text-identical

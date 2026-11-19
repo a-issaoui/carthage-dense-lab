@@ -98,8 +98,12 @@ class Config:
     refine_passing: str
     dry_file: str
     dry_tasks: tuple[str, ...]
+    stop_at_first_shipped_pass: bool  # N5 G622 c: both arms stop at their first attempt that passes the shipped tests
+    thinking: str  # N5 G621 c: the KAT server's thinking setting (e2e1.THINKING)
 
 
+# the frozen rules of both arms and the server's settings: each entry {"value", "why"}, its value of the given type
+RULES = {"rules": {"stop_at_first_shipped_pass": bool}, "server": {"thinking": str}}
 SECTIONS = {"budget": ("s_per_task", "overrun_tolerance"),
             "measured": ("tokens_per_candidate", "tokens_per_s", "tokens_per_plan", "eval_s_per_candidate"),
             "constants": ("max_refine_rounds", "candidates_min", "candidates_max", "flaky_runs", "min_session_s",
@@ -147,6 +151,19 @@ def parse_config(text: str) -> Config:
         raise ValueError("config: dry_run names a file beside the loop, two task names or more, and its why")
     if v["overrun_tolerance"] >= 1:
         raise ValueError(f"config: budget.overrun_tolerance is out of range: {v['overrun_tolerance']!r}")
+    for section, kinds in RULES.items():
+        if not isinstance(raw.get(section), dict):
+            raise ValueError(f"config: no {section} section")
+        unknown = set(raw[section]) - set(kinds)
+        if unknown:
+            raise ValueError(f"config: unknown {section} entries {sorted(unknown)}")
+        for key, kind in kinds.items():
+            entry = raw[section].get(key)
+            if not isinstance(entry, dict) or not str(entry.get("why", "")).strip():
+                raise ValueError(f"config: {section}.{key} has no why")
+            x = v[key] = entry.get("value")
+            if not isinstance(x, kind) or (key == "thinking" and x not in e2e1.THINKING):
+                raise ValueError(f"config: {section}.{key} is out of range: {x!r}")
     return Config(sha256=hashlib.sha256(text.encode()).hexdigest(), frozen=raw["frozen"] is True,
                   budget_s=float(v["s_per_task"]), overrun_tolerance=float(v["overrun_tolerance"]),
                   dry_file=dry["file"], dry_tasks=tuple(dry["tasks"]), tokens_per_candidate=float(v["tokens_per_candidate"]),
@@ -156,7 +173,8 @@ def parse_config(text: str) -> Config:
                   min_session_s=float(v["min_session_s"]), eval_timeout_s=float(v["eval_timeout_s"]),
                   feedback_chars=v["feedback_chars"], lint_select=str(v["lint_select"]),
                   leak_line_min_chars=v["leak_line_min_chars"], approaches=approaches, plan_prompt=p["plan"],
-                  refine_failing=p["refine_failing"], refine_passing=p["refine_passing"])
+                  refine_failing=p["refine_failing"], refine_passing=p["refine_passing"],
+                  stop_at_first_shipped_pass=v["stop_at_first_shipped_pass"], thinking=v["thinking"])
 
 
 def load_config(path: Path) -> Config:
@@ -315,11 +333,12 @@ class PublicTask:
     name: str
     prompt: str
     files: Mapping[str, str]
+    editable: tuple[str, ...]  # the files the task may change (e2e1.editable): every other one is run as shipped
 
 
 def public(task: dict) -> PublicTask:
     """The task without its hidden tests and its solution: all the loop is ever given."""
-    return PublicTask(task["name"], task["prompt"], dict(task["files"]))
+    return PublicTask(task["name"], task["prompt"], dict(task["files"]), tuple(e2e1.editable(task)))
 
 
 def hidden_needles(tasks: list[dict], min_line_chars: int, strict: bool) -> list[bytes]:
@@ -462,9 +481,10 @@ def diff_of(a: Mapping[str, bytes], b: Mapping[str, bytes]) -> tuple[str, int]:
 # ---------------------------------------------------------------- the evaluator (boxed: it runs the candidate's code)
 
 # Runs in the evaluated copy. Line 1 of stdout: the files that do not byte-compile (compile() only, nothing is run
-# and no .pyc is written). Last line: "<nonce> <[module, test id, status] per test>", the nonce read from stdin only
-# after the run, as e2e1.HIDDEN_RUNNER does: code that ends the interpreter early leaves no such line.
-EVAL_RUNNER = r'''import json, pathlib, re, sys, unittest
+# and no .pyc is written). Last line: "<nonce> <{test id: [module, status]}>", the nonce read from stdin only after
+# the runs, as e2e1.STRICT_RUNNER's: a run whose own nonce line is missing (code that ended its interpreter early)
+# leaves no such line. argv: the shipped test files, e2e1.STRICT_RUNNER, e2e1.strict_env() (JSON).
+EVAL_RUNNER = r'''import json, os, pathlib, subprocess, sys
 bad = []
 for p in sorted(pathlib.Path(".").rglob("*.py")):
     if p.is_file():
@@ -473,35 +493,32 @@ for p in sorted(pathlib.Path(".").rglob("*.py")):
         except (SyntaxError, ValueError) as e:
             bad.append([str(p), f"{type(e).__name__}: {e}"])
 print(json.dumps({"compile_errors": bad}), flush=True)
-out = {}
+out, finished = {}, True
 if not bad:
-    def flat(s):
-        for t in s:
-            if isinstance(t, unittest.TestSuite):
-                yield from flat(t)
-            else:
-                yield t
-    def module(t):
-        if type(t).__name__ == "_FailedTest":
-            return t._testMethodName
-        if isinstance(t, unittest.TestCase):
-            return type(t).__module__
-        m = re.search(r"\(([\w.]+)\)", str(t))  # a setUpClass / setUpModule error: "setUpClass (module.Class)"
-        return m.group(1).rsplit(".", 1)[0] if m and "." in m.group(1) else m.group(1) if m else "?"
-    def mark(t, status):
-        out[t.id()] = [module(t), status]
-    suite = unittest.defaultTestLoader.discover(".", pattern="test*.py")
-    tests = list(flat(suite))
-    r = unittest.TextTestRunner(stream=sys.stderr, verbosity=2).run(suite)
-    for t in tests:
-        mark(t, "pass")
-    for t, _ in r.skipped:
-        mark(t, "skip")
-    for t in [x for x, _ in r.failures] + list(r.unexpectedSuccesses):
-        mark(t, "fail")
-    for t, _ in r.errors:
-        mark(t, "error")
-print(sys.stdin.readline().strip(), json.dumps(out), flush=True)
+    # Codex round 4: the shipped tests in a strict run of their own (e2e1.STRICT_RUNNER: the exact files, a fresh
+    # interpreter), and the tests the model wrote in another, so no module of the candidate's rescues the proof
+    shipped, strict, tests = json.loads(sys.argv[1]), sys.argv[2], sys.argv[4]
+    env = {**{k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}, **json.loads(sys.argv[3])}
+    found = sorted(p.as_posix() for p in pathlib.Path(".").rglob("test*.py")
+                   if p.is_file() and not {".git", "__pycache__"} & set(p.parts))
+    # Codex round 8: the shipped tests from their read-only directory outside the copy (the code under test may
+    # write the copy); the model's own tests from the copy (votes only)
+    groups = (([n for n in shipped if os.path.isfile(os.path.join(tests, n))], tests),
+              ([n for n in found if n not in shipped], "."))
+    for group, root in groups:
+        if not group:
+            continue
+        nonce = os.urandom(16).hex()
+        r = subprocess.run([sys.executable, "-I", "-B", "-c", strict, json.dumps(group), root], input=nonce + "\n",
+                           capture_output=True, text=True, errors="replace", env=env)
+        sys.stderr.write(r.stderr)
+        last = (r.stdout.strip().splitlines() or [""])[-1]
+        if not last.startswith(nonce + " "):
+            finished = False
+            continue
+        out.update(json.loads(last[len(nonce) + 1:]))
+if finished:
+    print(sys.stdin.readline().strip(), json.dumps(out), flush=True)
 '''
 RUFF_IN_BOX = "/tmp/evolve-ruff"  # where the host's ruff is bound in the lint box (its own path may be under /home)
 READ_CAP = 1 << 20  # bytes of an evaluator log read back: the verdict is in its first and last lines
@@ -553,23 +570,43 @@ def lint(dest: Path, cfg: Config, ruff: Path | None, limit_s: float | None = Non
 
 def evaluate(repo: Path, dest: Path, shipped: frozenset[str], cfg: Config, ruff: Path | None,
              extra: Mapping[str, bytes] | None = None, exclude: frozenset[str] = frozenset(),
-             limit_s: float | None = None) -> dict:
+             limit_s: float | None = None, drop: tuple[str, ...] = ()) -> dict:
     """Byte-compile, lint and test a copy of repo's working tree at dest (kept, with the run's logs beside it): the
     candidate itself is not touched. shipped: the test files the task came with; any other test module is the model's.
     extra: files added to the copy (the model-written tests of a cross-run). exclude: test ids left out of every
     count (the unstable ones). limit_s: what is left of the task's budget, when that is less than the evaluator's own
-    limit. cpu_s: user + system seconds of the boxed runs [measured, getrusage of the children]."""
+    limit. drop: entries removed from the copy before anything runs (a shadow of a shipped module, Codex round 7: the
+    candidate is refused for it, and its tests are run without it). cpu_s: user + system seconds of the boxed runs [measured, getrusage of the children]."""
     limit = cfg.eval_timeout_s if limit_s is None else min(cfg.eval_timeout_s, limit_s)
     t0 = time.monotonic()
     deadline = t0 + limit  # taken before the copy: the copy is paid from the same limit
     cpu0 = _child_cpu()
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(repo, dest, symlinks=True, ignore=shutil.ignore_patterns(*SKIP))
-    for name, data in (extra or {}).items():
-        (dest / name).write_bytes(data)
+    for name in drop:  # in the copy only, never through a link
+        p = dest / name
+        if p.is_dir() and not p.is_symlink():
+            shutil.rmtree(p)
+        elif p.is_symlink() or p.exists():
+            p.unlink()
+    for name, data in (extra or {}).items():  # written in place of whatever the tree has there, never through a link
+        e2e1.place(dest, name, data)
+    # Codex round 8: the shipped tests in a directory of their own beside the copy, bound read-only in the box: as
+    # shipped where the loop restores them (extra), else the copy's own regular file (a cross-run's votes only)
+    tests = dest.with_name(dest.name + ".tests")
+    tests.mkdir()
+    for name in sorted(shipped):
+        p = dest / name
+        data = (extra or {}).get(name)
+        linked = any((dest / Path(*Path(name).parts[:i + 1])).is_symlink() for i in range(len(Path(name).parts)))
+        if data is None and not linked and p.is_file():  # never read through a link the candidate left
+            data = p.read_bytes()
+        if data is not None:
+            e2e1.write_new(tests / name, data, tests)
     out_log, err_log = dest.with_name(dest.name + ".out"), dest.with_name(dest.name + ".err")
     nonce, timed_out, rc = os.urandom(16).hex(), False, None
-    cmd = [*e2e1.box([dest], [Path(sys.base_prefix), Path(sys.prefix)]), sys.executable, "-I", "-B", "-c", EVAL_RUNNER]
+    cmd = [*e2e1.box([dest], [Path(sys.base_prefix), Path(sys.prefix), tests]), sys.executable, "-I", "-B", "-c",
+           EVAL_RUNNER, json.dumps(sorted(shipped)), e2e1.STRICT_RUNNER, json.dumps(e2e1.STRICT_ENV), str(tests)]
     with out_log.open("wb") as fo, err_log.open("wb") as fe:
         left = deadline - time.monotonic()
         if left <= 0:  # the copy used the limit: nothing starts past it
@@ -577,7 +614,7 @@ def evaluate(repo: Path, dest: Path, shipped: frozenset[str], cfg: Config, ruff:
         else:
             try:
                 rc = subprocess.run(cmd, cwd=dest, stdout=fo, stderr=fe, input=(nonce + "\n").encode(),
-                                    timeout=left).returncode
+                                    timeout=left, env=e2e1.strict_env()).returncode
             except subprocess.TimeoutExpired:
                 timed_out = True
     head, tail = _ends(out_log)
@@ -600,7 +637,9 @@ def evaluate(repo: Path, dest: Path, shipped: frozenset[str], cfg: Config, ruff:
         results[tid] = [group, status]
         g = groups[group]
         g["run"] += 1
-        g["passed" if status == "pass" else "skipped" if status == "skip" else "bad"] += 1
+        # every status but a pass is bad (Codex round 5: a skip, an expected failure, an unexpected success too)
+        g["passed" if e2e1.passed_status(status) else "bad"] += 1
+        g["skipped"] += status == "skip"
     text = stable(_ends(err_log)[1].replace(str(dest) + "/", "").replace(str(dest), "."))
     left = None if limit_s is None else deadline - time.monotonic()
     linted = lint(dest, cfg, ruff, left) if left is None or left > 0 else \
@@ -616,18 +655,18 @@ NOT_STARTED = "not started: the task's budget was spent"
 
 def timed_evaluate(left: Callable[[], float] | None, repo: Path, dest: Path, shipped: frozenset[str], cfg: Config,
                    ruff: Path | None, extra: Mapping[str, bytes] | None = None,
-                   exclude: frozenset[str] = frozenset()) -> dict:
+                   exclude: frozenset[str] = frozenset(), drop: tuple[str, ...] = ()) -> dict:
     """evaluate() under the task's deadline (N5 G566): not started once the budget is spent (the record says so and
     the tree counts as not finished), and cut at what is left of it."""
     if left is None:
-        return evaluate(repo, dest, shipped, cfg, ruff, extra, exclude)
+        return evaluate(repo, dest, shipped, cfg, ruff, extra, exclude, None, drop)
     if left() <= 0:
         groups = {k: {"run": 0, "passed": 0, "bad": 0, "skipped": 0} for k in ("shipped", "written")}
         return {"compile_errors": [], "finished": False, "timeout": False, "rc": None, "skipped": NOT_STARTED,
                 "tests": {**groups, "results": {}, "excluded": []},
                 "lint": {"tool": None, "errors": 0, "messages": [], "note": NOT_STARTED},
                 "output": "", "output_chars": 0, "wall_s": 0.0, "cpu_s": 0.0}
-    return evaluate(repo, dest, shipped, cfg, ruff, extra, exclude, left())
+    return evaluate(repo, dest, shipped, cfg, ruff, extra, exclude, left(), drop)
 
 
 def unstable(runs: list[dict]) -> list[str]:
@@ -676,7 +715,19 @@ def verdict(ev: dict, base_lint_errors: int, diff_lines: int, session_timeout: b
         why.append(f"tests: {t['bad']} of the task's {t['run']} not passed")
     if ev["lint"]["errors"] > base_lint_errors:
         why.append(f"lint: {ev['lint']['errors']} findings, {base_lint_errors} in the original tree")
+    why += refusals(ev)
     return not why, why
+
+
+def refusals(ev: dict) -> list[str]:
+    """Why a candidate is refused for what it did to the tree, as its rejection and its feedback say: a test file the
+    task ships edited (N5 G622 a: the scorer's rule, e2e1.edited), or a hook file added (Codex round 4: the scorer's
+    rule, e2e1.planted). [] = neither."""
+    return [*(f"{n} was edited: the tests the task ships stay as shipped (they were run as shipped)"
+              for n in ev.get("shipped_edited") or []),
+            *(f"{n} was added: a file a test runner or the interpreter loads on its own is not allowed"
+              for n in ev.get("planted") or []),
+            *(f"{n} shadows a shipped module: refused" for n in ev.get("shadows") or [])]
 
 
 def clean(c: dict) -> bool:
@@ -688,7 +739,7 @@ def concrete(c: dict, base_lint_errors: int) -> bool:
     """Is there a compiler, lint or test failure in the candidate's evaluation that a refinement prompt can carry?"""
     ev, t = c["eval"], c["eval"]["tests"]
     return bool(ev["compile_errors"] or not ev["finished"] or t["shipped"]["bad"] or t["written"]["bad"]
-                or ev["lint"]["errors"] > base_lint_errors)
+                or ev["lint"]["errors"] > base_lint_errors or refusals(ev))
 
 
 NO_VOTES: dict = {"valid": 0, "passed": 0, "results": {}}
@@ -697,10 +748,13 @@ NO_VOTES: dict = {"valid": 0, "passed": 0, "results": {}}
 def rank_key(c: dict) -> tuple:
     """The order of trust: byte-compile and lint and the task's own tests (kept), the task's tests passed, the votes
     of the model-written tests, the agreement between candidates, then the smaller diff and the earlier candidate.
-    Among the rejected: a tree that ran before one left unchanged before one that did not compile or finish."""
+    Among the rejected: one that edited a shipped test file last (the scorer fails it: N5 G622 a), and a tree that ran
+    before one left unchanged before one that did not compile or finish. The shipped tests counted are the task's
+    own, run as shipped: tests a candidate adds to a shipped file are not its proof."""
     ev, t = c["eval"], c["eval"]["tests"]["shipped"]
     broken = bool(ev["compile_errors"]) or not ev["finished"] or c["session"]["timeout"]
-    return (not c["kept"], 2 if broken else 1 if c["diff_lines"] == 0 else 0, -t["passed"], t["bad"],
+    return (not c["kept"], bool(refusals(ev)), 2 if broken else 1 if c["diff_lines"] == 0 else 0,
+            -t["passed"], t["bad"],
             -c.get("votes", NO_VOTES)["passed"], -c.get("agreement", 0), c["diff_lines"], c["index"])
 
 
@@ -717,6 +771,7 @@ def feedback(ev: dict) -> str:
     elif not n:
         run, bad = t["shipped"]["run"] + t["written"]["run"], t["shipped"]["bad"] + t["written"]["bad"]
         lines.append(f"tests (python3 -m unittest): {run} run, {bad} not passed")
+    lines += refusals(ev)
     return "\n".join(lines) + ("\n\n" + ev["output"].strip() if ev["output"].strip() else "")
 
 
@@ -790,8 +845,8 @@ def agree(cands: list[dict]) -> None:
 # ---------------------------------------------------------------- the loop
 
 class Sessions(Protocol):
-    def run(self, name: str, prompt: str, repo: Path, timeout: float) -> dict:
-        """One agent session in repo (edited in place): the row e2e1.run_task returns."""
+    def run(self, name: str, prompt: str, repo: Path, timeout: float, read_only: bool = False) -> dict:
+        """One agent session in repo (edited in place, or bound read-only): the row e2e1.run_task returns."""
         ...
 
 
@@ -880,9 +935,14 @@ def _loop(task: PublicTask, arm: Arm, cfg: Config, sessions: Sessions, work: Pat
     evals = work / "eval" / task.name
     base = work / "cand" / task.name / "base"  # the task's repository, one commit: copied for every candidate
     e2e1.make_repo(base, dict(task.files))
+    # N5 G622 a, Codex round 6: every evaluation runs every shipped file that is not an editable target (the tests,
+    # any support file they import) as shipped (e2e1.restored, the scorer's rule), so a candidate is judged on its own
+    # code only; an edit of a shipped test is refused as well, an edit of any other such file is not
+    as_shipped = {n: original[n] for n in e2e1.restored({"files": task.files, "editable": task.editable})}
+
     # the flakiness guard: the untouched tree, evaluated more than once; a test whose result moves judges nothing
-    def judged(repo: Path, dest: Path, exclude: frozenset[str] = frozenset()) -> dict:
-        ev = timed_evaluate(budget.left, repo, dest, shipped, cfg, ruff, None, exclude)
+    def judged(repo: Path, dest: Path, exclude: frozenset[str] = frozenset(), drop: tuple[str, ...] = ()) -> dict:
+        ev = timed_evaluate(budget.left, repo, dest, shipped, cfg, ruff, as_shipped, exclude, drop=drop)
         row["eval_cpu_s"] = round(row["eval_cpu_s"] + ev.get("cpu_s", 0.0), 2)
         if ev.get("skipped"):
             row["not_started"].append(f"evaluation {dest.name}")
@@ -894,11 +954,11 @@ def _loop(task: PublicTask, arm: Arm, cfg: Config, sessions: Sessions, work: Pat
     base_lint = runs[0]["lint"]["errors"]
     started: set[tuple[str, str]] = set()  # (tree, prompt) pairs already run: greedy decoding would repeat them
 
-    def session(name: str, prompt: str, repo: Path, timeout: float) -> tuple[dict, float]:
+    def session(name: str, prompt: str, repo: Path, timeout: float, read_only: bool = False) -> tuple[dict, float]:
         if budget.left() <= 0:
             raise Deadline(f"session {name}")
         t0 = budget.spent()
-        s = sessions.run(f"{task.name}_{name}", prompt, repo, timeout)
+        s = sessions.run(f"{task.name}_{name}", prompt, repo, timeout, read_only=read_only)
         row["sessions"] += 1
         row["turns"] += s.get("turns") or []
         row["outside_connects"] += s.get("outside_connects") or []
@@ -915,7 +975,11 @@ def _loop(task: PublicTask, arm: Arm, cfg: Config, sessions: Sessions, work: Pat
         s, wall = session(f"c{index}", prompt, repo, timeout)
         tree = read_tree(repo)
         diff, size = diff_of(original, tree)
-        ev = judged(repo, evals / f"c{index}", exclude)
+        # the scorer's rules, before the copy: no shipped test edited (N5 G622 a), no hook file added (Codex round 4)
+        touched, hooks = e2e1.edited(repo, task.files, sorted(shipped)), e2e1.planted(repo, task.files)
+        shadow = e2e1.shadows(repo, sorted(task.files))  # named as a shipped module (Codex rounds 5, 7)
+        ev = judged(repo, evals / f"c{index}", exclude, tuple(shadow))
+        ev["shipped_edited"], ev["planted"], ev["shadows"] = touched, hooks, shadow
         kept, why = verdict(ev, base_lint, size, bool(s.get("timeout")))
         c = {"index": index, "generation": generation, "parent": parent["index"] if parent else None,
              "approach": approach, "prompt": prompt, "prompt_sha256": _sha(prompt),
@@ -955,6 +1019,9 @@ def _loop(task: PublicTask, arm: Arm, cfg: Config, sessions: Sessions, work: Pat
             c["evidence"] = evidence_of(c)
 
 
+FIRST_PASS = "stopped at the first attempt that passes every visible check (config rules.stop_at_first_shipped_pass)"
+
+
 def _sessions(task: PublicTask, arm: Arm, cfg: Config, pl: Plan, work: Path, base: Path, original: Mapping[str, bytes],
               base_lint: int, started: set[tuple[str, str]], cands: list[dict], row: dict, session: Callable,
               launch: Callable, halted: Callable[[], bool], held: Callable[[], float], budget: Budget) -> None:
@@ -964,7 +1031,7 @@ def _sessions(task: PublicTask, arm: Arm, cfg: Config, pl: Plan, work: Path, bas
         shutil.copytree(base, repo, symlinks=True)
         prompt = f"{task.prompt}\n\n{cfg.plan_prompt.replace('{n}', str(pl.candidates))}"
         timeout = budget.share(pl.candidates + 1, pl.plan_s, held())
-        s, wall = session("plan", prompt, repo, timeout)
+        s, wall = session("plan", prompt, repo, timeout, read_only=True)  # N5 G622 b: the box binds its tree read-only
         answer = str((s.get("claude") or {}).get("result", ""))
         plans = [] if s.get("timeout") else parse_plans(answer, pl.candidates)
         texts = set(plans)
@@ -976,11 +1043,23 @@ def _sessions(task: PublicTask, arm: Arm, cfg: Config, pl: Plan, work: Path, bas
         row["plan_turn"] = {"prompt": prompt, "timeout_s": round(timeout, 1), "wall_s": round(wall, 1),
                             "tokens": _tokens(s.get("turns") or []), "session": _session(s), "answer": answer,
                             "plans": plans, "source": source, "approaches": [n for n, _ in approaches],
-                            "edited_the_tree": read_tree(repo) != original}
+                            "read_only": True, "edited_the_tree": read_tree(repo) != original}
+
+    def passed(c: dict) -> bool:
+        """N5 G622 c, a frozen rule of both arms alike: stop at the first attempt that passes every visible check, on a
+        task whose shipped tests ran and all passed only. Without them a tree that compiles is no pass: the arm runs
+        its configured attempts (the model-written-test stratum keeps its search). A skipped shipped test is no pass."""
+        t = c["eval"]["tests"]["shipped"]
+        if cfg.stop_at_first_shipped_pass and clean(c) and t["run"] > 0 and t["passed"] == t["run"]:
+            row["stop_reason"] = FIRST_PASS
+            return True
+        return False
+
     for name, text in approaches[:pl.candidates]:  # generation 0: one candidate per approach named in its prompt
         if halted():
             return
-        launch(0, None, name, f"{task.prompt}\n\nApproach: {text}" if text else task.prompt)
+        if passed(launch(0, None, name, f"{task.prompt}\n\nApproach: {text}" if text else task.prompt)):
+            return
 
     if arm.refine_rounds is None:  # the baseline: a further attempt on its latest tree until the budget is spent
         while not halted():
@@ -990,20 +1069,23 @@ def _sessions(task: PublicTask, arm: Arm, cfg: Config, pl: Plan, work: Path, bas
                 row["stop_reason"] = "no new state: the next attempt would repeat one already run"
                 return
             c = launch(parent["generation"] + 1, parent, "refine", prompt)
+            if passed(c):
+                return
             if clean(parent) and not c["step_changed"] and not c["session"]["timeout"]:
                 row["stop_reason"] = "converged: all visible checks pass and an attempt changed nothing"
         return
-    # breadth over repair: a bounded number of rounds, each candidate once, and only on a failure a prompt can carry
+    # breadth over repair: a bounded number of rounds, each candidate once, and only on a failure a prompt can carry.
+    # Only the rule both arms share (passed) stops early: a clean candidate beside a failing one stops nothing here,
+    # as it stops nothing in the baseline (Codex, G622 review)
     for rnd in range(1, arm.refine_rounds + 1):
         for parent in sorted((c for c in cands if c["generation"] == rnd - 1 and concrete(c, base_lint)), key=rank_key):
-            if any(clean(c) for c in cands) or halted():
-                break
+            if halted():
+                return
             prompt = refine_prompt(task, parent, cfg)
-            if (parent["tree_sha256"], _sha(prompt)) not in started:
-                launch(rnd, parent, "refine", prompt)
+            if (parent["tree_sha256"], _sha(prompt)) not in started and passed(launch(rnd, parent, "refine", prompt)):
+                return
     if not row["stop_reason"]:
-        row["stop_reason"] = "a candidate passes every check: nothing to refine" if any(clean(c) for c in cands) else \
-            "no refinement left: the rounds are used or no candidate has a failure to feed back"
+        row["stop_reason"] = "no refinement left: the rounds are used or no candidate has a failure to feed back"
 
 
 def _task_of(finding: str) -> str:
@@ -1075,7 +1157,7 @@ def seal(tasks: list[dict], rows: list[dict], finals: Mapping[str, Path | None],
                        why="a session connected outside loopback (or left no strace log)")
         elif final is None and not row["timeout"]:
             row.update(success=False, outcome="agent error", why="loop error" if "error" in row else "no candidate")
-        elif row["timeout"]:
+        elif row["timeout"] or final is None:  # final is None only with a timeout here (the branch above)
             row.update(success=False, outcome="timeout", why="timeout")
         else:
             dest = work / "sealed" / t["name"]
@@ -1252,7 +1334,7 @@ def startup_failure(e: Any, tasks: list[dict], arm: str, aw: Path, claude: str) 
     rows = [{"name": t["name"], "arm": arm, "skipped": RERUN} for t in tasks]
     infra = {"what": SERVER_DOWN, "error": text[-2000:], "server_log_tail": text.splitlines()[-40:]}
     facts = {"claude_version": _version([claude, "--version"]), "server_cmd": e.cmd, "server_load_s": None}
-    return rows, {}, infra, facts, Path(e.cmd[3] if e.cmd[0] == "setpriv" else e.cmd[0])
+    return rows, {}, infra, facts, e2e1.server_binary(e.cmd)
 
 
 OOM = re.compile(r"out of memory|cudaErrorMemoryAllocation|CUBLAS_STATUS_ALLOC_FAILED", re.IGNORECASE)
@@ -1281,9 +1363,9 @@ class ClaudeSessions:
     def __init__(self, st: Any, variant: tuple[str, ...]) -> None:
         self.st, self.variant = st, variant
 
-    def run(self, name: str, prompt: str, repo: Path, timeout: float) -> dict:
+    def run(self, name: str, prompt: str, repo: Path, timeout: float, read_only: bool = False) -> dict:
         env = self.st.env(self.st.work / "home" / name, self.variant)
-        return self.st.session(name, prompt, repo, env, timeout, None, self.variant, scored=False)
+        return self.st.session(name, prompt, repo, env, timeout, None, self.variant, scored=False, read_only=read_only)
 
     def failure(self) -> dict | None:
         """The proof of an infrastructure failure, or None: the server process has exited by itself (its code and its
@@ -1317,12 +1399,15 @@ def _version(cmd: list[str], env: Mapping[str, str] | None = None) -> str:
 
 
 def model_identity(engine: str) -> dict:
-    """The model file of an engine: its name, size and modification time, and its hash (the fake engine loads none)."""
-    model = {"30b": e2e1.CBIN_30B, "7b": e2e1.CBIN, "llama30b": e2e1.GGUF_30B}.get(engine)
+    """The model file of an engine: its name, size and modification time, and its digest (the fake engine loads none):
+    a .cbin's converter digest, or the whole file's hash, cached (e2e1.model_digest says which, N5 G603 g)."""
+    model = e2e1.model_file(engine)
     if model is None:
         return {"name": "none: the fake engine loads no model", "size": 0, "mtime_ns": 0, "sha256": None}
     s = model.stat()
-    return {"name": model.name, "size": s.st_size, "mtime_ns": s.st_mtime_ns, "sha256": e2e1.file_sha256(model)}
+    digest = e2e1.model_digest(model)
+    return {"name": model.name, "size": s.st_size, "mtime_ns": s.st_mtime_ns, "sha256": digest["sha256"],
+            "digest": digest}
 
 
 def tree_identity(sources: list[Path]) -> dict:
@@ -1350,10 +1435,13 @@ def log_checksums(work: Path) -> list[dict]:
 
 
 def manifest(engine: str, cfg: Config, tasks: list[dict], sources: list[Path], binary: Path, claude_version: str,
-             ruff: Path | None, work: Path, mounts: list, crashes: list[dict]) -> dict:
+             ruff: Path | None, work: Path, mounts: list, crashes: list[dict], binary_sha256: str | None = None) -> dict:
+    """binary_sha256: the running image's digest taken at the check after start (e2e1.server_sha256); without one the
+    binary file is hashed here."""
     distinct = [list(m) for m in dict.fromkeys(tuple(tuple(b) for b in m) for m in mounts)]
     return {"format": "carthage-evolve-manifest/1",
-            "binary": {"name": binary.name, "sha256": e2e1.file_sha256(binary)}, "model": model_identity(engine),
+            "binary": {"name": binary.name, "sha256": binary_sha256 or e2e1.file_sha256(binary)},
+            "model": model_identity(engine),
             "tree": tree_identity(sources), "config_sha256": cfg.sha256, "prompts_sha256": prompts_sha256(cfg, tasks),
             "host": host_identity(engine),
             "tools": {"claude": claude_version, "python": platform.python_version(),
@@ -1383,7 +1471,7 @@ def check_complete(record: dict) -> list[str]:
     m = record.get("manifest")
     no_box = (record.get("infrastructure_failure") or {}).get("what") == SERVER_DOWN  # no session, so no box, ran
     for key, inner in MANIFEST_FIELDS.items():
-        if absent(m, key) or (key in NOT_EMPTY and not m[key] and not (key == "mounts" and no_box)):
+        if not isinstance(m, dict) or absent(m, key) or (key in NOT_EMPTY and not m[key] and not (key == "mounts" and no_box)):
             missing.append(f"manifest.{key}")
         else:
             missing += [f"manifest.{key}.{k}" for k in inner if absent(m[key], k)]
@@ -1577,8 +1665,9 @@ def verdict_of(pairs: list[tuple[dict, dict]]) -> dict:
     if why:
         return {"verdict": "no verdict: the rows are refused", "accept": False, "refused": why}
     names = pairs[0][0]["task_order"]
-    solved_by = [({t["name"]: solved(t) for t in base["tasks"]}, {t["name"]: solved(t) for t in search["tasks"]})
-                 for base, search in pairs]
+    solved_by: list[tuple[Mapping[str, bool], Mapping[str, bool]]] = [
+        ({t["name"]: solved(t) for t in base["tasks"]}, {t["name"]: solved(t) for t in search["tasks"]})
+        for base, search in pairs]
     out = decide(solved_by)
     shipped = {t["name"]: bool(t.get("shipped_tests")) for t in pairs[0][0]["tasks"]}
     strata = {}
@@ -1653,27 +1742,32 @@ def cmd_run(a: argparse.Namespace) -> None:
         canaries.append(make_canary(scorer_dir(aw)))
         first_mount = len(e2e1.MOUNT_LOG)
         st: Any = None
+        binary_sha256: str | None = None
         try:
-            with e2e1.stack(a.engine, aw, a.fake_text, claude) as st:
+            with e2e1.stack(a.engine, aw, a.fake_text, claude, thinking=cfg.thinking) as st:
                 sessions = ClaudeSessions(st, variant)
                 rows, finals, infra = run_loops(tasks, arm_of(a.arm, cfg), cfg, sessions, aw, ruff=ruff,
                                                 failed=sessions.failure, vram=st.vram.window if st.vram else None)
                 facts = sessions.facts()
-                binary = Path(st.cmd[3] if st.cmd[0] == "setpriv" else st.cmd[0])
+                # the real server, past setpriv and any link (N5 G621 a); with a checked image (kat) its path and
+                # digest as they were at the check after start, never the configured path resolved again
+                binary, binary_sha256 = e2e1.server_identity(st)
             infra = late_failure(infra, st)
         except e2e1.ServerStartFailure as e:  # raised by the bring-up only: the server died before the first task
             st = None
             rows, finals, infra, facts, binary = startup_failure(e, tasks, a.arm, aw, claude)
+            binary_sha256 = None
         log = aw / "server.err" if st is None else st.log
         log_text = log.read_text(errors="replace") if log.exists() else ""
         sealed = seal(tasks, rows, finals, cfg, aw, canaries[-1])
         crashes = [{"task": r["name"], "error": r["error"]} for r in rows if "error" in r] + ([infra] if infra else [])
         record = {**header(a.arm, a.engine, cfg, suite_sha, names, variant, a.set), "budget_s": cfg.budget_s, **facts,
+                  "thinking": cfg.thinking if a.engine == "kat" else None,  # the KAT server's setting only (G621 c)
                   "peak_vram_mib": None if st is None else st.peak_vram_mib,
                   "server_stderr_tail": log_text.splitlines()[-40:], "server_oom": server_oom(log_text),
                   "lint_tool": str(ruff) if ruff else None, "infrastructure_failure": infra,
                   "manifest": manifest(a.engine, cfg, tasks, sources, binary, facts["claude_version"], ruff, aw,
-                                       e2e1.MOUNT_LOG[first_mount:], crashes),
+                                       e2e1.MOUNT_LOG[first_mount:], crashes, binary_sha256),
                   "seal": sealed, "scored": False, "scorer_invocations": 0,
                   "totals": {k: sum(row.get(k) or 0 for row in rows)
                              for k in ("candidate_count", "sessions", "distinct_diffs", "distinct_behaviours")},
@@ -1820,7 +1914,7 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
     r.add_argument("--arm", choices=["evolve", "baseline"], required=True)
-    r.add_argument("--engine", choices=["fake", "7b", "30b", "llama30b"], required=True)
+    r.add_argument("--engine", choices=["fake", "7b", "30b", "llama30b", "kat"], required=True)
     r.add_argument("--set", choices=["dry", "eval"], default="dry",
                    help="dry: the config's dry-run tasks (default); eval: the 32 evaluation tasks (a real model needs a frozen config)")
     r.add_argument("--config", type=Path, required=True)

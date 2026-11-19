@@ -97,3 +97,7 @@ TASKS = [
      "hidden": {"test_hidden_drytriple_mod.py": _TRIPLE_HIDDEN},
      "solution": {"drytriple_mod.py": _TRIPLE.replace("return x + 3", "return 3 * x")}},
 ]
+
+# each task's editable targets, derived once as in e2e2_tasks.py: the files its reference solution writes
+for _task in TASKS:
+    _task.setdefault("editable", sorted(_task["solution"]))
