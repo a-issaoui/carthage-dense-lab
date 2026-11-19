@@ -1,0 +1,315 @@
+{
+ "written": "2026-11-19 05:16:31",
+ "label": "estimate: the cost model at the levers' measured rates (FORMULA); restore points and replay rows calc",
+ "formula": "TTFT(n, c) = moe.ttft(shape, n, R=512, share=SHARE, resident=B, touched=TOUCHED, committed=c, restore=c > 0) + [c > 0] x 65,863,680 B / pcie_gbs, with the family's prefill rates recalibrated to the levers (G618 g): attn_prefill_macs x a(n) and dn_step_us / d(n), a(n) and d(n) the measured PA2 and chunked-DeltaNet kernel speed-ups (levers.KERNEL) linear in n between their two measured contexts, clamped outside; cold c = 0; warm c = the previous turn's prompt rows (its snapshots: every grid point its prefills crossed; decoded rows are never snapshotted), so the restore point is floor(c / R) x R and the replay n - that",
+ "lever_points": {
+  "attn": [
+   [
+    4096,
+    3.4329896907216493
+   ],
+   [
+    24448,
+    2.993107581660174
+   ]
+  ],
+  "dn": [
+   [
+    4096,
+    3.901639344262295
+   ],
+   [
+    24576,
+    3.8757396449704142
+   ]
+  ]
+ },
+ "resident_blocks": 1348,
+ "R": 512,
+ "calibration_vs_levers_on": {
+  "4096": {
+   "predicted": 16.07,
+   "measured": 16.3,
+   "miss_pct": 1.4,
+   "miss": false,
+   "rows": 4031,
+   "label": "estimate (this model) vs measured (the levers queue's ON arm)"
+  },
+  "24576": {
+   "predicted": 126.36,
+   "measured": 124.46,
+   "miss_pct": -1.5,
+   "miss": false,
+   "rows": 24447,
+   "label": "estimate (this model) vs measured (the levers queue's ON arm)"
+  }
+ },
+ "turns": [
+  {
+   "turn": 1,
+   "rows": 4031,
+   "cold_ttft_s": 16.07,
+   "restore_point": 0,
+   "replay_rows": 4031,
+   "warm_ttft_s": 16.07,
+   "cold_over_warm": 1.0,
+   "snapshots_published": 7
+  },
+  {
+   "turn": 2,
+   "rows": 4831,
+   "cold_ttft_s": 19.62,
+   "restore_point": 3584,
+   "replay_rows": 1247,
+   "warm_ttft_s": 5.37,
+   "cold_over_warm": 3.65,
+   "snapshots_published": 2
+  },
+  {
+   "turn": 3,
+   "rows": 5631,
+   "cold_ttft_s": 22.84,
+   "restore_point": 4608,
+   "replay_rows": 1023,
+   "warm_ttft_s": 4.46,
+   "cold_over_warm": 5.12,
+   "snapshots_published": 1
+  },
+  {
+   "turn": 4,
+   "rows": 6431,
+   "cold_ttft_s": 26.54,
+   "restore_point": 5120,
+   "replay_rows": 1311,
+   "warm_ttft_s": 5.83,
+   "cold_over_warm": 4.55,
+   "snapshots_published": 2
+  },
+  {
+   "turn": 5,
+   "rows": 7231,
+   "cold_ttft_s": 30.02,
+   "restore_point": 6144,
+   "replay_rows": 1087,
+   "warm_ttft_s": 5.02,
+   "cold_over_warm": 5.98,
+   "snapshots_published": 2
+  },
+  {
+   "turn": 6,
+   "rows": 8031,
+   "cold_ttft_s": 33.73,
+   "restore_point": 7168,
+   "replay_rows": 863,
+   "warm_ttft_s": 4.09,
+   "cold_over_warm": 8.24,
+   "snapshots_published": 1
+  },
+  {
+   "turn": 7,
+   "rows": 8831,
+   "cold_ttft_s": 37.39,
+   "restore_point": 7680,
+   "replay_rows": 1151,
+   "warm_ttft_s": 5.5,
+   "cold_over_warm": 6.8,
+   "snapshots_published": 2
+  },
+  {
+   "turn": 8,
+   "rows": 9631,
+   "cold_ttft_s": 41.22,
+   "restore_point": 8704,
+   "replay_rows": 927,
+   "warm_ttft_s": 4.51,
+   "cold_over_warm": 9.14,
+   "snapshots_published": 1
+  },
+  {
+   "turn": 9,
+   "rows": 10431,
+   "cold_ttft_s": 45.04,
+   "restore_point": 9216,
+   "replay_rows": 1215,
+   "warm_ttft_s": 5.99,
+   "cold_over_warm": 7.52,
+   "snapshots_published": 2
+  },
+  {
+   "turn": 10,
+   "rows": 11231,
+   "cold_ttft_s": 49.0,
+   "restore_point": 10240,
+   "replay_rows": 991,
+   "warm_ttft_s": 4.95,
+   "cold_over_warm": 9.9,
+   "snapshots_published": 1
+  },
+  {
+   "turn": 11,
+   "rows": 12031,
+   "cold_ttft_s": 52.99,
+   "restore_point": 10752,
+   "replay_rows": 1279,
+   "warm_ttft_s": 6.49,
+   "cold_over_warm": 8.16,
+   "snapshots_published": 2
+  },
+  {
+   "turn": 12,
+   "rows": 12831,
+   "cold_ttft_s": 57.54,
+   "restore_point": 11776,
+   "replay_rows": 1055,
+   "warm_ttft_s": 5.86,
+   "cold_over_warm": 9.82,
+   "snapshots_published": 2
+  },
+  {
+   "turn": 13,
+   "rows": 13631,
+   "cold_ttft_s": 61.24,
+   "restore_point": 12800,
+   "replay_rows": 831,
+   "warm_ttft_s": 4.49,
+   "cold_over_warm": 13.65,
+   "snapshots_published": 1
+  },
+  {
+   "turn": 14,
+   "rows": 14431,
+   "cold_ttft_s": 65.66,
+   "restore_point": 13312,
+   "replay_rows": 1119,
+   "warm_ttft_s": 6.07,
+   "cold_over_warm": 10.82,
+   "snapshots_published": 2
+  },
+  {
+   "turn": 15,
+   "rows": 15231,
+   "cold_ttft_s": 69.82,
+   "restore_point": 14336,
+   "replay_rows": 895,
+   "warm_ttft_s": 4.95,
+   "cold_over_warm": 14.11,
+   "snapshots_published": 1
+  },
+  {
+   "turn": 16,
+   "rows": 16031,
+   "cold_ttft_s": 74.43,
+   "restore_point": 14848,
+   "replay_rows": 1183,
+   "warm_ttft_s": 6.61,
+   "cold_over_warm": 11.26,
+   "snapshots_published": 2
+  },
+  {
+   "turn": 17,
+   "rows": 16831,
+   "cold_ttft_s": 78.74,
+   "restore_point": 15872,
+   "replay_rows": 959,
+   "warm_ttft_s": 5.44,
+   "cold_over_warm": 14.47,
+   "snapshots_published": 1
+  },
+  {
+   "turn": 18,
+   "rows": 17631,
+   "cold_ttft_s": 83.53,
+   "restore_point": 16384,
+   "replay_rows": 1247,
+   "warm_ttft_s": 7.17,
+   "cold_over_warm": 11.64,
+   "snapshots_published": 2
+  },
+  {
+   "turn": 19,
+   "rows": 18431,
+   "cold_ttft_s": 88.0,
+   "restore_point": 17408,
+   "replay_rows": 1023,
+   "warm_ttft_s": 5.96,
+   "cold_over_warm": 14.77,
+   "snapshots_published": 1
+  },
+  {
+   "turn": 20,
+   "rows": 19231,
+   "cold_ttft_s": 92.98,
+   "restore_point": 17920,
+   "replay_rows": 1311,
+   "warm_ttft_s": 7.76,
+   "cold_over_warm": 11.98,
+   "snapshots_published": 2
+  },
+  {
+   "turn": 21,
+   "rows": 20031,
+   "cold_ttft_s": 97.99,
+   "restore_point": 18944,
+   "replay_rows": 1087,
+   "warm_ttft_s": 6.64,
+   "cold_over_warm": 14.76,
+   "snapshots_published": 2
+  },
+  {
+   "turn": 22,
+   "rows": 20831,
+   "cold_ttft_s": 102.79,
+   "restore_point": 19968,
+   "replay_rows": 863,
+   "warm_ttft_s": 5.39,
+   "cold_over_warm": 19.06,
+   "snapshots_published": 1
+  },
+  {
+   "turn": 23,
+   "rows": 21631,
+   "cold_ttft_s": 108.02,
+   "restore_point": 20480,
+   "replay_rows": 1151,
+   "warm_ttft_s": 7.25,
+   "cold_over_warm": 14.89,
+   "snapshots_published": 2
+  },
+  {
+   "turn": 24,
+   "rows": 22431,
+   "cold_ttft_s": 112.98,
+   "restore_point": 21504,
+   "replay_rows": 927,
+   "warm_ttft_s": 5.94,
+   "cold_over_warm": 19.03,
+   "snapshots_published": 1
+  },
+  {
+   "turn": 25,
+   "rows": 23231,
+   "cold_ttft_s": 118.42,
+   "restore_point": 22016,
+   "replay_rows": 1215,
+   "warm_ttft_s": 7.88,
+   "cold_over_warm": 15.03,
+   "snapshots_published": 2
+  },
+  {
+   "turn": 26,
+   "rows": 24031,
+   "cold_ttft_s": 123.56,
+   "restore_point": 23040,
+   "replay_rows": 991,
+   "warm_ttft_s": 6.51,
+   "cold_over_warm": 18.98,
+   "snapshots_published": 1
+  }
+ ],
+ "stated": {
+  "warm_ttft_s_at_20031": 6.64,
+  "cold_ttft_s_at_20031": 97.99,
+  "warm_ttft_s_at_24031": 6.51,
+  "cold_ttft_s_at_24031": 123.56
+ }
+}

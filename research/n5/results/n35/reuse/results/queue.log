@@ -1,0 +1,55 @@
+2026-11-19 05:16:31 load 1.19 == N35 reuse queue budget 30 min [estimate] plus the quiet-host wait
+2026-11-19 05:16:31 load 1.19    predictions [estimate]: {"warm_ttft_s_at_20031": 6.64, "cold_ttft_s_at_20031": 97.99, "warm_ttft_s_at_24031": 6.51, "cold_ttft_s_at_24031": 123.56}; calibration {"4096": {"predicted": 16.07, "measured": 16.3, "miss_pct": 1.4, "miss": false, "rows": 4031, "label": "estimate (this model) vs measured (the levers queue's ON arm)"}, "24576": {"predicted": 126.36, "measured": 124.46, "miss_pct": -1.5, "miss": false, "rows": 24447, "label": "estimate (this model) vs measured (the levers queue's ON arm)"}}
+2026-11-19 05:16:31 load 1.19 -- preflight {'lock_held': True, 'binary': (True, 'matches the current source'), 'nsys': '/usr/local/cuda/bin/nsys', 'model_bytes': 18772584960, 'ram_gib': 23.78, 'disk_gb': 56.5, 'gpu_pids': [], 'prompt_ids': 30813}
+2026-11-19 05:16:31 load 1.19    stamp {'git': 'b08d5c3e', 'tracked_changes': 0, 'binary_sha256': '39cb000bd725cb5eaba8877054d8c370c8cc8e5ee93461ee881c6630180b0948'}
+2026-11-19 05:16:31 load 1.19 -- warm (budget 2 min [estimate])
+2026-11-19 05:16:31 load 1.19    run gemv_cache: nice -n 19 <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-19 05:17:37 load 2.02    done warm in 66 s; others' CPU 114.11 s (1.73 cores), load [1.19, 2.02]
+2026-11-19 05:17:37 load 2.02 -- conv_warm (budget 8 min [estimate])
+2026-11-19 05:22:37 load 1.10    quiet {'quiet': True, 'waited_s': 300, 'load': 1.1, 'busy': []}
+2026-11-19 05:22:37 load 1.10    run conv_warm: python3 -P <repo-root>/research/n5/results/n35/reuse/q35_reuse_queue.py --worker <model> 24576
+2026-11-19 05:23:48 load 3.83    turn 1: 4031 rows stream ttft 16.65 s, restore 0 replay 4031, 7 entries 440.4 MiB, rss 17398 MiB, available 7.48 GiB
+2026-11-19 05:23:55 load 4.41    turn 2: 4831 rows gen wall 7.87 s, restore 3584 replay 1247, 9 entries 566.2 MiB, rss 17554 MiB, available 7.45 GiB
+2026-11-19 05:24:01 load 4.85    turn 3: 5631 rows stream ttft 4.81 s, restore 4608 replay 1023, 10 entries 629.1 MiB, rss 17620 MiB, available 7.12 GiB
+2026-11-19 05:24:08 load 5.81    turn 4: 6431 rows stream ttft 6.04 s, restore 5120 replay 1311, 12 entries 754.9 MiB, rss 17749 MiB, available 7.19 GiB
+2026-11-19 05:24:15 load 6.14    turn 5: 7231 rows stream ttft 5.23 s, restore 6144 replay 1087, 14 entries 880.7 MiB, rss 17879 MiB, available 7.21 GiB
+2026-11-19 05:24:20 load 6.45    turn 6: 8031 rows stream ttft 4.43 s, restore 7168 replay 863, 15 entries 943.6 MiB, rss 17942 MiB, available 6.94 GiB
+2026-11-19 05:24:27 load 6.74    turn 7: 8831 rows stream ttft 5.77 s, restore 7680 replay 1151, 17 entries 1069.4 MiB, rss 18068 MiB, available 6.35 GiB
+2026-11-19 05:24:33 load 7.31    turn 8: 9631 rows stream ttft 4.82 s, restore 8704 replay 927, 18 entries 1132.3 MiB, rss 18130 MiB, available 6.31 GiB
+2026-11-19 05:24:41 load 7.53    turn 9: 10431 rows stream ttft 6.35 s, restore 9216 replay 1215, 20 entries 1258.1 MiB, rss 18256 MiB, available 6.54 GiB
+2026-11-19 05:24:48 load 8.06    turn 10: 11231 rows stream ttft 5.35 s, restore 10240 replay 991, 21 entries 1321.1 MiB, rss 18319 MiB, available 6.42 GiB
+2026-11-19 05:24:56 load 8.22    turn 11: 12031 rows stream ttft 6.76 s, restore 10752 replay 1279, 23 entries 1446.9 MiB, rss 18449 MiB, available 6.03 GiB
+2026-11-19 05:25:03 load 8.65    turn 12: 12831 rows stream ttft 6.41 s, restore 11776 replay 1055, 25 entries 1572.7 MiB, rss 18575 MiB, available 6.28 GiB
+2026-11-19 05:25:12 load 8.76    turn 13: 13631 rows gen wall 8.28 s, restore 12800 replay 831, 26 entries 1635.6 MiB, rss 18638 MiB, available 6.14 GiB
+2026-11-19 05:25:19 load 8.95    turn 14: 14431 rows stream ttft 6.49 s, restore 13312 replay 1119, 28 entries 1761.4 MiB, rss 18764 MiB, available 5.57 GiB
+2026-11-19 05:25:26 load 9.12    turn 15: 15231 rows stream ttft 5.24 s, restore 14336 replay 895, 29 entries 1824.3 MiB, rss 18830 MiB, available 5.56 GiB
+2026-11-19 05:25:34 load 9.33    turn 16: 16031 rows stream ttft 6.98 s, restore 14848 replay 1183, 31 entries 1950.1 MiB, rss 18956 MiB, available 5.86 GiB
+2026-11-19 05:25:41 load 9.38    turn 17: 16831 rows stream ttft 5.79 s, restore 15872 replay 959, 32 entries 2013.0 MiB, rss 19020 MiB, available 5.62 GiB
+2026-11-19 05:25:50 load 9.63    turn 18: 17631 rows stream ttft 7.40 s, restore 16384 replay 1247, 34 entries 2138.8 MiB, rss 19151 MiB, available 5.11 GiB
+2026-11-19 05:25:59 load 9.69    turn 19: 18431 rows gen wall 9.15 s, restore 17408 replay 1023, 35 entries 2201.8 MiB, rss 19214 MiB, available 5.1 GiB
+2026-11-19 05:26:09 load 9.74    turn 20: 19231 rows stream ttft 8.11 s, restore 17920 replay 1311, 37 entries 2327.6 MiB, rss 19340 MiB, available 4.99 GiB
+2026-11-19 05:26:18 load 9.86    turn 21: 20031 rows stream ttft 7.13 s, restore 18944 replay 1087, 39 entries 2453.4 MiB, rss 19465 MiB, available 5.02 GiB
+2026-11-19 05:26:25 load 9.87    turn 22: 20831 rows stream ttft 5.73 s, restore 19968 replay 863, 40 entries 2516.3 MiB, rss 19530 MiB, available 5.26 GiB
+2026-11-19 05:26:34 load 9.96    turn 23: 21631 rows stream ttft 7.56 s, restore 20480 replay 1151, 42 entries 2642.1 MiB, rss 19657 MiB, available 4.62 GiB
+2026-11-19 05:26:42 load 9.97    turn 24: 22431 rows stream ttft 6.30 s, restore 21504 replay 927, 43 entries 2705.0 MiB, rss 19720 MiB, available 4.88 GiB
+2026-11-19 05:26:52 load 10.04    turn 25: 23231 rows stream ttft 8.20 s, restore 22016 replay 1215, 45 entries 2830.8 MiB, rss 19847 MiB, available 4.42 GiB
+2026-11-19 05:27:00 load 10.04    turn 26: 24031 rows stream ttft 6.67 s, restore 23040 replay 991, 46 entries 2893.7 MiB, rss 19910 MiB, available 4.39 GiB
+2026-11-19 05:27:06 load 10.03    done conv_warm in 569 s; others' CPU 456.53 s (0.8 cores), load [2.02, 10.03]
+2026-11-19 05:27:06 load 10.03 -- cold (budget 14 min [estimate])
+2026-11-19 05:28:36 load 2.33    quiet {'quiet': True, 'waited_s': 90, 'load': 2.33, 'busy': []}
+2026-11-19 05:28:36 load 2.33    run cold: python3 -P <repo-root>/research/n5/results/n35/reuse/q35_reuse_queue.py --worker <model> 24576
+2026-11-19 05:29:50 load 5.00    exact turn 2: True {'tok': True, 'sha': True, 'fnv': True, 'digest': True}
+2026-11-19 05:30:53 load 8.41    exact turn 13: True {'tok': True, 'sha': True, 'fnv': True, 'digest': True}
+2026-11-19 05:32:24 load 9.67    exact turn 19: True {'tok': True, 'sha': True, 'fnv': True, 'digest': True}
+2026-11-19 05:32:41 load 9.74    cold turn 1: 4031 rows ttft 16.42 s, equal True
+2026-11-19 05:33:16 load 9.86    cold turn 6: 8031 rows ttft 34.24 s, equal True
+2026-11-19 05:34:10 load 10.03    cold turn 11: 12031 rows ttft 52.95 s, equal True
+2026-11-19 05:35:26 load 10.08    cold turn 16: 16031 rows ttft 74.77 s, equal True
+2026-11-19 05:37:06 load 10.13    cold turn 21: 20031 rows ttft 98.47 s, equal True
+2026-11-19 05:39:10 load 10.25    cold turn 26: 24031 rows ttft 122.25 s, equal True
+2026-11-19 05:39:12 load 10.25    done cold in 726 s; others' CPU 141.87 s (0.2 cores), load [10.03, 10.25]
+2026-11-19 05:39:12 load 10.25 -- decode_floor (budget 4 min [estimate])
+2026-11-19 05:40:42 load 2.54    quiet {'quiet': True, 'waited_s': 90, 'load': 2.54, 'busy': []}
+2026-11-19 05:40:42 load 2.54    run decode_floor: <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-19 05:42:45 load 8.01    done decode_floor in 213 s; others' CPU 43.26 s (0.2 cores), load [10.25, 8.01]
+2026-11-19 05:42:45 load 8.01 == verdict done; misses []
