@@ -1,0 +1,160 @@
+{
+ "load_s": 51.6,
+ "server_cmd_tail": [
+  "--rate-per-minute",
+  "0",
+  "--max-tokens-cap",
+  "4096",
+  "--cbin",
+  "/models/carthage-archive/models/cbin/qwen3-coder-30b-a3b-w4g128.cbin",
+  "--max-len",
+  "24576",
+  "--reuse",
+  "512",
+  "--warm",
+  "--messages-greedy"
+ ],
+ "startup_lines": [
+  "carthage-server: reuse {\"reuse\": \"snapshot512\", \"warm\": false, \"warm_delay_ms\": null}",
+  "carthage-server: startup {\"decision\": \"serving\", \"stage\": \"post-load\", \"reason\": null, \"plan\": null, \"preset\": null, \"gpu_uuid\": \"<gpu-uuid>\", \"cap_mib\": 3600.0, \"cap_source\": \"VRAM_KILL_MB\", \"slots\": 1, \"max_len\": 24576, \"lo_cache_mb\": null, \"stream_layers\": null, \"batch_piece\": null, \"device_before_load_mib\": 71.8, \"device_after_load_mib\": 3571.8, \"engine_measured_mib\": 3500.0, \"engine_predicted_mib\": null, \"margin_mib\": null, \"reserve_mib\": 16.0, \"draft_tau\": null, \"lookup\": null, \"draft\": null, \"draft_k\": 0, \"spec_policy\": null, \"reuse\": \"snapshot512\", \"warm\": false, \"warm_delay_ms\": null, \"expert_cache_blocks\": 1050, \"kv_mode\": \"fixed\", \"kv_cap\": 24576}",
+  "carthage-server: serving kat-coder-v2.5-dev on 127.0.0.1:42461 (native engine)"
+ ],
+ "metrics_before": {
+  "carthage_requests_total{endpoint=\"/healthz\",status=\"200\"}": 1.0,
+  "carthage_generated_tokens_total": 0.0,
+  "carthage_prompt_tokens_total": 0.0,
+  "carthage_prompt_reused_tokens_total": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"0.025\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"0.05\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"0.1\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"0.25\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"0.5\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"1.0\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"2.0\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"5.0\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"10.0\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"30.0\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"+Inf\"}": 0.0,
+  "carthage_ttft_seconds_count": 0.0,
+  "carthage_ttft_seconds_sum": 0.0,
+  "carthage_admitted": 0.0,
+  "carthage_control_text_total{result=\"protected\"}": 0.0,
+  "carthage_control_text_total{result=\"unprotected\"}": 0.0,
+  "carthage_sampling_pinned_total": 0.0
+ },
+ "turns": [
+  {
+   "wall_s": 14.298,
+   "usage": {
+    "input_tokens": 3763,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0,
+    "output_tokens": 2
+   },
+   "stop_reason": "end_turn",
+   "text": "11",
+   "metrics_delta": {
+    "carthage_requests_total{endpoint=\"/metrics\",status=\"200\"}": 1.0,
+    "carthage_requests_total{endpoint=\"/v1/messages\",status=\"200\"}": 1.0,
+    "carthage_generated_tokens_total": 2.0,
+    "carthage_prompt_tokens_total": 3763.0,
+    "carthage_ttft_seconds_bucket{le=\"30.0\"}": 1.0,
+    "carthage_ttft_seconds_bucket{le=\"+Inf\"}": 1.0,
+    "carthage_ttft_seconds_count": 1.0,
+    "carthage_ttft_seconds_sum": 13.9899
+   }
+  },
+  {
+   "wall_s": 2.76,
+   "usage": {
+    "input_tokens": 205,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 3584,
+    "output_tokens": 2
+   },
+   "stop_reason": "end_turn",
+   "text": "23",
+   "metrics_delta": {
+    "carthage_requests_total{endpoint=\"/metrics\",status=\"200\"}": 1.0,
+    "carthage_requests_total{endpoint=\"/v1/messages\",status=\"200\"}": 1.0,
+    "carthage_generated_tokens_total": 2.0,
+    "carthage_prompt_tokens_total": 3789.0,
+    "carthage_prompt_reused_tokens_total": 3584.0,
+    "carthage_ttft_seconds_bucket{le=\"5.0\"}": 1.0,
+    "carthage_ttft_seconds_bucket{le=\"10.0\"}": 1.0,
+    "carthage_ttft_seconds_bucket{le=\"30.0\"}": 1.0,
+    "carthage_ttft_seconds_bucket{le=\"+Inf\"}": 1.0,
+    "carthage_ttft_seconds_count": 1.0,
+    "carthage_ttft_seconds_sum": 2.6395
+   }
+  },
+  {
+   "wall_s": 2.715,
+   "usage": {
+    "input_tokens": 179,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 3584,
+    "output_tokens": 2
+   },
+   "stop_reason": "end_turn",
+   "text": "11",
+   "metrics_delta": {
+    "carthage_requests_total{endpoint=\"/metrics\",status=\"200\"}": 1.0,
+    "carthage_requests_total{endpoint=\"/v1/messages\",status=\"200\"}": 1.0,
+    "carthage_generated_tokens_total": 2.0,
+    "carthage_prompt_tokens_total": 3763.0,
+    "carthage_prompt_reused_tokens_total": 3584.0,
+    "carthage_ttft_seconds_bucket{le=\"5.0\"}": 1.0,
+    "carthage_ttft_seconds_bucket{le=\"10.0\"}": 1.0,
+    "carthage_ttft_seconds_bucket{le=\"30.0\"}": 1.0,
+    "carthage_ttft_seconds_bucket{le=\"+Inf\"}": 1.0,
+    "carthage_ttft_seconds_count": 1.0,
+    "carthage_ttft_seconds_sum": 2.5943
+   }
+  }
+ ],
+ "metrics_after": {
+  "carthage_requests_total{endpoint=\"/healthz\",status=\"200\"}": 1.0,
+  "carthage_requests_total{endpoint=\"/metrics\",status=\"200\"}": 3.0,
+  "carthage_requests_total{endpoint=\"/v1/messages\",status=\"200\"}": 3.0,
+  "carthage_generated_tokens_total": 6.0,
+  "carthage_prompt_tokens_total": 11315.0,
+  "carthage_prompt_reused_tokens_total": 7168.0,
+  "carthage_ttft_seconds_bucket{le=\"0.025\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"0.05\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"0.1\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"0.25\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"0.5\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"1.0\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"2.0\"}": 0.0,
+  "carthage_ttft_seconds_bucket{le=\"5.0\"}": 2.0,
+  "carthage_ttft_seconds_bucket{le=\"10.0\"}": 2.0,
+  "carthage_ttft_seconds_bucket{le=\"30.0\"}": 3.0,
+  "carthage_ttft_seconds_bucket{le=\"+Inf\"}": 3.0,
+  "carthage_ttft_seconds_count": 3.0,
+  "carthage_ttft_seconds_sum": 19.223734675,
+  "carthage_admitted": 0.0,
+  "carthage_control_text_total{result=\"protected\"}": 0.0,
+  "carthage_control_text_total{result=\"unprotected\"}": 0.0,
+  "carthage_sampling_pinned_total": 0.0
+ },
+ "first_and_third_equal": true,
+ "server_rc": 0,
+ "stderr_tail": [
+  "carthage: GEMV W8 512 x 2048 (group 128): rule 9.18 us (cached)",
+  "carthage: GEMV W4 512 x 2048 (group 128), 5-7 rows: rule 15.43 us (cached)",
+  "carthage: GEMV W4 2048 x 4096 (group 128), 5-7 rows: rule 46.35 us (cached)",
+  "carthage: GEMV W4 4096 x 2048 (group 128), 5-7 rows: rule 42.26 us (cached)",
+  "carthage: GEMV W4 248320 x 2048 (group 128), 5-7 rows: rule 1992.31 us (cached)",
+  "carthage: GEMV W8 512 x 2048 (group 128), 5-7 rows: rule 15.94 us (cached)",
+  "NE1: 1050 expert blocks (1673.4 MiB) resident over 5 layers",
+  "carthage-server: reuse {\"reuse\": \"snapshot512\", \"warm\": false, \"warm_delay_ms\": null}",
+  "carthage-server: startup {\"decision\": \"serving\", \"stage\": \"post-load\", \"reason\": null, \"plan\": null, \"preset\": null, \"gpu_uuid\": \"<gpu-uuid>\", \"cap_mib\": 3600.0, \"cap_source\": \"VRAM_KILL_MB\", \"slots\": 1, \"max_len\": 24576, \"lo_cache_mb\": null, \"stream_layers\": null, \"batch_piece\": null, \"device_before_load_mib\": 71.8, \"device_after_load_mib\": 3571.8, \"engine_measured_mib\": 3500.0, \"engine_predicted_mib\": null, \"margin_mib\": null, \"reserve_mib\": 16.0, \"draft_tau\": null, \"lookup\": null, \"draft\": null, \"draft_k\": 0, \"spec_policy\": null, \"reuse\": \"snapshot512\", \"warm\": false, \"warm_delay_ms\": null, \"expert_cache_blocks\": 1050, \"kv_mode\": \"fixed\", \"kv_cap\": 24576}",
+  "carthage-server: serving kat-coder-v2.5-dev on 127.0.0.1:42461 (native engine)",
+  "carthage: GEMV PF W4 grid 16: depth 1 taken (blocks per SM: needed 2, plain 4, PF 3)",
+  "carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)",
+  "carthage: GEMV PF W4 grid 7760: depth 1 declined (blocks per SM: needed 555, plain 4, PF 3)",
+  "HG1: this GPU reports a kernel run-time limit; the HG1 spin is bounded by one layer's CPU-expert time (CARTHAGE_HG1=0 turns it off)",
+  "carthage-server: shutdown {\"kv_mode\": \"fixed\", \"kv_cap\": 24576, \"expert_cache_blocks\": 1050, \"kv_growths\": 0, \"kv_shrinks\": 0, \"kv_evicted_blocks\": 0}"
+ ]
+}

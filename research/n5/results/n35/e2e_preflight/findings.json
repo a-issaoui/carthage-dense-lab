@@ -1,0 +1,26 @@
+{
+ "what": "stage 7 preflight, 2026-11-19: KAT-Coder-V2.5-Dev on carthage-server (git 2d28c1c1, reuse snapshot512) behind e2e1/evolve, dry set only (dryparity, drynegate, drytriple); the 32 evaluation tasks untouched",
+ "gpu_time_min": {
+  "value": 31,
+  "label": "measured (chain 1,612 s + three failed bring-ups of about 1 min each)"
+ },
+ "server": {
+  "startup": "serving, post-load 3,571.8 MiB under the 3,600 cap with 16 reserve, kv fixed at 24,576, 1,050 expert blocks (explicit KAT_EXPERT_GPU_MB=1674, see refused_startup.log for the auto fit's refusal)",
+  "load_s": 51.6,
+  "probe": "turn 1 3,763 rows cold TTFT 13.99 s; turn 2 (+26 rows) restored 3,584 (cache_read 3,584) TTFT 2.64 s; turn 1 again restored 3,584 and gave the cold answer ('11')"
+ },
+ "findings": [
+  "harness: no KAT engine in e2e1.py/evolve.py (e2e1.py:704-716 serve_30b, :745-762 start_server, :1063 choices; evolve.py:1823); run through kat_server.sh as E2E1_SERVER on --engine 30b",
+  "manifest: evolve.py:1321 model_identity('30b') hashes the 30B file (qwen3-coder-30b-a3b-w4g128.cbin, 16.5 GB) for a KAT row; evolve.py:1662 binary = st.cmd[3] = the wrapper, not carthage-server",
+  "start_server drops every CARTHAGE_* variable (e2e1.py:751) and serve_30b sets the 30B RoPE sidecar past 8,192 rows (e2e1.py:718): a KAT engine must set CARTHAGE_Q35_LAYOUT=1 and no RoPE table; serve_30b passes --warm, refused on KAT (server_main.cpp:2539)",
+  "admission: the auto expert fit (native/engine_load.cu:1056-1068) left the device 1.8 MiB above cap - reserve (3,585.8 MiB vs 3,584), so the post-load admission refused KAT at any reserve; workaround: explicit budget + CARTHAGE_NE1=1, which drops the elastic KV (1,050 blocks instead of 1,346 at short context)",
+  "thinking: Claude Code sends thinking {type: adaptive}; native/anthropic_map.h:323 maps it to enable_thinking true, so native KAT thinks; the llama.cpp reference rows (n34/qd/e2e2_kat_k6.json, n34/qa/e2e2_kat_off.json) forced it off (--chat-template-kwargs enable_thinking false, --reasoning-budget 0); carthage-server has no flag for it",
+  "search selection: rank_key (evolve.py:697-704) ranks by shipped tests passed, counting tests a candidate adds to a shipped test file; verdict (evolve.py:658) does not reject such an edit; the scorer fails it (e2e1.py:474 'was edited'): dryparity's search row picked c2 (tests-first, +21 lines in test_dryparity_mod.py) over three passing 2-line fixes and failed",
+  "plan turn (G603 b): 2 of 3 answers followed 'PLAN k:' and parsed 4 plans; dryparity's ignored 'do not edit', edited the tree and gave no plan (filled from the config's list)",
+  "baseline refine_passing: drytriple passed at its first attempt (c0, 4 turns) and the second attempt spent the rest of the 600 s in thinking (13,124 output tokens, 11 turns), cut at the deadline (overrun 9.0 s, inside 12 s)",
+  "a request cut at the deadline records reused 0, ttft_server None and getter_ok False (base_dry drytriple turn 14)",
+  "every warm turn re-prefills the previous answer: the snapshot is published after prefill only, decoded rows are not kept (G619), e.g. turn 11 of drytriple: 11,393 rows, 7,680 restored, TTFT 18.5 s",
+  "the reuse store is not visible in /metrics: only carthage_prompt_reused_tokens_total; no restore, miss, eviction or ledger counters",
+  "tool calls: one rejected (missing_required, sent as text) in drynegate c0, whose session then ended with the raw <tool_call> as its result"
+ ]
+}
