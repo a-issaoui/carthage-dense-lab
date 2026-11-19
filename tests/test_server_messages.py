@@ -1933,3 +1933,123 @@ def test_g437_a_client_that_leaves_mid_thinking_gets_only_whole_frames(serve, ka
     assert seen and reply.startswith(seen) and "\ufffd" not in text and "message_stop" not in text
     status, ev, raw = sse(url, kat_body())
     assert status == 200 and shape(check_sequence(ev)) == [("thinking", reply.strip())] and "\ufffd" not in raw
+
+
+# ---------------------------------------------------------------- --thinking on|off|request (N5 G621 c)
+# The llama.cpp reference rows (research/n5/results/n34/qa/e2e2_kat_off.json, qd/e2e2_kat_k6.json) ran KAT with
+# `--chat-template-kwargs {"enable_thinking":false} --reasoning-budget 0`: the template's own switch, off for every
+# request whatever Claude Code's `thinking: adaptive` asks. --thinking off does the same through enable_thinking.
+HELP_LINE = r"^\s*{}(?=[\s=]|$)"  # tools/e2e1.py has_flag's test: an option line that starts with the flag
+THINKING_BODIES = {"adaptive": {"type": "adaptive"}, "enabled": {"type": "enabled", "budget_tokens": 1024},
+                   "disabled": {"type": "disabled"}, "unsaid": None}
+
+
+def _thinking(t: Any) -> dict[str, Any]:
+    return kat_body(**({"thinking": t} if t else {}))
+
+
+def _count(url: str, b: dict[str, Any]) -> int:
+    r = post(url, {k: v for k, v in b.items() if k != "stream"}, path="/v1/messages/count_tokens")
+    assert r.status_code == 200, r.text
+    return r.json()["input_tokens"]
+
+
+@pytest.mark.parametrize("mode", ["off", "on", "request"])
+def test_g621_thinking_flag_sets_the_templates_switch(serve, kat, mode):
+    """off: every body renders as `thinking: disabled` (the closed block); on: as enabled; request: the body decides
+    (today's behaviour, also the default)."""
+    url = serve("Listing.\n\n" + XBASH, 4096, *kat.flags, "--thinking", mode, model=kat.path)
+    forced = {"off": {"type": "disabled"}, "on": {"type": "enabled"}}.get(mode)
+    want = {name: kat.prompt_tokens(_thinking(forced or t)) for name, t in THINKING_BODIES.items()}
+    got = {name: _count(url, _thinking(t)) for name, t in THINKING_BODIES.items()}
+    assert got == want
+    assert kat.prompt_tokens(_thinking({"type": "disabled"})) != kat.prompt_tokens(_thinking({"type": "adaptive"}))
+    if mode == "off":  # what Claude Code sends: the prompt closes the block, the reply is the answer, no thinking block
+        status, ev, raw = sse(url, _thinking({"type": "adaptive"}))
+        assert status == 200 and shape(check_sequence(ev)) == WANT_KAT[1:] and "thinking" not in raw, raw
+        assert prompt_of(usage_of(ev)) == got["adaptive"]
+
+
+def test_g621_thinking_off_on_the_chat_route(serve, kat):
+    """/v1/chat/completions under --thinking off renders as chat_template_kwargs enable_thinking false; a request that
+    sets enable_thinking itself is refused by name (the server's flag owns the switch)."""
+    import httpx
+    h = {"Authorization": f"Bearer {KEY}"}
+    b = {"model": MODEL_ID, "max_tokens": 4, "messages": [{"role": "user", "content": "list the files"}]}
+
+    def usage(url: str, **kw: Any) -> int:
+        r = httpx.post(url + "/v1/chat/completions", json=dict(b, **kw), headers=h, timeout=60)
+        assert r.status_code == 200, r.text
+        return r.json()["usage"]["prompt_tokens"]
+
+    plain = serve("Listing.", 4096, *kat.flags, model=kat.path)
+    off = serve("Listing.", 4096, *kat.flags, "--thinking", "off", model=kat.path)
+    disabled = usage(plain, chat_template_kwargs={"enable_thinking": False})
+    assert usage(plain) != disabled and usage(off) == disabled
+    r = httpx.post(off + "/v1/chat/completions", json=dict(b, chat_template_kwargs={"enable_thinking": True}), headers=h,
+                   timeout=60)
+    assert r.status_code == 400 and "enable_thinking" in r.text and "--thinking" in r.text, r.text
+
+
+def _run_server(*args: str) -> subprocess.CompletedProcess:
+    require_server()
+    assert SERVER.exists(), f"{SERVER} is not built (make build/carthage-server)"
+    return subprocess.run([str(SERVER), *args], capture_output=True, text=True, timeout=60)
+
+
+def test_g621_help_lists_every_option_and_exits_0():
+    """--help prints one line per option the parser accepts (the table the parser checks), --thinking among them in the
+    form the harness detects (tools/e2e1.py has_flag), and exits 0 before touching a model or a device."""
+    r = _run_server("--help")
+    assert r.returncode == 0, r.stderr
+    out = r.stdout + r.stderr
+    assert re.search(HELP_LINE.format(re.escape("--thinking")), out, re.MULTILINE), out
+    listed = set(re.findall(r"^\s*(--[a-z0-9-]+)", out, re.MULTILINE))
+    parsed = set(re.findall(r'a == "(--[a-z0-9-]+)"', (ROOT / "native/server_main.cpp").read_text()))
+    assert parsed and listed == parsed | {"--help"}, (parsed - listed, listed - parsed)
+
+
+def test_g621_thinking_value_refused_by_name():
+    for bad in ("maybe", "OFF", ""):
+        r = _run_server("--thinking", bad, "--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
+        assert r.returncode == 2 and "--thinking" in r.stderr and "on, off or request" in r.stderr, (bad, r.stderr)
+    r = _run_server("--thinking")
+    assert r.returncode == 2 and "missing value" in r.stderr, r.stderr
+
+
+def test_g621_thinking_forced_needs_the_templates_switch(serve):
+    """Qwen2.5's template has no thinking block and no enable_thinking: off holds already (served); on cannot be forced
+    (refused by name at startup, never a silent no-op)."""
+    r = _run_server("--thinking", "on", "--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local", "--port",
+                    str(free_port()))
+    assert r.returncode == 2 and "--thinking on" in r.stderr and "enable_thinking" in r.stderr, r.stderr
+    url = serve(HELLO, 2048, "--thinking", "off")
+    assert post(url, _bare(thinking={"type": "adaptive"})).status_code == 200
+
+
+def test_g621_forced_thinking_refuses_a_requests_own_switch_on_any_template(serve):
+    """Codex P1: on a template with no switch (Qwen2.5) a forced mode still refuses chat_template_kwargs
+    enable_thinking by name: the server's flag owns it everywhere, never a value passed through."""
+    import httpx
+    h = {"Authorization": f"Bearer {KEY}"}
+    url = serve(HELLO, 2048, "--thinking", "off")
+    b = {"model": MODEL_ID, "max_tokens": 4, "messages": [{"role": "user", "content": "hi"}]}
+    r = httpx.post(url + "/v1/chat/completions", json=dict(b, chat_template_kwargs={"enable_thinking": True}),
+                   headers=h, timeout=60)
+    assert r.status_code == 400 and "enable_thinking" in r.text and "--thinking" in r.text, r.text
+    assert httpx.post(url + "/v1/chat/completions", json=b, headers=h, timeout=60).status_code == 200
+
+
+@pytest.mark.parametrize("mode", ["off", "on"])
+def test_g621_forced_thinking_refuses_raw_prompts_by_name(serve, kat, mode):
+    """Codex P1: /v1/completions encodes a raw prompt as given, so one ending in the thinking opener would think under
+    --thinking off: a forced mode refuses raw-prompt generation by name (--help says so); request keeps serving it."""
+    import httpx
+    h = {"Authorization": f"Bearer {KEY}"}
+    b = {"model": MODEL_ID, "max_tokens": 4, "prompt": "<|im_start|>assistant\n<think>\n"}
+    r = httpx.post(serve(HELLO, 4096, *kat.flags, "--thinking", mode, model=kat.path) + "/v1/completions", json=b,
+                   headers=h, timeout=60)
+    assert r.status_code == 400 and "/v1/completions" in r.text and "--thinking" in r.text, r.text
+    ok = httpx.post(serve(HELLO, 4096, *kat.flags, model=kat.path) + "/v1/completions", json=b, headers=h, timeout=60)
+    assert ok.status_code == 200, ok.text
+    assert "/v1/completions" in _run_server("--help").stdout.split("--thinking", 1)[1].split("\n  --", 1)[0]

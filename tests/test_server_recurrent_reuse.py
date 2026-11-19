@@ -188,3 +188,47 @@ def test_metrics_after_two_turns_report_the_store(long_model, tmp_path):
 def test_metrics_without_recurrent_reuse_have_no_store_lines(long_model, tmp_path):
     m = served_metrics(long_model, tmp_path, [digits(600, 5)], "--reuse", "0")
     assert not any(k in m for k in SNAP_METRICS), sorted(m)
+
+
+def counted(cbin: Path, tmp: Path, *args: str) -> Tuple[Dict, int]:
+    """The native server on the tiny model: its startup line and /v1/messages/count_tokens of what Claude Code sends
+    (`thinking: adaptive`). count_tokens renders and encodes the prompt and runs no engine: the chat template's ids
+    lie outside the tiny model's 96, so a generation would be refused before the engine."""
+    port = free_port()
+    log = tmp / f"server{port}.log"
+    with open(log, "w") as err:
+        p = subprocess.Popen([*PDEATH, str(BIN), "--model-dir", str(MODEL), "--cbin", str(cbin), "--max-len",
+                              str(q35_dn.MAX_LEN), "--vram-cap-mib", "0", "--insecure-local", "--host", "127.0.0.1",
+                              "--port", str(port), "--model-id", "tiny", "--rate-per-minute", "0", *args],
+                             stdout=subprocess.DEVNULL, stderr=err, env=environment())
+    url = f"http://127.0.0.1:{port}"
+    try:
+        for _ in range(600):
+            try:
+                if httpx.get(url + "/healthz", timeout=1).status_code == 200:
+                    break
+            except httpx.HTTPError:
+                if p.poll() is not None:
+                    raise AssertionError(log.read_text()[-2000:]) from None
+                time.sleep(0.2)
+        r = httpx.post(url + "/v1/messages/count_tokens", json={
+            "model": "tiny", "thinking": {"type": "adaptive"}, "messages": [{"role": "user", "content": "12345"}]},
+            timeout=60)
+        assert r.status_code == 200, (r.text, log.read_text()[-2000:])
+    finally:
+        p.terminate()
+        p.wait(30)
+    su = [ln for ln in log.read_text().splitlines() if ln.startswith("carthage-server: startup {")]
+    assert len(su) == 1, log.read_text()[-2000:]
+    return json.loads(su[0].split(" ", 2)[2]), r.json()["input_tokens"]
+
+
+def test_g621_thinking_off_renders_the_disabled_prompt_on_the_gpu_server(recurrent, tmp_path):
+    """N5 G621 c on the native engine: Qwen3-0.6B's template reads enable_thinking, so under --thinking off a request
+    with `thinking: adaptive` renders the closed block (`<think>\\n\\n</think>\\n\\n`, 4 more ids), as the llama.cpp
+    reference rows' `--chat-template-kwargs {"enable_thinking":false}` did; the startup line names the setting."""
+    su_req, n_req = counted(recurrent, tmp_path)
+    su_off, n_off = counted(recurrent, tmp_path, "--thinking", "off")
+    assert (su_req["decision"], su_req["thinking"]) == ("serving", "request"), su_req
+    assert (su_off["decision"], su_off["thinking"]) == ("serving", "off"), su_off
+    assert n_off == n_req + 4, (n_req, n_off)

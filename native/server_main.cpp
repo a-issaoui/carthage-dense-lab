@@ -50,6 +50,12 @@
 //   records the breaker's action).
 //   --ping-s N (default 10, 1..290): /v1/messages streams write a ping after N s without an event (N5 G409)
 //   --messages-greedy: /v1/messages decodes greedily whatever temperature / top_p / top_k it asks (counted; N5 G417)
+//   --thinking on|off|request (N5 G621 c; default request: the body's `thinking` field): off / on set the chat
+//   template's enable_thinking for every request, as llama.cpp's --chat-template-kwargs {"enable_thinking":false}
+//   --reasoning-budget 0 did for the reference rows; the chat route then refuses a chat_template_kwargs that sets it
+//   (on any template) and /v1/completions is refused (a raw prompt bypasses the switch);
+//   a template without the switch refuses on (and off, if it declares a thinking block) at startup; the startup line
+//   names it ("thinking"). --help prints every option (the OPTIONS table the parser checks) and exits 0.
 //   (tests/test_serve.py's FakeEngine), for the differential tests; with --reuse it accounts reuse as the dense engine
 //   does (the LCP with the cached prompt, aligned down; the answer's ids only after a warm: N5 G339).
 //   POST /v1/messages (the Anthropic Messages API, so Claude Code can use this server: research/n5/results/
@@ -507,6 +513,7 @@ struct Config {
     int rate_clients = 10000, retry_after_s = 2;
     bool warm = true;  // X5 H03 idle-time re-prefill (on by default since N5 G271: queue 67 / 67b)
     bool messages_greedy = false;  // N5 G417: /v1/messages decodes greedily whatever sampling a request asks
+    int thinking = -1;  // N5 G621 c, --thinking: the template's enable_thinking for every request (0 off, 1 on), -1 the request's
     int ping_s = 10;  // N5 G409: the interval cc_trace t5b measured accepted (Claude Code drops a stream after 300 s)
     int warm_delay_ms = 200;  // idle time before a warm starts (a request arriving first skips it)
     size_t max_body = 1 << 20, stream_buffer = 1 << 20, max_messages = 256;
@@ -624,6 +631,7 @@ struct Request {
     std::vector<Message> messages;
     std::string template_kwargs;  // the chat_template_kwargs object's JSON members ("" none)
     std::string reserved_kwarg;   // a chat_template_kwargs key the server sets itself ("" none)
+    bool kwarg_thinking = false;  // chat_template_kwargs sets enable_thinking (refused under --thinking on / off)
     long long max_tokens = -1, max_completion_tokens = -1, seed = -1;
     double temperature = NAN, top_p = NAN, min_p = NAN, repetition_penalty = NAN, presence_penalty = NAN,
            frequency_penalty = NAN;
@@ -828,6 +836,7 @@ Request parse_request(const std::string& body, bool chat) {
                 if (kd != cj::Value::Bool && kd != cj::Value::Num && kd != cj::Value::Str) f.fail("chat_template_kwargs." + k, "Input should be a scalar");
                 r.template_kwargs += (r.template_kwargs.empty() ? "" : ", ") + jstr(k) + ": " + compact_json(v[k]);
             }
+            r.kwarg_thinking = v.has("enable_thinking");
             for (const char* k : {"messages", "tools", "add_generation_prompt"})
                 if (v.has(k) && r.reserved_kwarg.empty()) r.reserved_kwarg = k;
         }
@@ -1521,6 +1530,19 @@ void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nu
     for (const auto& m : r.messages)
         if (m.content == std::string("\0bad", 4)) throw bad("only text content parts are supported", "messages");
     if (!r.reserved_kwarg.empty()) throw bad("chat_template_kwargs may not set " + r.reserved_kwarg, "chat_template_kwargs");
+    // N5 G621 c: --thinking on / off owns the switch on the chat route too (/v1/messages sets it in its mapping): a
+    // request's own enable_thinking is refused on any template, and a raw prompt (/v1/completions, no template to set
+    // it in) is refused by name, since it could open the thinking block itself
+    std::string kwargs = r.template_kwargs;
+    if (srv.cfg.thinking >= 0 && !r.chat)
+        throw bad("/v1/completions is off under --thinking on / off: a raw prompt bypasses the chat template's "
+                  "thinking switch (use /v1/chat/completions or /v1/messages)", "prompt");
+    if (srv.cfg.thinking >= 0 && r.chat && !am && r.kwarg_thinking)
+        throw bad("chat_template_kwargs may not set enable_thinking: the server's --thinking sets it",
+                  "chat_template_kwargs");
+    if (r.chat && !am && srv.cfg.thinking >= 0 && srv.tok.fmt.enable_kwarg) {
+        kwargs +=std::string(kwargs.empty() ? "" : ", ") + "\"enable_thinking\": " + (srv.cfg.thinking ? "true" : "false");
+    }
     check_model(srv, r.model);
     srv.admit();
     bool handed = false;
@@ -1530,7 +1552,7 @@ void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nu
         if (r.chat) {
             for (size_t i = 0; i < r.messages.size(); ++i)
                 msgs += (i ? ", " : "") + std::string("{\"role\": ") + jstr(r.messages[i].role) + ", \"content\": " + jstr(r.messages[i].content) + "}";
-            ids = chat_ids(srv, msgs, r.template_kwargs, &rendered);
+            ids = chat_ids(srv, msgs, kwargs, &rendered);
         } else {
             ids = srv.tok.encode(r.prompt, true);
         }
@@ -1557,7 +1579,7 @@ void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nu
                       std::to_string(srv.eng->max_len) + "-token context", "max_tokens", "context_length_exceeded");
         auto job = std::make_shared<Job>();
         job->ids = ids;
-        if (r.chat) { job->chat = true; job->chat_msgs = msgs; job->chat_kwargs = r.template_kwargs; }
+        if (r.chat) { job->chat = true; job->chat_msgs = msgs; job->chat_kwargs = kwargs; }
         if (am) {  // the warm maps the reply as the next request will (the same split, parser and mapping as the writer)
             job->think = srv.tok.fmt.mode(rendered);  // from the prompt's end: open, closed by enable_thinking, or the model's
             job->reply_turn = [tools = am->callable, calls = am->calls, fmt = srv.tok.fmt, mode = job->think](const std::string& text) {
@@ -1900,6 +1922,7 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
     am::Mapped m;
     try {
         m = am::map_request(j, srv.tok.fmt, count);
+        if (srv.cfg.thinking >= 0 && srv.tok.fmt.enable_kwarg) m.thinking = srv.cfg.thinking;  // N5 G621 c: --thinking
     } catch (const am::MapError& e) {
         throw Err{e.status, e.what(), e.type, "", "", {}};
     } catch (const std::invalid_argument& e) {  // TemplateError: a value the template context cannot hold
@@ -2096,7 +2119,7 @@ std::string header_fnv(const std::string& path, long long* bytes) {
 // device memory before / after load with the engine's measured and predicted allocation, and the decision (with the
 // refusal reason and the stage it happened at: plan / cap / pre-load / post-load)
 struct Startup {
-    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse;
+    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse, thinking = "request";
     double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1, tau = -1;
     int slots = 1, max_len = 0, stream = -1, piece = -1, lookup_k = 0, lookup_ngram = 0, draft_k = 0, warm_ms = -1;
     long long expert_blocks = -1;  // N5 G360: the MoE expert cache the load fitted under the cap (-1: not asked)
@@ -2110,7 +2133,7 @@ struct Startup {
                      "\"device_after_load_mib\": %s, \"engine_measured_mib\": %s, \"engine_predicted_mib\": %s, "
                      "\"margin_mib\": %s, \"reserve_mib\": %s, \"draft_tau\": %s, \"lookup\": %s, \"draft\": %s, "
                      "\"draft_k\": %d, \"spec_policy\": %s, \"reuse\": %s, \"warm\": %s, \"warm_delay_ms\": %s, "
-                     "\"expert_cache_blocks\": %s, \"kv_mode\": \"%s\", \"kv_cap\": %lld}\n",
+                     "\"expert_cache_blocks\": %s, \"kv_mode\": \"%s\", \"kv_cap\": %lld, \"thinking\": \"%s\"}\n",
                      decision, stage.c_str(), str(why).c_str(), str(plan).c_str(), str(preset).c_str(), str(gpu).c_str(),
                      cap == 0 ? "0" : num(cap).c_str(), str(cap_src).c_str(), slots, max_len, num(lo).c_str(),
                      stream < 0 ? "null" : std::to_string(stream).c_str(), piece < 0 ? "null" : std::to_string(piece).c_str(),
@@ -2121,7 +2144,7 @@ struct Startup {
                      str(draft).c_str(), draft_k, str(spec).c_str(), str(reuse).c_str(), warm_ms < 0 ? "false" : "true",
                      warm_ms < 0 ? "null" : std::to_string(warm_ms).c_str(),
                      expert_blocks < 0 ? "null" : std::to_string(expert_blocks).c_str(), kv_cap < 0 ? "fixed" : "elastic",
-                     kv_cap < 0 ? (long long)max_len : kv_cap);
+                     kv_cap < 0 ? (long long)max_len : kv_cap, thinking.c_str());
     }
     [[noreturn]] void refuse(const std::string& why) const {
         print("refused", why);
@@ -2273,8 +2296,63 @@ SpecPolicy spec_policy_for(const std::string& file, const std::string& cbin, con
     return sp;
 }
 
+// Every option main() parses (N5 G621 c): the parser refuses a name missing here, so --help cannot drift from it;
+// tests/test_server_messages.py checks the table against the parser's names. The details: the header of this file.
+struct Option { const char* name; const char* arg; const char* help; };
+constexpr Option OPTIONS[] = {
+    {"--help", "", "print these options and exit 0"},
+    {"--model-dir", "DIR", "the tokenizer, chat template and generation_config (required)"},
+    {"--cbin", "FILE", "the model file (required without --fake-engine)"},
+    {"--model-id", "ID", "the model name served"},
+    {"--model-alias", "NAME", "another model name served (repeatable)"},
+    {"--host", "ADDR", "the bind address (default 127.0.0.1)"},
+    {"--port", "N", "the port (default 8000)"},
+    {"--max-len", "N", "the context length in rows (default 4096)"},
+    {"--api-key-file", "FILE", "the API key every request must present"},
+    {"--insecure-local", "", "no API key, on a loopback address only"},
+    {"--max-queue", "N", "requests waiting at most (default 8)"},
+    {"--rate-per-minute", "N", "requests per client per minute (default 120, 0 = off)"},
+    {"--max-tokens-cap", "N", "the largest max_tokens served (default 4096)"},
+    {"--max-n", "N", "the largest n (default 8)"},
+    {"--trusted-proxy", "ADDR", "a proxy whose X-Forwarded-For is trusted (repeatable)"},
+    {"--reuse", "0|64|512", "prompt-prefix reuse alignment (default 64; 0 = off)"},
+    {"--warm", "", "the idle re-prefill of the last prompt + answer (needs --reuse)"},
+    {"--no-warm", "", "no idle warm"},
+    {"--warm-delay-ms", "N", "idle time before a warm (default 200)"},
+    {"--ping-s", "N", "/v1/messages stream ping interval (default 10, 1..290)"},
+    {"--messages-greedy", "", "/v1/messages decodes greedily whatever sampling it asks"},
+    {"--thinking", "on|off|request", "the chat template's thinking switch (enable_thinking) for every request: "
+                                     "forced on, forced off, or the request's own field (default request); "
+                                     "on / off refuse /v1/completions (a raw prompt bypasses the switch)"},
+    {"--lookup", "K", "exact prompt-lookup drafts (-K adaptive)"},
+    {"--lookup-ngram", "N", "the lookup's n-gram (0 = the longest repeat)"},
+    {"--spec-policy", "FILE", "the recorded speculation for this GPU and model"},
+    {"--bpts", "", "CBIN is a 7B BPTS artifact"},
+    {"--bpts-k", "N", "BPTS drafts per verification (default 3)"},
+    {"--bpts-slots", "N", "BPTS sequences (default 1)"},
+    {"--bpts-stream-layers", "N", "BPTS layers streamed over PCIe (default 0)"},
+    {"--lo-cache-mb", "MB", "the BPTS low-plane cache (default 240)"},
+    {"--vram-cap-mib", "N", "the device MiB cap (default VRAM_KILL_MB, else the hardware profile; 0 = not enforced)"},
+    {"--vram-reserve-mib", "N", "the runtime reserve under the cap (default 16)"},
+    {"--plan", "FILE", "the 7B configuration from tools/serve_plan.py"},
+    {"--fake-engine", "TEXT", "no GPU: stream TEXT's tokens then EOS (tests)"},
+    {"--fake-delay-ms", "N", "the fake engine's delay per token"},
+    {"--fake-prefill-ms", "N", "the fake engine's delay per 512-row prompt piece"},
+    {"--fake-vocab", "V", "the fake engine's vocabulary size"},
+    {"--fake-reply-ids", "A,B,..;C,..", "the fake engine's replies as token ids, one list per run"},
+};
+
+void print_help() {
+    std::printf("usage: carthage-server --model-dir DIR (--cbin FILE | --fake-engine TEXT) "
+                "(--api-key-file FILE | --insecure-local) [options]\n");
+    for (const Option& o : OPTIONS) {
+        const std::string use = std::string(o.name) + (*o.arg ? " " : "") + o.arg;
+        std::printf("  %-32s  %s\n", use.c_str(), o.help);
+    }
+}
+
 [[noreturn]] void usage(const char* msg) {
-    std::fprintf(stderr, "carthage-server: %s\nsee the header of native/server_main.cpp for the options\n", msg);
+    std::fprintf(stderr, "carthage-server: %s\nsee carthage-server --help (and the header of native/server_main.cpp)\n", msg);
     std::exit(2);
 }
 
@@ -2307,6 +2385,12 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         given.insert(a);
+        if (a == "--help") {
+            print_help();
+            return 0;
+        }
+        if (std::none_of(std::begin(OPTIONS), std::end(OPTIONS), [&](const Option& o) { return a == o.name; }))
+            usage(("unknown option " + a).c_str());
         if (a == "--model-dir") model_dir = str(i);
         else if (a == "--cbin") cbin = str(i);
         else if (a == "--model-id") cfg.model_id = str(i);
@@ -2327,6 +2411,11 @@ int main(int argc, char** argv) {
         else if (a == "--warm-delay-ms") cfg.warm_delay_ms = (int)num(i, 0, 60000);
         else if (a == "--ping-s") cfg.ping_s = (int)num(i, 1, 290);
         else if (a == "--messages-greedy") cfg.messages_greedy = true;
+        else if (a == "--thinking") {
+            const std::string v = str(i);
+            if (v != "on" && v != "off" && v != "request") usage(("--thinking " + v + ": must be on, off or request").c_str());
+            cfg.thinking = v == "request" ? -1 : v == "on";
+        }
         else if (a == "--lookup") lookup_k = (int)num(i, -16, 16);
         else if (a == "--lookup-ngram") lookup_ngram = (int)num(i, 0, 8);
         else if (a == "--spec-policy") spec_policy = str(i);
@@ -2343,7 +2432,7 @@ int main(int argc, char** argv) {
         else if (a == "--fake-prefill-ms") fake_prefill = (int)num(i, 0, 60000);
         else if (a == "--fake-vocab") fake_vocab = (int)num(i, 1, 1 << 24);
         else if (a == "--fake-reply-ids") fake_ids = str(i);
-        else usage(("unknown option " + a).c_str());
+        else usage(("internal: " + a + " is listed in OPTIONS but not parsed").c_str());
     }
     if (model_dir.empty() || (cbin.empty() && fake.empty())) usage("--model-dir and --cbin (or --fake-engine) are required");
     if (given.count("--plan") && plan_path.empty()) usage("--plan: an empty path");
@@ -2401,6 +2490,7 @@ int main(int argc, char** argv) {
     // refused, as is one the live device no longer fits (before load) or whose predicted engine allocation the
     // measured one exceeds by more than its margin (after load: the VRAM model no longer mirrors this build).
     Startup su;
+    su.thinking = cfg.thinking < 0 ? "request" : cfg.thinking ? "on" : "off";  // N5 G621 c
     // N5 G117: the 7B's draft tau is the measured 0.4 (TAU30 x1.048, exact: it only shortens drafts; docs/HWTUNE.md),
     // the value every 7B test runs; the engine's own default is 0 (off). An explicit CARTHAGE_DRAFT_TAU is kept. Set
     // before any refusal can print the summary (Codex c3 #6).
@@ -2539,6 +2629,11 @@ int main(int argc, char** argv) {
         std::string src(ctok_chat_source(srv->tok.h, nullptr, 0) + 1, '\0');
         src.resize(ctok_chat_source(srv->tok.h, src.data(), (int)src.size()));
         srv->tok.fmt = am::format_of(src);
+        // N5 G621 c: a forced switch needs the template's own (enable_thinking); off also holds on a template with no
+        // thinking block at all. Anything else would be a silent no-op: refused by name.
+        if (cfg.thinking >= 0 && !srv->tok.fmt.enable_kwarg && (cfg.thinking == 1 || srv->tok.fmt.thinking()))
+            fail(std::string("--thinking ") + (cfg.thinking ? "on" : "off") +
+                 ": this chat template has no enable_thinking switch to set");
         if (src.find("strftime_now") != std::string::npos)  // N5 G419: the prompt then holds the date
             std::fprintf(stderr, "carthage-server: the chat template writes the date (strftime_now): %s\n",
                          std::getenv("CARTHAGE_TEMPLATE_DATE") ? "pinned by CARTHAGE_TEMPLATE_DATE"
