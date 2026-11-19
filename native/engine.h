@@ -240,9 +240,19 @@ class Engine {
     // N5 G410: a prefill (prefill / prefill_greedy) stops before its next group of pieces once *stop is true, or once
     // stop_after groups ran (a test knob; -1: off). It then returns with seq_len at the rows done (whole groups) and
     // no logits read (prefill: empty, prefill_greedy: -1); prefill_stopped() says so until the next prefill.
+    // N35 stage 6 P4: inside a batched group the flag is also read after each MoE layer, on the host right after that
+    // layer's routing sync (no sync added); a stop there returns the slot to the group's start (the length not
+    // advanced, the recurrent state loaded back: state_load's copy, one sync on that path only) and the group
+    // publishes nothing; prefill_stop_layer() is then the layers the group had run (0: stopped between groups). The
+    // group-start state is this call's grid snapshot at that position, else a copy queued before the group into one
+    // pinned block of state_bytes() (cancel_ckpt_, allocated at load, 0 device bytes). TEST ONLY (CARTHAGE_TEST_FAULT):
+    // stop_in_group:L, the stop set_stop_after(n) asks for is taken after L layers of group n + 1 instead of before it;
+    // stop_no_restore, the group-start state not loaded back; stop_knob_only, the flag not read inside a group (the
+    // mutants).
     void set_stop(const std::atomic<bool>* stop) { stop_ = stop; }
     void set_stop_after(int groups) { stop_after_ = groups; }
     bool prefill_stopped() const { return prefill_stopped_; }
+    int prefill_stop_layer() const { return stop_layer_; }
     // One pass over rows of several slots: batch = [(slot, tokens)], each slot once, tokens appended at the
     // slot's current length. Returns fp32 logits [total rows, vocab] (decode / speculative verification).
     std::vector<float> step(const std::vector<std::pair<int, std::vector<int32_t>>>& batch);
@@ -726,6 +736,12 @@ class Engine {
     const std::atomic<bool>* stop_ = nullptr;
     int stop_after_ = -1;
     bool prefill_stopped_ = false;
+    // N35 stage 6 P4: the pass forward runs may stop after a MoE layer (cancel_pass_), after the layer count
+    // stop_at_layer_ (the test knob; 0: none); stopped_layers_ > 0: it did, after that many layers
+    bool cancel_pass_ = false;
+    int stop_at_layer_ = 0, stopped_layers_ = 0, stop_layer_ = 0;
+    char* cancel_ckpt_ = nullptr;  // pinned host, state_bytes(): the group-start state when no grid snapshot holds it
+    const void* group_start_state(int slot, int pos) const;  // this call's grid snapshot at pos, staged or taken
     int32_t argmax_to_host();  // argmax of the last single-row pass (fused head result, else launch_argmax)
 };
 

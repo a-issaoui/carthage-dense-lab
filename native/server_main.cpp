@@ -41,6 +41,13 @@
 //   startup summary names the choice and its evidence.
 //   --fake-engine TEXT [--fake-delay-ms N] [--fake-prefill-ms N] [--fake-vocab V]: no GPU; the engine streams TEXT's tokens
 //   then EOS (--fake-prefill-ms: per 512-row prompt piece after the reused rows, stoppable by a cancel, N5 G410)
+//   [--fake-reply-ids A,B,..;C,..]: the replies as token ids instead, one list per run in turn (N35 stage 6 P5's tests)
+//   On a family with recurrent state and reuse on (N35 stage 6 P5) the reuse line also states the grid R, the snapshot
+//   store's capacity in bytes and the disk prefix (off), and /metrics reports the store (cdense_reuse_stats): snapshots
+//   taken (published), restores, reuse_miss, the store's bytes (its byte ledger), refused and evicted. Every engine: an
+//   answer whose token ids equal the previous answer's exactly (ids, never text) is counted in
+//   carthage_repeat_turn_total with one stderr line, and nothing else changes (N5 G532: detection only until G532
+//   records the breaker's action).
 //   --ping-s N (default 10, 1..290): /v1/messages streams write a ping after N s without an event (N5 G409)
 //   --messages-greedy: /v1/messages decodes greedily whatever temperature / top_p / top_k it asks (counted; N5 G417)
 //   (tests/test_serve.py's FakeEngine), for the differential tests; with --reuse it accounts reuse as the dense engine
@@ -121,6 +128,7 @@ int cdense_set_reuse(void* e, int align, int unsafe_tail);
 int cdense_reuse_grid(void* e);
 int cdense_recurrent(void* e);
 int cdense_set_stop(void* e, const void* flag, int groups);
+int cdense_reuse_stats(void* e, long long* out, int n);
 int cdense_warm(void* e, const int32_t* ids, int n, char* err, int errlen);
 int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen);
 int cdense_set_draft(void* e, const char* draft_path, int k, char* err, int errlen);
@@ -321,6 +329,12 @@ struct Sampling {
     std::vector<std::pair<int32_t, float>> bias;
 };
 
+// TEST ONLY: name is one of CARTHAGE_TEST_FAULT's comma-separated values (the engine's mechanism, state_fault)
+static bool test_fault(const char* name) {
+    const char* v = std::getenv("CARTHAGE_TEST_FAULT");
+    return v && ("," + std::string(v) + ",").find("," + std::string(name) + ",") != std::string::npos;
+}
+
 struct Backend {
     int max_len = 0, vocab = 0;
     virtual ~Backend() = default;
@@ -343,6 +357,9 @@ struct Backend {
     virtual long prefill_reused() const { return -1; }
     // N5 G374: the lookup verify passes since the load, out[(drafted - 1) * 16 + accepted] (false: no lookup)
     virtual bool lookup_hist(long long*) const { return false; }
+    // N35 stage 6 P5: cdense_reuse_stats' REUSE_STATS counters (false: an engine without them)
+    static constexpr int REUSE_STATS = 19;
+    virtual bool reuse_stats(long long*) const { return false; }
     int concurrent = 1;  // X5 P3: > 1 = run() may be called from that many threads at once (the backend batches them)
 };
 
@@ -384,6 +401,7 @@ struct Native : Backend {
     long prefill_reused() const override { return cdense_prefill_reused(e); }
     void set_stop(const std::atomic<bool>* flag) override { cdense_set_stop(e, flag, -1); }
     bool lookup_hist(long long* out) const override { return cdense_lookup_hist(e, out) == 0; }
+    bool reuse_stats(long long* out) const override { return cdense_reuse_stats(e, out, REUSE_STATS) >= REUSE_STATS; }
     void warm(const std::vector<int32_t>& ids) override {
         char err[512];
         if (cdense_warm(e, ids.data(), (int)ids.size(), err, 512) < 0)  // the cached prompt is then invalid: next is cold
@@ -438,6 +456,8 @@ struct Bpts : Backend {
 
 struct Fake : Backend {  // tests/test_serve.py FakeEngine: the reply's tokens, then the first stop id
     std::vector<int32_t> reply;
+    std::vector<std::vector<int32_t>> replies;  // --fake-reply-ids: one per run in turn, in place of reply
+    size_t turn = 0;
     int delay_ms = 0;
     int prefill_ms = 0;  // N5 G410: per 512-row piece of the prompt after the reused rows, each preceded by the stop check
     const std::atomic<bool>* stop = nullptr;
@@ -460,7 +480,7 @@ struct Fake : Backend {  // tests/test_serve.py FakeEngine: the reply's tokens, 
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(prefill_ms));
             }
-        std::vector<int32_t> seq = reply;
+        std::vector<int32_t> seq = replies.empty() ? reply : replies[turn++ % replies.size()];
         if (!stops.empty()) seq.push_back(stops[0]);
         int n = 0;
         for (int32_t t : seq) {
@@ -514,6 +534,11 @@ struct Metrics {
     long sampling_pinned = 0;  // N5 G417: /v1/messages requests that asked for sampling under --messages-greedy
     std::map<std::string, long> ignored;  // N5 G411: /v1/messages body keys accepted with no effect, by path (bounded)
     long long lookup[240] = {};  // N5 G374: lookup verify passes, [(drafted - 1) * 16 + accepted], as of the last run
+    // N35 stage 6 P5: the snapshot store's counters as of the last request (cdense_reuse_stats; reported when snap_on:
+    // a family with recurrent state, reuse on), and G532's repeated answers
+    bool snap_on = false;
+    long long snap[Backend::REUSE_STATS] = {};
+    long repeat_turn = 0;
     void request(const std::string& path, int status) {
         static const std::set<std::string> routes = {"/v1/chat/completions", "/v1/completions", "/v1/messages",
                                                      "/v1/messages/count_tokens", "/v1/models", "/healthz", "/metrics"};
@@ -562,6 +587,23 @@ struct Metrics {
         o << "# HELP carthage_request_field_ignored_total /v1/messages body keys this server does not know, accepted "
              "with no effect (N5 G411)\n# TYPE carthage_request_field_ignored_total counter\n";
         for (const auto& [k, v] : ignored) o << "carthage_request_field_ignored_total{field=\"" << k << "\"} " << v << ".0\n";
+        if (snap_on) {  // name, cdense_reuse_stats index, help
+            const std::tuple<const char*, int, const char*> counters[] = {
+                {"carthage_snapshot_taken_total", 6, "grid snapshots of the recurrent state published to the store"},
+                {"carthage_snapshot_restores_total", 0, "requests that restored a grid snapshot"},
+                {"carthage_reuse_miss_total", 1, "requests with reuse on that found no snapshot"},
+                {"carthage_snapshot_refused_total", 11, "grid snapshots the store's byte ledger refused"},
+                {"carthage_snapshot_evicted_total", 10, "store entries evicted under its cap"}};
+            for (const auto& [name, at, help] : counters)
+                o << "# HELP " << name << " " << help << " (N35 stage 6)\n# TYPE " << name << " counter\n" << name << " "
+                  << snap[at] << ".0\n";
+            o << "# HELP carthage_snapshot_store_bytes the snapshot store's byte ledger: entries, spares and staged "
+                 "blocks (N35 stage 6)\n# TYPE carthage_snapshot_store_bytes gauge\ncarthage_snapshot_store_bytes "
+              << snap[8] << ".0\n";
+        }
+        o << "# HELP carthage_repeat_turn_total answers whose token ids equal the previous answer's exactly (N5 G532, "
+             "detection only)\n# TYPE carthage_repeat_turn_total counter\ncarthage_repeat_turn_total "
+          << repeat_turn << ".0\n";
         o << "# HELP carthage_lookup_passes_total lookup verify passes by drafted and accepted tokens\n"
           << "# TYPE carthage_lookup_passes_total counter\n";
         for (int i = 0; i < 240; ++i)
@@ -826,7 +868,7 @@ struct Choice {
     bool warmable = false;     // the engine ran to a stop id or the length limit (its prompt stays cached)
     std::string stop_string;   // the stop string that ended it ("" none)
     long reused = 0;           // prompt rows the engine reused (EC1 v1)
-    std::vector<int32_t> ids;  // every token the engine emitted (H03 warms prompt + these)
+    std::vector<int32_t> ids;  // the first choice's emitted tokens (H03 warms prompt + these; G532 compares them)
     std::vector<std::tuple<int32_t, float, std::vector<std::pair<int32_t, float>>>> lps;
 };
 
@@ -964,6 +1006,7 @@ struct Server {
             std::lock_guard<std::mutex> g(job->mu);
             job->failure = ex.what();
         }
+        after_run(*job);
         std::vector<int32_t> next;  // H03: this request's prompt + answer, re-prefilled once the queue is empty
         std::string answer;
         {
@@ -1021,6 +1064,50 @@ struct Server {
         }
     }
 
+    // N35 stage 6 P5: the snapshot store's counters into the metrics (read_reuse_stats), and after each request G532's
+    // repeat-turn detection: a finished first answer whose token ids equal the previous answer's exactly
+    // (ids, never text: two spellings of one text are different turns) is counted with one stderr line, and nothing
+    // else changes until G532 records the breaker's action (plan review round 2 item 9). The previous answer is the
+    // server's last one (one slot: the conversation in progress). TEST ONLY (CARTHAGE_TEST_FAULT): repeat_by_text, the
+    // answers compared by their text (the mutant).
+    // The counters are read in generate, right after the engine's run returns or throws, never after a later engine
+    // call. An empty answer (the stop id first) is a completed answer too: compared once a first one exists.
+    std::vector<int32_t> last_ids;  // under metrics.mu, with have_last
+    std::string last_text;
+    bool have_last = false;
+    void read_reuse_stats() {
+        if (!metrics.snap_on) return;
+        long long st[Backend::REUSE_STATS];
+        if (!eng->reuse_stats(st)) return;
+        std::lock_guard<std::mutex> g(metrics.mu);
+        std::copy(st, st + Backend::REUSE_STATS, metrics.snap);
+    }
+    void after_run(Job& job) {
+        static const bool by_text = test_fault("repeat_by_text");
+        std::vector<int32_t> ids;
+        std::string text;
+        {
+            std::lock_guard<std::mutex> g(job.mu);
+            // an answer cut by a stream buffer overflow is not a completed one (Codex P5 round 2 #2)
+            if (!job.failure.empty() || job.cancel || job.choices.empty() || job.choices[0].overflow) return;
+            ids = job.choices[0].ids;
+            text = job.choices[0].text;
+        }
+        bool repeat;
+        const size_t n = ids.size();
+        {
+            std::lock_guard<std::mutex> g(metrics.mu);
+            repeat = have_last && (by_text ? text == last_text : ids == last_ids);
+            if (repeat) ++metrics.repeat_turn;
+            last_ids = std::move(ids);
+            last_text = std::move(text);
+            have_last = true;
+        }
+        if (repeat)
+            std::fprintf(stderr, "carthage-server: repeat turn: the answer's %zu token ids equal the previous answer's "
+                         "(N5 G532: detection only, the turn is served unchanged)\n", n);
+    }
+
     // X5 H03-T: the ids the chat template gives the history including this answer when a further user turn follows
     // (templates such as Qwen3's render an earlier assistant turn differently from the latest one): render messages +
     // the answer's assistant message (turn: JSON) + a sentinel user turn, keep the text before the sentinel. Empty when
@@ -1064,6 +1151,7 @@ struct Server {
         bool stopped = false;
         size_t out_bytes = 0, sent = 0;
         std::vector<size_t> ends;
+        std::vector<size_t> id_ends;  // the first choice's ids: each one's byte end in the raw output (G532)
         const auto t0 = Clock::now();
         auto emit = [&](const std::string& text, bool final) {
             out_bytes += text.size();
@@ -1087,7 +1175,10 @@ struct Server {
                 job.ttft = std::chrono::duration<double>(Clock::now() - t0).count();
                 if (index == 0) job.prefill_reused = eng->prefill_reused();
             }
-            if (cfg.warm && job.n == 1) c.ids.push_back(t);  // only what H03 needs (Codex H03 r1 #2)
+            if (index == 0) {  // what H03 and G532's detection need (Codex H03 r1 #2)
+                c.ids.push_back(t);
+                id_ends.push_back((id_ends.empty() ? 0 : id_ends.back()) + (tok.special(t) ? 0 : tok.bytes(t).size()));
+            }
             if (job.top_lp >= 0) {
                 c.lps.emplace_back(t, lp, top);
                 ends.push_back((ends.empty() ? 0 : ends.back()) + (tok.special(t) ? 0 : tok.bytes(t).size()));
@@ -1102,8 +1193,15 @@ struct Server {
             ~Stop() { b.set_stop(nullptr); }
         } stop_guard{*eng};
         eng->set_stop(&job.cancel);
-        const auto [n, finish] = eng->run(job.ids, job.max_new, cfg.stop_ids, job.s, job.seed + index, plain, job.top_lp, cb,
-                                          job.pred);
+        std::pair<int, int> ran;
+        try {  // N35 stage 6 P5: the store's counters read right after this run, before any other engine call
+            ran = eng->run(job.ids, job.max_new, cfg.stop_ids, job.s, job.seed + index, plain, job.top_lp, cb, job.pred);
+        } catch (...) {
+            read_reuse_stats();
+            throw;
+        }
+        read_reuse_stats();
+        const auto [n, finish] = ran;
         if (!stopped) {
             auto [out, hit] = stopper.feed(detok.flush());
             emit(out, false);
@@ -1112,6 +1210,11 @@ struct Server {
         }
         if (!stopped) emit("", true);
         c.lps.resize(sent);  // a stop string's tokens are not part of the answer
+        if (stopped) {  // nor of its ids (Codex P5 round 2 #1): the ids whose bytes end within the served text
+            size_t k = 0;
+            while (k < c.ids.size() && id_ends[k] <= c.text.size()) ++k;
+            c.ids.resize(k);
+        }
         c.tokens = n;
         c.reused = eng->last_reused();
         if (index == 0 && job.prefill_reused < 0) job.prefill_reused = c.reused;  // no token: no first callback
@@ -2180,7 +2283,7 @@ SpecPolicy spec_policy_for(const std::string& file, const std::string& cbin, con
 int main(int argc, char** argv) {
     carthage::eager_modules();  // N5 G539: before any thread and the first CUDA call
     Config cfg;
-    std::string model_dir, cbin, key_file, fake;
+    std::string model_dir, cbin, key_file, fake, fake_ids;
     bool insecure = false;
     int fake_delay = 0, fake_prefill = 0, fake_vocab = 151936, reuse = 64, bpts_k = 3, bpts_slots = 1, bpts_stream = 0, lookup_k = 0, lookup_ngram = 0;
     bool bpts = false;
@@ -2239,6 +2342,7 @@ int main(int argc, char** argv) {
         else if (a == "--fake-delay-ms") fake_delay = (int)num(i, 0, 10000);
         else if (a == "--fake-prefill-ms") fake_prefill = (int)num(i, 0, 60000);
         else if (a == "--fake-vocab") fake_vocab = (int)num(i, 1, 1 << 24);
+        else if (a == "--fake-reply-ids") fake_ids = str(i);
         else usage(("unknown option " + a).c_str());
     }
     if (model_dir.empty() || (cbin.empty() && fake.empty())) usage("--model-dir and --cbin (or --fake-engine) are required");
@@ -2501,6 +2605,19 @@ int main(int argc, char** argv) {
         if (!fake.empty()) {
             auto f = std::make_unique<Fake>();
             f->reply = srv->tok.encode(fake, false);
+            for (size_t at = 0; !fake_ids.empty() && at <= fake_ids.size();) {  // "A,B;C": one reply per ';' list
+                const size_t end = std::min(fake_ids.find(';', at), fake_ids.size());
+                std::vector<int32_t> r;
+                std::istringstream in(fake_ids.substr(at, end - at));
+                for (std::string t; std::getline(in, t, ',');) {
+                    char* e = nullptr;
+                    const long v = std::strtol(t.c_str(), &e, 10);
+                    if (t.empty() || *e || v < 0 || v >= fake_vocab) usage("--fake-reply-ids: token ids A,B,..;C,..");
+                    r.push_back((int32_t)v);
+                }
+                f->replies.push_back(std::move(r));
+                at = end + 1;
+            }
             f->delay_ms = fake_delay;
             f->prefill_ms = fake_prefill;
             f->vocab = fake_vocab;
@@ -2570,8 +2687,19 @@ int main(int argc, char** argv) {
     su.reuse = !reuse ? "off" : bpts ? (reuse == 64 ? "cr1" : "chunk256")
                : recurrent ? "snapshot" + std::to_string(srv->eng->reuse_align) : "align" + std::to_string(reuse);
     su.warm_ms = cfg.warm && srv->eng->concurrent <= 1 ? cfg.warm_delay_ms : -1;
-    std::fprintf(stderr, "carthage-server: reuse {\"reuse\": \"%s\", \"warm\": %s, \"warm_delay_ms\": %s}\n", su.reuse.c_str(),
-                 su.warm_ms < 0 ? "false" : "true", su.warm_ms < 0 ? "null" : std::to_string(su.warm_ms).c_str());
+    // N35 stage 6 P5: a recurrent family's rule also names its grid R, the snapshot store's capacity in bytes (D2's
+    // cap, derived from the host's memory at load) and the disk prefix (P6: off)
+    std::string grid;
+    long long rs[Backend::REUSE_STATS];
+    if (recurrent && reuse && srv->eng->reuse_stats(rs)) {
+        srv->metrics.snap_on = true;
+        std::copy(rs, rs + Backend::REUSE_STATS, srv->metrics.snap);
+        grid = ", \"grid\": " + std::to_string(rs[14]) + ", \"store_cap_bytes\": " + std::to_string(rs[9]) +
+               ", \"disk_prefix\": false";
+    }
+    std::fprintf(stderr, "carthage-server: reuse {\"reuse\": \"%s\", \"warm\": %s, \"warm_delay_ms\": %s%s}\n",
+                 su.reuse.c_str(), su.warm_ms < 0 ? "false" : "true",
+                 su.warm_ms < 0 ? "null" : std::to_string(su.warm_ms).c_str(), grid.c_str());
 
     // X5 VRAM admission, after load: every engine allocates its buffers at load (KV for slots x max_len, low-plane
     // cache, PCIe ring, workspaces), so the device memory in use now plus a reserve for what appears only while serving

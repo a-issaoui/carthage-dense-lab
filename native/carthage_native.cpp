@@ -13,6 +13,7 @@ using carthage::gate_digest_on;
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <condition_variable>
 #include <climits>
 #include <cmath>
 #include <cstdio>
@@ -20,6 +21,7 @@ using carthage::gate_digest_on;
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <mutex>
 #include <sstream>
 #include <thread>
 #include <fcntl.h>
@@ -1992,7 +1994,11 @@ static int layout(const char* model, int slots, int max_len) {
 // N35 stage 6 P2 (tests/test_q35_grid_snapshots.py): Q 1|0  Engine::set_grid_snapshots;  A n|off  set_stop_after;
 //   F ids  the same rows through Engine::prefill_kv (no logits read-back);  E  take only;  Y  wait_grid_snapshots,
 //   then take. P, F, E and Y report "idle" (the compute stream had nothing queued right after the call, before the
-//   records are taken), "pending" (grid_snapshots_pending after the take); P also "stopped"; and "snaps", the
+//   records are taken), "pending" (grid_snapshots_pending after the take); P also "stopped" (with "stop_layer",
+//   or "tok" and "logits", the fnv1a64 of the last row's fp32 logits),
+//   Engine::prefill_stop_layer: N35 stage 6 P4); C ms ids, the P of ids with Engine::set_stop on a flag another
+//   thread sets after ms milliseconds (N35 stage 6 P4: the real cancel), "stopped", "stop_layer" and "ms" (the
+//   prefill's wall time); and "snaps", the
 //   snapshots the take returned (take_grid_snapshots: this call's or an earlier one's, kept by this driver in order,
 //   refused calls included): [{"i": index, "pos", "fnv": fnv1a64 of the block}];  B also "staging"
 //   (snapshot_staging_bytes), "waits" (grid_snapshot_waits) and "free" (free staging blocks);  X i f  record i's
@@ -2045,11 +2051,47 @@ static int snapshots(const char* model, int max_len, int chunk, int slots) {
                 const std::vector<int32_t> ids = parse_ids(a, "snapshots");
                 const std::vector<float> lg = eng.prefill(slot, ids, chunk, eng.seq_len(slot) > 0);
                 if (eng.prefill_stopped()) {
-                    extra = ", \"stopped\": true";
+                    extra = ", \"stopped\": true, \"stop_layer\": " + std::to_string(eng.prefill_stop_layer());
                 } else {
                     last[slot] = argmax_host(lg);
-                    extra = ", \"stopped\": false, \"tok\": " + std::to_string(last[slot]);
+                    char h[24];
+                    snprintf(h, sizeof h, "%016llx", (unsigned long long)fnv1a64(lg.data(), lg.size() * sizeof(float)));
+                    extra = ", \"stopped\": false, \"tok\": " + std::to_string(last[slot]) + ", \"logits\": \"" + h + "\"";
                 }
+            } else if (cmd == "C") {
+                const int ms = parse_int(word(a, "snapshots C ms").c_str(), "snapshots C ms");
+                const std::vector<int32_t> ids = parse_ids(a, "snapshots");
+                std::atomic<bool> flag{false};
+                std::mutex mu;
+                std::condition_variable cv;
+                bool done = false;
+                std::thread setter([&] {
+                    std::unique_lock<std::mutex> l(mu);
+                    if (!cv.wait_for(l, std::chrono::milliseconds(ms), [&] { return done; })) flag = true;
+                });
+                struct Join {  // the setter ended and the flag detached on every exit
+                    Engine& e;
+                    std::mutex& mu;
+                    std::condition_variable& cv;
+                    bool& done;
+                    std::thread& t;
+                    ~Join() {
+                        {
+                            const std::lock_guard<std::mutex> l(mu);
+                            done = true;
+                        }
+                        cv.notify_all();
+                        t.join();
+                        e.set_stop(nullptr);
+                    }
+                } join{eng, mu, cv, done, setter};
+                eng.set_stop(&flag);
+                const auto t0 = std::chrono::steady_clock::now();
+                (void)eng.prefill(slot, ids, chunk, eng.seq_len(slot) > 0);
+                const double w = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                extra = std::string(", \"stopped\": ") + (eng.prefill_stopped() ? "true" : "false") +
+                        ", \"stop_layer\": " + std::to_string(eng.prefill_stop_layer()) + ", \"ms\": " +
+                        std::to_string(w);
             } else if (cmd == "F") {
                 eng.prefill_kv(slot, parse_ids(a, "snapshots"), chunk, eng.seq_len(slot) > 0);
             } else if (cmd == "E" || cmd == "Y") {

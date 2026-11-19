@@ -4883,7 +4883,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "graph_eligible(S, last_only): use_graphs && !dump && !last_only && S <= GRAPH_MAX_ROWS && !cfg_.num_experts (engine_forward.cu:605); GRAPH_MAX_ROWS = 8 (engine_internal.h:223)",
-   "launcher": "native/engine_forward.cu:1193 Engine::graph_for",
+   "launcher": "native/engine_forward.cu:1202 Engine::graph_for",
    "launcher_predicate": "no return-false path: a throw during capture ends the capture and rethrows (engine_forward.cu:615-623); cudaGraphInstantiate failure throws via CK (engine_forward.cu:626-628) - the request fails, there is no eager retry",
    "kernel": "cudaGraphLaunch of the captured forward(S, false); one graph per key = 2*S + ((o19_ || o20_ || as1_ || (kv8_ && dt1_)) && long_rows_ ? 1 : 0) (engine_forward.cu:610), captured lazily on first use",
    "knob": {
@@ -4970,7 +4970,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "key bit = (o19_ || o20_ || as1_long || ((kv8_ || dt1f_) && dt1_)) && long_rows_, as1_long = as1_ && head_dim == 128 && attn_softcap == 0 (A11); long_rows_ = S == 1 && pos[0] >= long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides) (1024)",
-   "launcher": "native/engine_forward.cu:1193 Engine::graph_for",
+   "launcher": "native/engine_forward.cu:1202 Engine::graph_for",
    "launcher_predicate": "n/a (map lookup; capture on miss)",
    "kernel": "separate captured graph for one-row decode at pos >= 1024 (AS1 / DT1 long parts / O19 / O20 kernels inside)",
    "knob": {
@@ -5016,7 +5016,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "cdense_create calls warm_decode_graph(): graph_eligible(1, false), the short one-row class and, when max_len > long_min_pos_ (G168: kLongMinPos per GPU and shape, else 1,024; CARTHAGE_LONG_MIN_POS overrides), the long-context one; cdense_set_lookup (k != 0) and cdense_set_draft (k > 0) call warm_rows_graphs(|k| + 1) for the 2..8-row verify classes, and the draft engine's own one-row and 2-row graphs (N5 G6)",
-   "launcher": "native/engine_forward.cu:1362 Engine::warm_decode_graph",
+   "launcher": "native/engine_forward.cu:1371 Engine::warm_decode_graph",
    "launcher_predicate": "returns without capture when !graph_eligible(1,false) (MoE, dump, use_graphs off)",
    "kernel": "captures key 2 only (S = 1, long_rows_ forced false, engine_forward.cu:640-643)",
    "knob": {
@@ -5103,7 +5103,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "chunk = std::min(chunk, max_rows_); max_rows_ = FRESH_CHUNK = 512 for every C-ABI engine (capi_dense.cpp:24, 72); chunk = prefill_chunk(): CARTHAGE_DENSE_PREFILL_CHUNK if 1 <= c <= 512 else 512 (capi_dense.cpp:31-40); chunks are relative to lens_ (engine_forward.cu:700-704); the reuse / warm paths cut pieces at absolute multiples of 512 (capi_dense.cpp:127-133, 151-156)",
-   "launcher": "native/engine_forward.cu:1438 Engine::prefill_rows",
+   "launcher": "native/engine_forward.cu:1447 Engine::prefill_rows",
    "launcher_predicate": "throws on bad slot / empty / chunk < 1 / overflow / bad id (engine_forward.cu:694-698); stage_rows throws if S > max_rows_ (engine_forward.cu:553)",
    "kernel": "forward(n, last_only = true, produce_logits) per chunk of n <= 512 rows",
    "knob": {
@@ -5282,7 +5282,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "greedy plain stream, no pending verified token, no draft / lookup pass this step (capi_dense.cpp:436-438, 511-513)",
-   "launcher": "native/engine_forward.cu:1776 Engine::decode_greedy",
+   "launcher": "native/engine_forward.cu:1829 Engine::decode_greedy",
    "launcher_predicate": "throws on context overflow (engine_forward.cu:819)",
    "kernel": "stage 1 row -> run_rows(1) (graph key 2 / 3) -> argmax_to_host: fused head argmax (CARTHAGE_HEAD_ARGMAX) else launch_argmax (engine_forward.cu:683-690)",
    "knob": {
@@ -5320,7 +5320,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "!greedy (temperature > 0) in cdense_stream, and every step of cdense_stream_ex (capi_dense.cpp:597)",
-   "launcher": "native/engine_forward.cu:1651 Engine::decode_logits",
+   "launcher": "native/engine_forward.cu:1704 Engine::decode_logits",
    "launcher_predicate": "throws on overflow (engine_forward.cu:736)",
    "kernel": "run_rows(1) then logits_to_host(1): full-vocabulary fp16 D2H into pinned host_logits_, fp32 on the host (engine_forward.cu:662-681)",
    "knob": {
@@ -5362,7 +5362,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "R = toks.size() in 1..16 (engine_forward.cu:800); callers: draft-model pass (capi_dense.cpp:453, R = K + 1 <= 9), lookup / prediction pass (capi_dense.cpp:499, R <= 16), draft catch-up on the draft engine (capi_dense.cpp:448, <= 16 rows)",
-   "launcher": "native/engine_forward.cu:1755 Engine::verify_greedy",
+   "launcher": "native/engine_forward.cu:1808 Engine::verify_greedy",
    "launcher_predicate": "throws when R outside 1..16 or overflow (engine_forward.cu:800-801)",
    "kernel": "stage R rows of one slot -> run_rows(R): graph if R <= 8 else eager; device argmax per row (fused head only if R == 1)",
    "knob": {
@@ -5400,7 +5400,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "one token per slot, R = slots in the pass, 1..16 (engine_forward.cu:776)",
-   "launcher": "native/engine_forward.cu:1681 Engine::step_greedy",
+   "launcher": "native/engine_forward.cu:1734 Engine::step_greedy",
    "launcher_predicate": "throws on duplicate slot / overflow / R outside 1..16 (engine_forward.cu:770-776)",
    "kernel": "run_rows(R) (graph if R <= 8) + launch_argmax over R rows (head_argmax_ran_ only for R == 1)",
    "knob": {
@@ -5443,7 +5443,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "batch of (slot, tokens), total rows <= 16 (engine_forward.cu:757)",
-   "launcher": "native/engine_forward.cu:1664 Engine::step",
+   "launcher": "native/engine_forward.cu:1717 Engine::step",
    "launcher_predicate": "throws on bad batch / overflow / > 16 rows (engine_forward.cu:752-757)",
    "kernel": "run_rows(rows) + logits_to_host(rows)",
    "knob": {
@@ -5481,7 +5481,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.logits_div != 1.f || cfg_.final_softcap > 0.f -> host fp32 logits + argmax_greedy, else device argmax_to_host",
-   "launcher": "native/engine_forward.cu:1637 Engine::prefill_greedy",
+   "launcher": "native/engine_forward.cu:1690 Engine::prefill_greedy",
    "launcher_predicate": "n/a",
    "kernel": "launch_final_logits + D2H + argmax_greedy | launch_argmax (or fused head)",
    "knob": {
@@ -6103,7 +6103,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "cfg_.neox -> neox_layer() for every layer (engine_forward.cu:197-203)",
-   "launcher": "native/engine_forward.cu:1088 Engine::neox_layer",
+   "launcher": "native/engine_forward.cu:1097 Engine::neox_layer",
    "launcher_predicate": "throws on unsupported head_dim (engine_forward.cu:529-531)",
    "kernel": "row-wise kernels only: decode attention for every S (no PA1 / PA2 even for prefill chunks)",
    "knob": {
@@ -6180,7 +6180,7 @@
    "site": "native/engine_forward.cu",
    "priority": 1,
    "engine_predicate": "!cfg_.num_experts in graph_eligible",
-   "launcher": "native/engine_forward.cu:1188 graph_eligible",
+   "launcher": "native/engine_forward.cu:1197 graph_eligible",
    "launcher_predicate": "n/a",
    "kernel": "eager forward for every MoE pass (routing syncs with the host)",
    "knob": {
@@ -6272,7 +6272,7 @@
     "qwen2.5-1.5b": "not_taken",
     "qwen2.5-3b": "not_taken"
    },
-   "notes": "G366 d: speed only; the pieces and their cuts are those of separate passes",
+   "notes": "G366 d: speed only; the pieces and their cuts are those of separate passes. N35 stage 6 P4: a cancellable group (a stoppable prefill, batched pieces) reads the cancel after each MoE layer at its routing sync and, on a stop, returns the slot to the group start (control flow only: no launch or sync added on the path that runs; tests/test_q35_cancel.py)",
    "domain": "control",
    "anchors": [
     {

@@ -883,6 +883,10 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         for (auto& t : tok_) t.assign(max_len_, 0);
         fprintf(stderr, "carthage: grid snapshots: %zu x %zu B = %zu B (%.1f MiB) pinned host staging, 0 device bytes\n",
                 g, state_bytes(), g * state_bytes(), g * state_bytes() / 1048576.0);
+        // N35 stage 6 P4: the group-start state of a cancellable group no grid snapshot covers (engine.h set_stop)
+        CK(cudaMallocHost(&cancel_ckpt_, state_bytes()));
+        fprintf(stderr, "carthage: cancel checkpoint: %zu B (%.1f MiB) pinned host, 0 device bytes\n", state_bytes(),
+                state_bytes() / 1048576.0);
     }
     CK(cudaStreamCreateWithFlags(&st_, cudaStreamNonBlocking));
     CK(cudaEventCreateWithFlags(&staged_, cudaEventDisableTiming));
@@ -1131,6 +1135,10 @@ void Engine::release() {
             p = nullptr;
             --snap_live_blocks;
         }
+    if (cancel_ckpt_) {
+        cudaFreeHost(cancel_ckpt_);
+        cancel_ckpt_ = nullptr;
+    }
     for (auto& e : snap_ev_)
         if (e && !leak) {
             cudaEventDestroy(e);

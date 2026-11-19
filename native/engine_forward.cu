@@ -1025,6 +1025,17 @@ void Engine::forward(int S, bool last_only, bool produce_logits) {
         branch_out(L.mlp_out_norm);
         debug_half("layer_output", li, x_, (size_t)S * H);
         }
+        // N35 stage 6 P4: a cancellable prefill group reads the stop after each MoE layer, on the host right after the
+        // layer's routing sync (moe_block_batch); the caller returns the slot to the group's start. TEST ONLY
+        // (CARTHAGE_TEST_FAULT): stop_knob_only, the flag not read here (only the stop_in_group knob)
+        static const bool knob_only = state_fault("stop_knob_only");
+        if (cancel_pass_ && L.router &&
+            ((!knob_only && stop_ && stop_->load(std::memory_order_relaxed)) || li + 1 == stop_at_layer_)) {
+            stopped_layers_ = li + 1;
+            hg1_flush();
+            CK(cudaPeekAtLastError());
+            return;
+        }
     }
     // PH1: a non-final prefill chunk contributes KV rows but its vocabulary logits are dead.  In the accepted
     // fused-down configuration the final residual/RMSNorm/A8 epilogue has already run above; deliberately leave it
@@ -1506,10 +1517,16 @@ bool Engine::prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, 
                                      std::to_string(need) + " needed by this request; refused (staged snapshots of "
                                      "earlier requests are still owned)");
     }
+    // N35 stage 6 P4 (engine.h set_stop): TEST ONLY (CARTHAGE_TEST_FAULT) stop_in_group:L and stop_no_restore
+    static const char* const in_group_arg = state_fault("stop_in_group");
+    static const int in_group = in_group_arg ? std::max(0, std::atoi(in_group_arg)) : 0;
+    static const bool no_restore = state_fault("stop_no_restore");
+    stop_layer_ = 0;
     int groups = 0;
     for (size_t i = 0; i < parts;) {
-        // N5 G410: between groups only (a group is one forward); the rows of the groups done stay, lens_ says how many
-        if (stoppable && ((stop_ && stop_->load(std::memory_order_relaxed)) || (stop_after_ >= 0 && groups >= stop_after_))) {
+        // N5 G410: between groups (a group is one forward); the rows of the groups done stay, lens_ says how many
+        if (stoppable && ((stop_ && stop_->load(std::memory_order_relaxed)) ||
+                          (stop_after_ >= 0 && groups >= stop_after_ + (in_group > 0)))) {
             snap_discard();
             return true;
         }
@@ -1564,10 +1581,35 @@ bool Engine::prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, 
             ~Xdet() { on = false; }
         } xdet{xdet_prefill_};
         xdet_prefill_ = xdet_dev_ != nullptr;
+        // N35 stage 6 P4: a batched group may stop after any MoE layer (forward); its start state is then loaded back
+        // from this call's grid snapshot at lens_ when the previous group took one, else from a copy queued now (on the
+        // compute stream, before the group's first launch: no sync)
+        struct Cancel {
+            Engine& e;
+            ~Cancel() { e.cancel_pass_ = false; e.stop_at_layer_ = 0; e.stopped_layers_ = 0; }
+        } cancel{*this};
+        cancel_pass_ = stoppable && batched(i) && (stop_ || stop_after_ >= 0);
+        stop_at_layer_ = cancel_pass_ && in_group && stop_after_ >= 0 && groups - 1 == stop_after_ ? in_group : 0;
+        const void* start = nullptr;
+        if (cancel_pass_ && dn_layers_) {
+            start = group_start_state(slot, lens_[slot]);
+            if (!start) {
+                dn_copy(slot, -1, false, cancel_ckpt_, nullptr, false);
+                start = cancel_ckpt_;
+            }
+        }
         forward(g > 1 ? pc_[0].S : (int)rows, true, produce_logits);
         if (g > 1) {
             grp_n_ = 0;
             use_piece(0);
+        }
+        if (stopped_layers_) {  // nothing of the group is committed: lens_, cold_ and tok_ stay at its start
+            stop_layer_ = stopped_layers_;
+            // one sync, on this path only (dn_copy's default): the slot is marked torn while the copies are queued and
+            // whole again after them, so the next prefill on it resumes from the group's start
+            if (start && !no_restore) dn_copy(slot, -1, false, nullptr, start, true);
+            snap_discard();
+            return true;
         }
         for (size_t j = 0, at = lens_[slot]; j < g; ++j) {  // the prompt ids at their positions (GridSnap::ids)
             const size_t n = cut[i + j + 1] - cut[i + j];
@@ -1597,6 +1639,17 @@ bool Engine::prefill_rows(int slot, const std::vector<int32_t>& ids, int chunk, 
         i += g;
     }
     return false;
+}
+
+// N35 stage 6 P4: the state block of this call's grid snapshot at pos on slot (the state after rows [0, pos)), still in
+// its staging block or already taken from it; nullptr when the call took none there. The staging bytes are read by a
+// copy queued after the ones that wrote them, on the same stream.
+const void* Engine::group_start_state(int slot, int pos) const {
+    for (const SnapPend& p : snap_pend_)
+        if (p.call == snap_call_ && p.slot == slot && p.pos == pos) return snap_stage_[p.block];
+    for (const GridSnap& r : grid_snaps_)
+        if (r.call == snap_call_ && r.slot == slot && r.pos == pos && r.state.size() == state_bytes()) return r.state.data();
+    return nullptr;
 }
 
 // N35 stage 6 P2 (Codex round 3 item 1): a request's grid snapshots are published only when the whole call succeeds;
