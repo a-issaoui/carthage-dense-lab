@@ -63,11 +63,16 @@ bool launch_prefill_attention_pa2(const __half* q, const __half* k, const __half
                                   const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
                                   int window, float softcap, bool kv1, bool contiguous, cudaStream_t st);
 // AS1 (kernels/carthage_attention.cu): split long-context decode attention + o-proj quantiser, byte-identical
-int as1_scratch_floats(int H);
+int as1_scratch_floats(int H, int D = 128);
 bool launch_decode_attention_as1_quant(const __half* q, const __half* k, const __half* v, const int64_t* slot,
                                        const int64_t* pos, __half* out, int32_t* a, float* xs, int32_t* asum, int M,
                                        int H, int KVH, int Tmax, int D, float scale, int window, float softcap,
                                        bool rot, int parts, float* scr, int* cnt, cudaStream_t st);
+// N5 G613: the same split without the quantiser (gated attention), byte-identical to launch_decode_attention_kv1 at
+// M = 1; D in {64, 128, 256}, scratch as1_scratch_floats(H, D); false = not launched
+bool launch_decode_attention_as1(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                 const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
+                                 int window, float softcap, int parts, float* scr, int* cnt, cudaStream_t st);
 // DT1 (kernels/carthage_decode_tiled.cu): tiled GQA long-context decode attention + o-proj quantiser, tier 2;
 // fp16, KV8 (k8 = v8 = true) or KV8V (v8 only) cache, scales ksc / vsc; scratch dt1_scratch_floats(H, P) floats + KVH x G / GB
 // ints (tickets); GB: query heads per block (N5 A14; 0 = the whole group G = H / KVH, byte-identical for every GB); false = not launched
@@ -208,8 +213,11 @@ void launch_dn_gates(const __half* h, const float* a, const float* b, const floa
                      int VH, int H, float* beta, float* decay, cudaStream_t st);
 bool launch_dn_conv(const __half* pre, const float* w, float* win, const int64_t* slot, float* out, int M, int KH,
                     int DK, int VH, int DV, int CK, cudaStream_t st);
-bool launch_dn_step(const float* c, const float* beta, const float* decay, float* S, const int64_t* slot, float* out,
-                    int M, int KH, int DK, int VH, int DV, cudaStream_t st);
+// pos: nullptr (the serial step), or the device positions of a pass of one slot at consecutive positions: from
+// dn_chunk_rows rows on, the chunk-parallel kernel (N5 G614 b; dispatch.json mixer.deltanet.chunked)
+bool launch_dn_step(const float* c, const float* beta, const float* decay, float* S, const int64_t* slot,
+                    const int64_t* pos, float* out, int M, int KH, int DK, int VH, int DV, cudaStream_t st);
+int dn_chunk_rows(int KH, int DK, int VH, int DV);  // the chunked path's chunk length, 0 = none for the geometry
 int dn_step_tile(int KH, int DK, int VH, int DV);  // state columns per block on this device, 0 = no launch
 const char* dn_refusal(int KH, int DK, int VH, int DV, int CK);  // why the conv or the step would not launch, or nullptr
 void launch_dn_gated_norm(const float* x, const __half* z, const float* gain, __half* o, int M, int VH, int DV,

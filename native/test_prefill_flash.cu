@@ -3,11 +3,16 @@
 // (2) for its exactness contract: a row's output bytes depend only on its position and the cache, not on the chunk it
 // was computed in (prompt-reuse / chunk independence), and repeated launches are byte-identical.
 // Shapes: GQA G = 1, 2, 4; head_dim 64 / 128; plain and KV1 cache layouts; softcap; prompt offsets > 0.
+// G614 (a): head_dim 256 at KAT's gated-attention shape (H 16, KVH 2, G 8), key lengths 1 .. 47, 48, 512, 4,096 and
+// (oracle) 24,448, same bound; its key tile is 32 positions, and each D 256 case also checks that the bound sees a
+// dropped key tile (the fp64 reference without the 32 keys of one tile must miss it: the mutant).
 #include <cuda_fp16.h>
 #include <cuda_runtime.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <random>
 #include <vector>
@@ -30,6 +35,7 @@ template <class T> static T* dev(const std::vector<T>& h) {
 }
 
 struct Case { int H, KVH, D, M, p0, T; bool kv1; float softcap; float ksd = 0.f; };  // ksd: the keys' sd (0 = 1.5)
+constexpr int MUT_BK = 32;  // the mutant's dropped tile: PA2's key tile at D 256
 
 // rms[0] / rms[1]: this case's RMS error vs fp64 of PA2 / PA1 (N5 G333: the max alone sits on fp16's output rounding)
 static int run(std::mt19937& rng, const Case& c, double* worst_pa2, double* worst_pa1, double* rms) {
@@ -74,7 +80,11 @@ static int run(std::mt19937& rng, const Case& c, double* worst_pa2, double* wors
 
     // fp64 reference
     const int G = c.H / c.KVH;
-    double e2 = 0, e1 = 0, q2 = 0, q1 = 0;
+    double e2 = 0, e1 = 0, q2 = 0, q1 = 0, emut = 0;
+    size_t mrows = 0, ndiff = 0;  // rows the mutant applies to; elements where PA2 and PA1 differ
+    const bool mutant = D == 256;
+    // the mutant drops the keys [lo, lo + MUT_BK) of the tile holding the middle of the first row's keys
+    const int lo = (int)(pos[0] / 2 / MUT_BK) * MUT_BK;
     for (int i = 0; i < c.M; ++i)
         for (int h = 0; h < c.H; ++h) {
             const int kvh = h / G;
@@ -88,13 +98,23 @@ static int run(std::mt19937& rng, const Case& c, double* worst_pa2, double* wors
                 if (c.softcap > 0) x = c.softcap * std::tanh(x / c.softcap);
                 s[t] = x; mx = std::max(mx, x);
             }
-            double z = 0;
-            for (int t = 0; t < T; ++t) { s[t] = std::exp(s[t] - mx); z += s[t]; }
+            double z = 0, zm = 0;
+            const bool drop = mutant && lo + MUT_BK < T;  // a tile the row sees whole, others left
+            mrows += drop;
+            for (int t = 0; t < T; ++t) {
+                s[t] = std::exp(s[t] - mx); z += s[t];
+                if (!(t >= lo && t < lo + MUT_BK)) zm += s[t];
+            }
             for (int d = 0; d < D; ++d) {
-                double o = 0;
-                for (int t = 0; t < T; ++t) o += s[t] * vl[base + (size_t)t * D + d];
+                double o = 0, om = 0;
+                for (int t = 0; t < T; ++t) {
+                    o += s[t] * vl[base + (size_t)t * D + d];
+                    if (!(t >= lo && t < lo + MUT_BK)) om += s[t] * vl[base + (size_t)t * D + d];
+                }
                 o /= z;
                 const size_t idx = ((size_t)i * c.H + h) * D + d;
+                if (drop) emut = std::max(emut, std::fabs(__half2float(h2[idx]) - om / zm));
+                ndiff += __half_as_ushort(h2[idx]) != __half_as_ushort(h1[idx]);
                 const double a2 = std::fabs(__half2float(h2[idx]) - o), a1 = std::fabs(__half2float(h1[idx]) - o);
                 if (!(a2 == a2) || a2 > 4e-3) { if (bad < 3) printf("  PA2 row %d head %d dim %d: %g vs %g\n", i, h, d, __half2float(h2[idx]), o); ++bad; }
                 e2 = std::max(e2, a2); e1 = std::max(e1, a1);
@@ -104,6 +124,14 @@ static int run(std::mt19937& rng, const Case& c, double* worst_pa2, double* wors
     *worst_pa2 = std::max(*worst_pa2, e2);
     *worst_pa1 = std::max(*worst_pa1, e1);
     rms[0] = std::sqrt(q2 / q.size()); rms[1] = std::sqrt(q1 / q.size());
+    printf("  PA2 != PA1 on %zu of %zu elements\n", ndiff, q.size());
+    if (mutant && mrows) {  // the bound has power: PA2 against the reference with one key tile dropped misses it
+        printf("  mutant (keys %d..%d dropped, %zu row-heads): max |PA2 - ref| %.3g, %s\n", lo, lo + MUT_BK - 1, mrows,
+               emut, emut > 4e-3 ? "seen" : "NOT SEEN");
+        if (!(emut > 4e-3)) ++bad;
+    } else if (mutant) {
+        printf("  mutant: n/a (no row sees a whole key tile and more)\n");
+    }
 
     // repeat launch: byte-identical
     std::vector<__half> h3(q.size());
@@ -152,9 +180,79 @@ static const Case kOracle[] = {
     {28, 4, 128, 64, 4032, 4096, false, 0.f},       // mid length
     {28, 4, 128, 65, 191, 256, false, 0.f, 6.f},    // peaked, short
     {28, 4, 128, 64, 10176, 10240, false, 0.f, 6.f},  // peaked, long
+    {16, 2, 256, 64, 24384, 24448, true, 0.f},       // G614: KAT's gated attention, the last rows of a 24,448 cache
+    {16, 2, 256, 64, 24384, 24448, true, 0.f, 6.f},  // peaked, long
 };
 
+// G614 (a) timing, KAT's gated attention (H 16, KVH 2, D 256, KV1 layout), random fp16 caches: `bench N` prefills
+// one layer's N rows as the engine's 512-row pieces with PA1 (prefill_attention_kv1_kernel) then PA2, and the
+// crossover table: one pass of M rows ending at 64, 4,096 and N, both kernels. Times by CUDA events (nsys gives the
+// kernel sums); not a correctness check.
+static int bench(int N) {
+    const int H = 16, KVH = 2, D = 256, R = 512, Tmax = N;
+    const float scale = 1.f / 16.f;
+    std::mt19937 rng(614);
+    std::normal_distribution<float> nd(0.f, 1.f);
+    std::vector<__half> kc((size_t)KVH * Tmax * D), vc(kc.size()), q((size_t)R * H * D);
+    for (auto& x : kc) x = __float2half(nd(rng) * 1.5f);
+    for (auto& x : vc) x = __float2half(nd(rng));
+    for (auto& x : q) x = __float2half(nd(rng));
+    std::vector<int64_t> slot(R, 0), pos(R);
+    __half *dq = dev(q), *dk = dev(kc), *dv = dev(vc), *o;
+    int64_t *ds = dev(slot), *dp;
+    CK(cudaMalloc(&dp, R * sizeof(int64_t)));
+    CK(cudaMalloc(&o, q.size() * 2));
+    cudaEvent_t a, b;
+    CK(cudaEventCreate(&a)); CK(cudaEventCreate(&b));
+    auto pass = [&](int kernel, int p0, int M) {
+        for (int i = 0; i < M; ++i) pos[i] = p0 + i;
+        CK(cudaMemcpy(dp, pos.data(), M * sizeof(int64_t), cudaMemcpyHostToDevice));
+        if (kernel == 2) {
+            if (!launch_prefill_attention_pa2(dq, dk, dv, ds, dp, o, M, H, KVH, Tmax, D, scale, 0, 0.f, true, true, 0))
+                { printf("PA2 refused M %d\n", M); exit(1); }
+        } else {
+            launch_prefill_attention_kv1(dq, dk, dv, ds, dp, o, M, H, KVH, Tmax, D, scale, 0, 0.f, 0);
+        }
+    };
+    auto timed = [&](int kernel, int p0, int M) {  // ms of one pass, the second of two launches
+        pass(kernel, p0, M);
+        CK(cudaEventRecord(a));
+        pass(kernel, p0, M);
+        CK(cudaEventRecord(b));
+        CK(cudaEventSynchronize(b));
+        float ms = 0.f;
+        CK(cudaEventElapsedTime(&ms, a, b));
+        return ms;
+    };
+    for (int kernel : {1, 2}) {
+        float total = 0.f;
+        for (int p0 = 0; p0 < N; p0 += R) {
+            const int M = std::min(R, N - p0);
+            for (int i = 0; i < M; ++i) pos[i] = p0 + i;
+            CK(cudaMemcpy(dp, pos.data(), M * sizeof(int64_t), cudaMemcpyHostToDevice));
+            CK(cudaEventRecord(a));
+            pass(kernel, p0, M);
+            CK(cudaEventRecord(b));
+            CK(cudaEventSynchronize(b));
+            float ms = 0.f;
+            CK(cudaEventElapsedTime(&ms, a, b));
+            total += ms;
+        }
+        const double macs = 2.0 * H * D * ((double)N * (N + 1) / 2);
+        printf("bench N %d %s: one layer %.1f ms, %.3g MAC/s\n", N, kernel == 2 ? "PA2" : "PA1", total,
+               macs / (total * 1e-3));
+    }
+    for (int end : {64, 4096, N})
+        for (int M : {17, 24, 32, 48, 64, 128, 512}) {
+            if (M > end || end > N) continue;  // the cache holds N positions
+            const float t1 = timed(1, end - M, M), t2 = timed(2, end - M, M);
+            printf("cross end %d M %d: PA1 %.3f ms, PA2 %.3f ms, PA2/PA1 %.3f\n", end, M, t1, t2, t2 / t1);
+        }
+    return 0;
+}
+
 int main(int argc, char** argv) {
+    if (argc > 2 && !strcmp(argv[1], "bench")) return bench(atoi(argv[2]));
     std::mt19937 rng(20261025);
     const bool oracle = argc > 1 && !strcmp(argv[1], "oracle");
     const bool bpts_only = oracle || (argc > 1 && !strcmp(argv[1], "bpts"));
@@ -168,6 +266,15 @@ int main(int argc, char** argv) {
         {12, 2, 128, 77, 150, 240, true, 0.f},  // N1: G = 6 does not divide 64 (Qwen2.5-1.5B), padding vectors
         {12, 2, 128, 40, 0, 64, false, 0.f},    // G = 6, plain layout
         {14, 2, 64, 45, 70, 130, true, 0.f},    // G = 7, D = 64
+        // G614 (a): D = 256, KAT's gated attention (16 heads, 2 KV heads); key lengths 1 .. 47 / 48 / 512 / 4,096
+        {16, 2, 256, 47, 0, 47, true, 0.f},
+        {16, 2, 256, 48, 0, 48, true, 0.f},
+        {16, 2, 256, 17, 0, 64, false, 0.f},     // the smallest pass, plain layout
+        {16, 2, 256, 512, 0, 512, true, 0.f},    // a whole 512-row piece
+        {16, 2, 256, 77, 150, 240, true, 0.f},   // ragged rows, key tile crossings
+        {16, 2, 256, 48, 5, 60, true, 30.f},     // softcap
+        {16, 2, 256, 64, 4032, 4096, true, 0.f},  // the last rows of a 4,096 cache
+        {16, 2, 256, 65, 4031, 4096, true, 0.f, 6.f},  // peaked, ends at Tmax
     };
     int bad = 0, n = 0;
     double w2 = 0, w1 = 0;

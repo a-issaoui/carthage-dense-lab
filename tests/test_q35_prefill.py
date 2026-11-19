@@ -1,11 +1,13 @@
 """N35 stage 5, package P2 (research/n5/plans/2026-11-18_kat_stage5_native_prefill.md, P2 and review rounds 1 and 2):
-canonical cuts and the row-invariance record of the qwen3_5_moe prefill, on two fixtures of tests/q35_dn.py's family
+canonical cuts and the row-invariance record of the qwen3_5_moe prefill, on three fixtures of tests/q35_dn.py's family
 (Gated DeltaNet, gated attention, Gated DeltaNet; a gated shared expert in every layer), converted with a RoPE table
 long enough for passes of R = 512 rows:
 
   tiny   tests/q35_dn.py TINY (hidden 256): the fixture the kernel reference (tests/q35_model_ref.py) is held on
   wide   hidden 1,024, head and DeltaNet dims 128 as KAT's, 8 experts (N5 G545: GEMV and GEMM round differently on it;
          a 48-row pass on the batched expert path changes a token against its sub-chunks)
+  katt   tiny with KAT's gated attention (16 heads over 2 KV heads, head dim 256, 64 rotated): its passes above 16
+         rows take PA2 (G614 a), whose row bytes depend on the row's position and the cache only, so the classes hold
 
 What a row's bytes depend on, measured here on both: the class of the pass it runs in, and nothing else of that pass.
 
@@ -14,6 +16,10 @@ What a row's bytes depend on, measured here on both: the class of the pass it ru
   mid     17..47 rows: the mixers' projections on the GEMM (mixer.deltanet, mixer.attention), the experts in 16-row
           sub-chunks (moe.subchunk16)
   batch   48 rows or more (CARTHAGE_MOE_BATCH_MIN): the GEMM, and the experts on moe.batch_path
+
+Since N5 G614 b a row's class also says whether the DeltaNet step took it chunk-parallel: its chunk of the absolute
+grid of dn_chunk(model) positions lay whole in its pass (kernels/carthage_deltanet.cu dn_chunk_kernel); the other rows take
+the serial step. An R-row piece at a multiple of R is all whole chunks.
 
 Two passes of the same class give a row the same bytes whatever their sizes, cuts, positions or groups (T2, T3 and the
 split matrix of review round 2 item 5: R - 1, R, R + 1, threshold - 1, threshold, threshold + 1, an odd tail, 2R and a
@@ -40,10 +46,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import pytest
+import torch
 
 import q35_dn
 from q35_model_ref import ModelRef
-from test_native_q35_tiny import environment, line, moe_streams, reference
+from test_native_q35_tiny import LOGITS_REL, environment, line, moe_streams, reference
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -55,10 +62,15 @@ CHILD = ROOT / "tests/q35_serving_child.py"
 P12 = ROOT / "research/n5/results/n35/p12"
 R = 512  # the C ABI's FRESH_CHUNK and the session's largest pass (max_rows_): the shipped piece
 THRESHOLD = moe.BATCH_MIN  # 48: engine.h moe_batch_min_
+# the DeltaNet step's chunk lengths (kernels/carthage_deltanet.cu dn_chunk_rows: of these, the one with more resident
+# blocks per SM on the device): a model's own is dn_chunk(model), the extension's answer for its geometry
+DN_CHUNKS = (16, 32)
+GRID = 32  # a multiple of every DN_CHUNKS entry: a cut at a multiple of it is on the grid whatever the device's
 LONG = 1664  # the fixtures' RoPE table and every engine's max_len: three pieces of R, a tail and the decoded tokens
 TOKENS = 9
 WIDE = dataclasses.replace(q35_dn.TINY, hidden=1024, heads=8, kv_heads=2, head_dim=128, inter=512, experts=8,
                            key_heads=4, value_heads=8, key_dim=128, value_dim=128, vocab=256)
+KATT = dataclasses.replace(q35_dn.TINY, heads=16, kv_heads=2, head_dim=256)
 Run = Dict[str, Any]
 
 
@@ -78,7 +90,12 @@ def wide(tmp_path_factory) -> Path:
     return build(tmp_path_factory.mktemp("q35wide"), WIDE)
 
 
-@pytest.fixture(scope="module", params=["tiny", "wide"])
+@pytest.fixture(scope="module")
+def katt(tmp_path_factory) -> Path:
+    return build(tmp_path_factory.mktemp("q35katt"), KATT)
+
+
+@pytest.fixture(scope="module", params=["tiny", "wide", "katt"])
 def model(request) -> Path:
     return request.getfixturevalue(request.param)
 
@@ -135,9 +152,27 @@ def kind(rows: int, threshold: int = THRESHOLD) -> str:
     return "row" if rows <= moe.GEMV_MAXM else "mid" if rows < threshold else "batch"
 
 
-def classes(schedule: Sequence[Tuple[int, int]]) -> List[str]:
-    """Every row's class under a schedule of (position, rows) passes, in position order."""
-    return [kind(n) for _, n in sorted(schedule) for _ in range(n)]
+def dn_chunk(model: Path) -> int:
+    """The engine's chunk length for the model's DeltaNet geometry on this device (the extension's dn_chunk_rows)."""
+    import carthage_qlinear as ext
+    from q35_tiny import Cbin
+    g = Cbin(model).config
+    c = ext.dn_chunk_rows(g["dn_key_heads"], g["dn_key_dim"], g["dn_value_heads"], g["dn_value_dim"])
+    assert c in DN_CHUNKS, c
+    return c
+
+
+def classes(schedule: Sequence[Tuple[int, int]], chunk: int) -> List[Tuple[str, bool]]:
+    """Every row's class under a schedule of (position, rows) passes, in position order: its pass's kind, and whether
+    the DeltaNet step took it chunk-parallel (N5 G614 b: its grid chunk [floor(p / chunk) chunk, + chunk) of the
+    absolute grid lies whole in its pass, and the pass is not of the row class; every other row takes the serial
+    step)."""
+    out = []
+    for at, n in sorted(schedule):
+        for p in range(at, at + n):
+            first = p // chunk * chunk
+            out.append((kind(n), chunk > 0 and kind(n) != "row" and first >= at and first + chunk <= at + n))
+    return out
 
 
 def schedule(n: int, cuts: Sequence[int], chunk: int = R) -> List[Tuple[int, int]]:
@@ -331,13 +366,67 @@ def test_a_split_combine_is_seen_in_the_state(tiny):
     assert split["state"] != got["state"] and split["tok"] == got["tok"]
 
 
+# ---------------------------------------- G614 (a): PA2 at head dim 256, the gated attention's passes above 16 rows
+
+KATT_PASSES = {"mid_40": 40, "batch_512": R}
+
+
+@pytest.mark.parametrize("rows", KATT_PASSES.values(), ids=KATT_PASSES.keys())
+def test_katt_passes_equal_the_reference_with_pa2(katt, rows):
+    """Level A on KAT's attention shape: one pass of 40 or 512 rows equals tests/q35_model_ref.py, whose attention
+    takes PA2 where the engine does, in tokens, logits and state."""
+    ids = ids_of(katt, rows)
+    got = as_reference(session(katt, [line(ids, TOKENS)])[0])
+    assert got == reference(ModelRef(katt, LONG), [ids], tokens=TOKENS)[0]
+
+
+@pytest.mark.parametrize("rows", KATT_PASSES.values(), ids=KATT_PASSES.keys())
+def test_katt_pa2_against_pa1_tokens_equal_logits_within_the_bound(katt, rows):
+    """The reassociation: CARTHAGE_PA2=0 (PA1, the decode kernel's arithmetic) against the default gives the same
+    tokens; each arm equals tests/q35_model_ref.py in that arm byte for byte (tokens, logits and the kv digest), and
+    there the difference starts at the attention layer's output: every attention layer's K / V (written before its
+    attention) and every DeltaNet layer before the first attention layer keep every byte, and a DeltaNet layer after
+    it does not (PA2 is taken; the kv digest also holds the DeltaNet state and window, so it is no witness by itself). On
+    the reference fed the same tokens every row's logits are within LOGITS_REL of the largest
+    (tests/test_native_q35_tiny.py: the family's reassociation bound at a mixer). The logits digest is a witness only
+    where the arms' bytes differ: at 40 rows it must; with the chunked DeltaNet step (G614 b) the 512-row pass's
+    logits bytes are equal in both arms, in the engine and on the reference alike [measured, 2026-11-19]."""
+    ids = ids_of(katt, rows)
+    on = session(katt, [line(ids, TOKENS)])[0]
+    off = session(katt, [line(ids, TOKENS)], CARTHAGE_PA2="0")[0]
+    assert on["tok"] == off["tok"]
+    if rows == KATT_PASSES["mid_40"]:
+        assert on["logits"] != off["logits"]
+    ref_on, ref_off = ModelRef(katt, LONG), ModelRef(katt, LONG, pa2=False)
+    assert as_reference(on) == reference(ref_on, [ids], tokens=TOKENS)[0]
+    assert as_reference(off) == reference(ref_off, [ids], tokens=TOKENS)[0]
+    assert ref_on.len == ref_off.len and set(ref_on.kc) == set(ref_off.kc)
+    n, first_att = ref_on.len, min(ref_on.kc)
+    for li in ref_on.kc:  # this fixture's one attention layer writes its K / V before its attention
+        assert torch.equal(ref_on.kc[li][:, :, :n], ref_off.kc[li][:, :, :n])
+        assert torch.equal(ref_on.vc[li][:, :, :n], ref_off.vc[li][:, :, :n])
+
+    def dn_equal(li: int) -> bool:
+        return all(torch.equal(getattr(ref_on.dn, t)[li], getattr(ref_off.dn, t)[li]) for t in ("S", "win"))
+    before = [li for li in ref_on.dn.layers if li < first_att]
+    after = [li for li in ref_on.dn.layers if li > first_att]
+    assert before and after
+    assert all(dn_equal(li) for li in before), "the arms differ before the attention layer: not PA2 alone"
+    assert not all(dn_equal(li) for li in after), "nothing after the attention layer moved: PA2 not taken"
+    _, a = reference(ModelRef(katt, LONG), [ids], tokens=TOKENS)
+    _, b = reference(ModelRef(katt, LONG, pa2=False), [ids], forced=on["tok"], tokens=TOKENS)
+    worst = max(float((x.float() - y.float()).abs().max()) / float(y.float().abs().max()) for x, y in zip(a, b, strict=True))
+    print(f"katt {rows} rows: PA2 vs PA1 logits, largest |difference| / largest |logit| = {worst:.3g} [measured]")
+    assert worst <= LOGITS_REL
+
+
 # ------------------------------------- T3 / T4 and round 2 item 5: the split matrix against the one-shot prefill
 
 
 SPLIT_N = 2 * R + 77  # an odd tail of 77 rows
 SPLITS = {"R-1": [R - 1], "R": [R], "R+1": [R + 1], "threshold-1": [THRESHOLD - 1], "threshold": [THRESHOLD],
           "threshold+1": [THRESHOLD + 1], "2R": [2 * R], "odd": [R + 89], "mid_tail": [2 * R - 24],
-          "two_cuts": [THRESHOLD + 1, R + 89]}
+          "two_cuts": [THRESHOLD + 1, R + 89], "grid": [R + 4 * GRID], "grid_two": [3 * GRID, R + 5 * GRID]}
 
 
 @pytest.fixture(scope="module")
@@ -345,56 +434,138 @@ def one_shot(model) -> Run:
     return session(model, [line(ids_of(model, SPLIT_N), TOKENS)])[0]
 
 
+@pytest.fixture(scope="module")
+def mref(model) -> ModelRef:
+    """The kernel reference with the engine's DeltaNet selection (chunked on the pass's positions)."""
+    return ModelRef(model, LONG)
+
+
+def matched(ref: ModelRef, model: Path, n: int, cuts: Sequence[int], tokens: int = TOKENS) -> Run:
+    """The reference fed split()'s exact pass schedule (schedule(n, cuts)): the same passes at the same positions, so
+    the same pass kinds and chunk flags; in test_native_q35_tiny.reference's form, as as_reference(split(..))."""
+    ids = ids_of(model, n)
+    return reference(ref, [ids[a:a + k] for a, k in schedule(n, cuts)], tokens=tokens)[0]
+
+
 @pytest.mark.parametrize("cuts", SPLITS.values(), ids=SPLITS.keys())
-def test_split_matrix_in_place_equals_one_shot_exactly_when_every_row_keeps_its_class(model, one_shot, cuts):
-    """Each cut as an in-place continuation (align = true). Equal to the one-shot prefill in tokens, logits and state
-    if and only if every row runs in a pass of the same class in both schedules: the cut alone never moves a byte
-    (T3: the prefix of R or 2R rows, then the rest, equals the fresh prefill); a class change always does (T4)."""
+def test_split_matrix_in_place_equals_one_shot_exactly_when_every_row_keeps_its_class(model, one_shot, mref, cuts):
+    """Each cut as an in-place continuation (align = true). Every run equals the reference fed the same pass
+    schedule (matched: the same kinds and chunk flags) in tokens, logits and state, byte for byte. Equal to the
+    one-shot prefill whenever every row keeps its class in both schedules: the cut alone never moves a byte (T3:
+    the prefix of R or 2R rows, then the rest, equals the fresh prefill); a change of a pass's kind always does (T4).
+    A change of the chunk flags alone (G614 b: a grid chunk cut off, so walked serially) is held by the matched
+    reference only: those rows' serial and chunked reads differ by fp32 roundings that the fp16 rows mostly absorb
+    and the state decays before the prompt ends, so the one-shot's digests may or may not move [measured: R + 89,
+    threshold + 1 and both cuts equal the one-shot on the tiny model]."""
     ids = ids_of(model, SPLIT_N)
-    same = classes(schedule(SPLIT_N, cuts)) == classes(schedule(SPLIT_N, []))
+    C = dn_chunk(model)
+    now, one = classes(schedule(SPLIT_N, cuts), C), classes(schedule(SPLIT_N, []), C)
     got = split(model, ids, cuts)
-    assert (got == one_shot) == same, (cuts, same, got, one_shot)
-    if not same:
-        assert got["state"] != one_shot["state"]
+    assert as_reference(got) == matched(mref, model, SPLIT_N, cuts), cuts
+    if now == one:
+        assert got == one_shot, (cuts, got, one_shot)
+    elif [k for k, _ in now] != [k for k, _ in one]:
+        assert got["state"] != one_shot["state"], cuts
 
 
-def test_the_split_matrix_holds_both_outcomes():
-    """The matrix is not one-sided: the cuts at R, 2R and around the threshold keep every class, R - 1, R + 1,
-    threshold - 1 and the cut that leaves a 24-row aligned piece do not."""
-    keep = {k for k, c in SPLITS.items() if classes(schedule(SPLIT_N, c)) == classes(schedule(SPLIT_N, []))}
-    assert keep == {"R", "2R", "threshold", "threshold+1", "odd", "two_cuts"}, keep
+@pytest.mark.parametrize("chunk", DN_CHUNKS)
+def test_the_split_matrix_holds_both_outcomes(chunk):
+    """The matrix is not one-sided, at either chunk length: the cuts at R, 2R and on the DeltaNet step's chunk grid
+    keep every class (the threshold, 48, is a grid point at a chunk of 16, not of 32); R - 1, R + 1, threshold - 1
+    and the cut that leaves a 24-row aligned piece do not, and since G614 b neither do the cuts off the grid
+    (threshold + 1, R + 89): they move a grid chunk to the serial step."""
+    keep = {k for k, c in SPLITS.items()
+            if classes(schedule(SPLIT_N, c), chunk) == classes(schedule(SPLIT_N, []), chunk)}
+    assert keep == {"R", "2R", "grid", "grid_two"} | ({"threshold"} if THRESHOLD % chunk == 0 else set()), keep
+    pass_kinds = lambda sch: [k for k, _ in classes(sch, chunk)]  # noqa: E731
+    assert {k for k, c in SPLITS.items() if pass_kinds(schedule(SPLIT_N, c)) == pass_kinds(schedule(SPLIT_N, []))} \
+        == keep | {"threshold", "threshold+1", "odd", "two_cuts"}
     # T3's mutant, relative cuts on the continuation: it would put the 101 rows after row 1,000 in one batched pass,
     # and the matrix (which measures the aligned engine part from the one-shot there) would then fail at mid_tail
     relative = [p for a, b in ((0, 2 * R - 24), (2 * R - 24, SPLIT_N)) for p in pieces(a, b - a, align=False)]
-    assert classes(relative) == classes(schedule(SPLIT_N, [])) != classes(schedule(SPLIT_N, SPLITS["mid_tail"]))
+    assert pass_kinds(relative) == pass_kinds(schedule(SPLIT_N, [])) != pass_kinds(schedule(SPLIT_N, SPLITS["mid_tail"]))
 
 
 MID_N = 40
 
 
-@pytest.mark.parametrize("cuts", [[17], [20], [16, 32]], ids=["17+23", "20+20", "16+16+8"])
-def test_the_mid_class_is_cut_invariant_and_parts_from_the_row_class(model, cuts):
-    """40 rows: in two mid-class calls equal to one 40-row pass; a cut that leaves a pass of at most 16 rows is
-    another class and parts from it."""
-    ids = ids_of(model, MID_N)
-    one = split(model, ids, [])
-    same = classes(schedule(MID_N, cuts)) == classes(schedule(MID_N, []))
-    assert (split(model, ids, cuts) == one) == same
-    assert same == (cuts != [16, 32])
+def test_the_mid_class_is_cut_invariant_and_parts_from_the_row_class(model, mref):
+    """40 rows: two mid-class calls of 17 + 23 and 20 + 20 rows hold the same whole chunks of the DeltaNet step's grid
+    (rows 0..15 at a chunk of 16, none at 32) and equal each other; the one 40-row pass also takes rows 16..31 (or
+    0..31) as a chunk (G614 b): another class by its chunk flags only, held by the matched reference (every run
+    equals it byte for byte; test_split_matrix_...'s docstring). The cut that leaves a pass of at most 16 rows is
+    another kind and parts from all of them."""
+    ids, C = ids_of(model, MID_N), dn_chunk(model)
+    runs = {tuple(c): split(model, ids, c) for c in ([], [17], [20], [16, 32])}
+    for c, run in runs.items():
+        assert as_reference(run) == matched(mref, model, MID_N, list(c)), c
+    kinds = {c: [k for k, _ in classes(schedule(MID_N, list(c)), C)] for c in runs}
+    assert kinds[()] == kinds[(17,)] == kinds[(20,)] != kinds[(16, 32)]
+    assert classes(schedule(MID_N, [17]), C) == classes(schedule(MID_N, [20]), C) != classes(schedule(MID_N, []), C)
+    assert runs[(17,)] == runs[(20,)]
+    assert all(runs[(16, 32)]["state"] != runs[c]["state"] for c in ((), (17,), (20,)))
+
+
+GRID_N = 640
+
+
+def test_the_chunk_grid_is_absolute(model, mref):
+    """A continuation off the grid (100 rows, then the rest): the step's chunks stay on the absolute grid of
+    dn_chunk(model) positions, so a second cut at 192 (a grid point at 16 and 32) leaves every row's class and every
+    byte; a cut at 200 (off it) moves the chunk at 192 to the serial step (another class). Each of the three runs
+    equals the reference fed its schedule byte for byte, the off-grid continuation included (the engine's positions
+    on a pass that starts off the grid). A grid counted from each pass's first row would move chunks at 192 too.
+    The kernel-level twin, where the moved chunk shows in every byte, is tests/test_q35_deltanet_chunked.py
+    test_the_chunk_grid_is_absolute_in_the_kernel."""
+    ids, C = ids_of(model, GRID_N), dn_chunk(model)
+    base, on, off = ([100], [100, 192], [100, 200])
+    assert classes(schedule(GRID_N, on), C) == classes(schedule(GRID_N, base), C) != classes(schedule(GRID_N, off), C)
+    assert any(a % C for a, _ in schedule(GRID_N, on))  # not every pass starts on the grid: a real test
+    runs = {tuple(c): split(model, ids, c) for c in (base, on, off)}
+    for c, run in runs.items():
+        assert as_reference(run) == matched(mref, model, GRID_N, list(c)), c
+    assert runs[tuple(on)] == runs[tuple(base)]
+
+
+def test_a_split_inside_the_first_chunk_is_not_canonical(model, mref):
+    """Rejected by design (Codex G614 b round 2): R rows cut as 8 + (R - 8) leave the first grid chunk out of both
+    passes, so it is walked serially and the state at R differs from the one-pass run's. Stage 5's canonical rule
+    (research/n5/plans/2026-11-18_kat_stage5_native_prefill.md, review round 1, item 1): a row's result depends on
+    its class only, and the class includes whether its grid chunk lay whole in its pass; the served path (stage 6 reuse) prefills from a
+    multiple of R, where every chunk is whole but the tail's. The difference is exactly the one the class rule
+    predicts: rows 0..7 in the row class, rows 8..C - 1 batched and serial, the rest chunked, and the state at R (the
+    prompt pass alone: one token) equal byte for byte to the reference fed that schedule, as the one-pass run equals
+    its own."""
+    ids, C = ids_of(model, R), dn_chunk(model)
+    one, cut = split(model, ids, [], tokens=1), split(model, ids, [8], tokens=1)
+    assert classes(schedule(R, []), C) == [("batch", True)] * R
+    assert classes(schedule(R, [8]), C) == [("row", False)] * 8 + [("batch", False)] * (C - 8) \
+        + [("batch", True)] * (R - C)
+    assert cut["state"] != one["state"]
+    assert as_reference(cut) == matched(mref, model, R, [8], tokens=1)
+    assert as_reference(one) == matched(mref, model, R, [], tokens=1)
+
+
+def test_the_chunk_length_is_the_extensions(model):
+    """dn_chunk(model), which the class rule above uses, is one of the lengths the kernel has (DN_CHUNKS) and the
+    same in every query (stable per device and geometry)."""
+    assert dn_chunk(model) == dn_chunk(model) in DN_CHUNKS
 
 
 @pytest.mark.parametrize("rows", [THRESHOLD, 100])
 def test_the_batched_expert_path_is_reassociation_against_its_sub_chunks(model, rows):
     """moe.batch_path against moe.subchunk16 on the same pass (CARTHAGE_MOE_BATCH_MIN above it): the state and the
-    logits differ; on the wide fixture a 48-row pass also changes a decoded token."""
+    logits differ (asserted on both fixtures and both sizes). Before G614 b a 48-row pass on the wide fixture also
+    changed a decoded token; that assertion is dropped because the token sat at a near tie: on the reference with the
+    serial step, decoded steps 6 and 7 have top-2 margins of 1.7e-2 and 8.6e-3 of the largest logit, at or below the
+    1.1-1.7e-2 that a reassociation of the DeltaNet step alone moves the logits by [measured, 2026-11-18]. With the
+    chunked step the batched and sub-chunk paths now give the same 9 tokens there; their logits still differ."""
     ids = ids_of(model, rows)
     err: List[str] = []
     batched = session(model, [line(ids, TOKENS)], stderr=err)[0]
     sub = session(model, [line(ids, TOKENS)], stderr=err, CARTHAGE_MOE_BATCH_MIN=str(rows + 1))[0]
     assert [moe_streams(e) for e in err] == [(1, 1), None]
     assert batched["state"] != sub["state"] and batched["logits"] != sub["logits"]
-    if "q35wide" in str(model) and rows == THRESHOLD:
-        assert batched["tok"] != sub["tok"]
 
 
 # ---------------------------------------------- prefill, decode, then extend (round 1 rule 1, round 2 item 5)

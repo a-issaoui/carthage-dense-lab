@@ -1,0 +1,46 @@
+2026-11-19 01:36:42 load 5.75 == N35 levers queue budget 51 min [estimate] plus the quiet-host wait
+2026-11-19 01:36:42 load 5.75    predictions [estimate]: {"off": {"4096": {"ttft_s": 17.74, "tok_s": 32.04}, "24576": {"ttft_s": 188.99, "tok_s": 21.76}}, "on": {"4096": {"ttft_s": 15.45, "tok_s": 32.36}, "24576": {"ttft_s": 122.48, "tok_s": 22.64}}}
+2026-11-19 01:36:43 load 5.75 -- preflight {'lock_held': True, 'binary': (True, 'matches the current source'), 'nsys': '/usr/local/cuda/bin/nsys', 'model_bytes': 18772584960, 'ram_gib': 21.97, 'disk_gb': 65.6, 'gpu_pids': [], 'prompt_ids': 30813}
+2026-11-19 01:36:43 load 5.75    stamp {'git': '94c545a5', 'tracked_changes': 26, 'binary_sha256': 'c9874317689a5e419fbbb02f0bbb0426d916675c3d5f83aba6e10a92e06d27da'}
+2026-11-19 01:36:43 load 5.75 -- warm (budget 2 min [estimate])
+2026-11-19 01:36:43 load 5.75    run gemv_cache: nice -n 19 <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-19 01:37:42 load 3.98    done warm in 59 s; others' CPU 112.91 s (1.92 cores), load [5.75, 3.98]
+2026-11-19 01:37:42 load 3.98 -- levelb_native (budget 11 min [estimate])
+2026-11-19 01:37:42 load 3.98    run levelb_native: nice -n 19 python3 -P <repo-root>/research/n5/results/n35/p11/q35_levelb_native.py native --scratch <scratch>/levelb --tag levers --runs movefn:serve,roman:serve,undo:serve,unique:serve,weekdays:serve,unique:rows
+2026-11-19 01:47:30 load 10.28    done levelb_native in 588 s; others' CPU 306.77 s (0.52 cores), load [3.98, 10.28]
+2026-11-19 01:47:30 load 10.28 -- levelb_score (budget 4 min [estimate])
+2026-11-19 01:47:30 load 10.28    run levelb_score: nice -n 19 python3 -P <repo-root>/research/n5/results/n35/p11/q35_levelb_native.py score --scratch <scratch>/levelb --tag levers
+2026-11-19 01:49:07 load 6.61    done levelb_score in 98 s; others' CPU 46.16 s (0.47 cores), load [10.28, 6.61]
+2026-11-19 01:49:07 load 6.61 -- timed (budget 22 min [estimate])
+2026-11-19 01:50:07 load 2.46    quiet {'quiet': True, 'waited_s': 60, 'load': 2.46, 'busy': []}
+2026-11-19 01:50:07 load 2.46    run timed_0_on: <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-19 01:53:34 load 9.53    on: 4096 ttft 16.26 s tok/s 30.60, 24576 ttft 124.16 s tok/s 21.76; others' CPU {'others_cpu_s': 51.9, 'others_cores': 0.25, 'wall_s': 206.4, 'loadavg': [2.46, 9.53]}
+2026-11-19 01:53:34 load 9.53    run timed_1_off: <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-19 01:58:12 load 10.18    off: 4096 ttft 18.09 s tok/s 29.20, 24576 ttft 189.14 s tok/s 20.99; others' CPU {'others_cpu_s': 61.95, 'others_cores': 0.22, 'wall_s': 278.1, 'loadavg': [9.53, 10.18]}
+2026-11-19 01:58:12 load 10.18    run timed_2_off: <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-19 02:02:47 load 10.20    off: 4096 ttft 18.12 s tok/s 29.24, 24576 ttft 189.18 s tok/s 20.95; others' CPU {'others_cpu_s': 59.29, 'others_cores': 0.22, 'wall_s': 274.8, 'loadavg': [10.18, 10.2]}
+2026-11-19 02:02:47 load 10.20    run timed_3_on: <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-19 02:06:14 load 9.73    on: 4096 ttft 16.34 s tok/s 31.16, 24576 ttft 124.75 s tok/s 21.89; others' CPU {'others_cpu_s': 45.61, 'others_cores': 0.22, 'wall_s': 207.0, 'loadavg': [10.2, 9.73]}
+2026-11-19 02:06:14 load 9.73    done timed in 1027 s; others' CPU 226.06 s (0.22 cores), load [6.61, 9.73]
+2026-11-19 02:06:14 load 9.73 -- drill (budget 10 min [estimate])
+2026-11-19 02:06:14 load 9.73    done drill in 0 s; others' CPU 0.0 s (0.0 cores), load [9.73, 9.73]
+2026-11-19 02:06:14 load 9.73 == verdict done; misses []
+2026-11-19 02:08:07 load 2.68 == N35 levers queue budget 58 min [estimate] plus the quiet-host wait
+2026-11-19 02:08:07 load 2.68    predictions [estimate]: {"off": {"4096": {"ttft_s": 17.74, "tok_s": 32.04}, "24576": {"ttft_s": 188.99, "tok_s": 21.76}}, "on": {"4096": {"ttft_s": 15.45, "tok_s": 32.36}, "24576": {"ttft_s": 122.48, "tok_s": 22.64}}}
+2026-11-19 02:08:07 load 2.68 -- preflight {'lock_held': True, 'binary': (True, 'matches the current source'), 'nsys': '/usr/local/cuda/bin/nsys', 'model_bytes': 18772584960, 'ram_gib': 23.89, 'disk_gb': 56.7, 'gpu_pids': [], 'prompt_ids': 30813}
+2026-11-19 02:08:07 load 2.68    stamp {'git': '94c545a5', 'tracked_changes': 26, 'binary_sha256': 'c9874317689a5e419fbbb02f0bbb0426d916675c3d5f83aba6e10a92e06d27da'}
+2026-11-19 02:08:07 load 2.68 -- warm (budget 2 min [estimate])
+2026-11-19 02:08:07 load 2.68    run gemv_cache: nice -n 19 <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-19 02:08:59 load 2.61    done warm in 52 s; others' CPU 70.06 s (1.34 cores), load [2.68, 2.61]
+2026-11-19 02:08:59 load 2.61 -- as1_check (budget 7 min [estimate])
+2026-11-19 02:08:59 load 2.61    quiet {'quiet': True, 'waited_s': 0, 'load': 2.61, 'busy': []}
+2026-11-19 02:08:59 load 2.61    run timed_0_on: <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-19 02:10:13 load 4.56    on: 4096 ttft 16.32 s tok/s 30.73; others' CPU {'others_cpu_s': 21.94, 'others_cores': 0.3, 'wall_s': 73.2, 'loadavg': [2.61, 4.56]}
+2026-11-19 02:10:13 load 4.56    run timed_1_as1_off: <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-19 02:11:32 load 5.20    as1_off: 4096 ttft 16.26 s tok/s 30.76; others' CPU {'others_cpu_s': 27.66, 'others_cores': 0.35, 'wall_s': 79.5, 'loadavg': [4.56, 5.2]}
+2026-11-19 02:11:32 load 5.20    run timed_2_as1_off: <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-19 02:12:48 load 5.46    as1_off: 4096 ttft 16.24 s tok/s 30.96; others' CPU {'others_cpu_s': 20.74, 'others_cores': 0.27, 'wall_s': 76.2, 'loadavg': [5.2, 5.46]}
+2026-11-19 02:12:48 load 5.46    run timed_3_on: <repo-root>/build/carthage-native session <model> 1 24576 512
+2026-11-19 02:14:05 load 5.35    on: 4096 ttft 16.24 s tok/s 31.00; others' CPU {'others_cpu_s': 22.0, 'others_cores': 0.29, 'wall_s': 76.7, 'loadavg': [5.46, 5.35]}
+2026-11-19 02:14:05 load 5.00    done as1_check in 306 s; others' CPU 92.37 s (0.3 cores), load [2.61, 5.0]
+2026-11-19 02:14:05 load 5.00 == verdict done; misses []

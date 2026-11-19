@@ -44,11 +44,18 @@ def fnv1a64(data: bytes, h: int = FNV_SEED) -> int:
 
 
 class ModelRef:
-    def __init__(self, model: Path, max_len: int, mutant: str = "", mapped: bool = False):
-        """mapped: the file is mapped read-only (the real model: the experts are never held, only the routed slots)."""
+    def __init__(self, model: Path, max_len: int, mutant: str = "", mapped: bool = False, pa2: bool = True,
+                 dn_chunked: bool = True):
+        """mapped: the file is mapped read-only (the real model: the experts are never held, only the routed slots).
+        pa2: the engine's CARTHAGE_PA2 (G614 a: the gated attention's PA2 above 16 rows at head dim 256).
+        dn_chunked: the DeltaNet step takes the engine's selection on the pass's positions (N5 G614 b: a pass's whole
+        grid chunks chunk-parallel); False: every row on the serial step (the pre-G614 engine, tests'
+        reassociation baseline)."""
         import carthage_qlinear as ext
         assert torch.cuda.is_available(), "needs the GPU (ROADMAP rule 8: fail, never skip)"
         self.ext, self.c, self.max_len, self.mutant = ext, Cbin(model, mapped=mapped), max_len, mutant
+        self.pa2 = pa2
+        self.dn_chunked = dn_chunked
         c, g = self.c, self.c.config
         self.types: List[str] = list(g["layer_types"])
         assert set(self.types) <= {"deltanet", "attention"}, self.types
@@ -119,13 +126,14 @@ class ModelRef:
                 pass
             elif self.types[li] == "deltanet":
                 h = self.norm(x, p + "in_norm").cpu()
-                y = self.dn.mix(li, [0] * n, h)["y"].cuda()
+                at = self.len if self.dn_chunked else None
+                y = self.dn.mix(li, [0] * n, h, at)["y"].cuda()
                 if self.mutant == f"double_state:{li}":
-                    self.dn.mix(li, [0] * n, h)
+                    self.dn.mix(li, [0] * n, h, at)
                 x = y if self.mutant == f"no_residual:{li}" else (x.float() + y.float()).half()
             else:
                 x = self.attn.gated_attention(self.aw[li], x, 0, self.len, self.kc[li], self.vc[li], self.cos, self.sin,
-                                              self.heads, self.eps, self.dim ** -0.5)[2]
+                                              self.heads, self.eps, self.dim ** -0.5, self.pa2)[2]
             self.note(f"{li}.mixer", x)
             hm = self.norm(x, p + "post_norm")
             if self.mutant == "stale_group" and n > 1:

@@ -1,0 +1,982 @@
+{
+ "what": "N35 KAT levers AS1 (G613), PA2 (G614 a), dnchunk (G614 b) on the real file: Level B gate and an interleaved TTFT / decode A/B, predicted vs measured",
+ "dry_run": false,
+ "date": "2026-11-19",
+ "prompts": {
+  "4096": 4031,
+  "24576": 24447
+ },
+ "arms": {
+  "on": {},
+  "off": {
+   "CARTHAGE_PA2": "0",
+   "CARTHAGE_AS1": "0"
+  }
+ },
+ "order": [
+  "on",
+  "off",
+  "off",
+  "on"
+ ],
+ "no_switch": "dnchunk (mixer.deltanet.chunked, G614 b) has no off switch (dispatch.json knob env null): it runs in both arms; its effect is ON or OFF against P12's committed baseline (binary de08bc4e, 2026-11-18), which also carries every other change since that binary",
+ "budget_min": {
+  "preflight": 1,
+  "warm": 2,
+  "levelb_native": 11,
+  "levelb_score": 4,
+  "timed": 22,
+  "drill": 10,
+  "verdict": 1
+ },
+ "kernel_inputs": {
+  "pa2_ms_per_layer": {
+   "4096": {
+    "pa1": 333.0,
+    "pa2": 97.0,
+    "rows": 4096
+   },
+   "24576": {
+    "pa1": 9988.0,
+    "pa2": 3337.0,
+    "rows": 24448
+   }
+  },
+  "attn_layers": 10,
+  "dn_all_layers_s": {
+   "4096": {
+    "serial": 4.76,
+    "chunked": 1.22
+   },
+   "24576": {
+    "serial": 26.2,
+    "chunked": 6.76
+   }
+  },
+  "as1_attention_ratio": 0.845,
+  "decode_attention_ms": {
+   "4096": 1.997,
+   "24576": 11.476
+  }
+ },
+ "predictions": {
+  "label": "estimate: P12 measured (binary de08bc4e) less the levers' measured kernel savings",
+  "baseline_p12": {
+   "4096": {
+    "ttft_s": 21.279325,
+    "tok_s": 32.04
+   },
+   "24576": {
+    "ttft_s": 208.425245,
+    "tok_s": 21.76
+   }
+  },
+  "off": {
+   "4096": {
+    "ttft_s": 17.74,
+    "tok_s": 32.04
+   },
+   "24576": {
+    "ttft_s": 188.99,
+    "tok_s": 21.76
+   }
+  },
+  "on": {
+   "4096": {
+    "ttft_s": 15.45,
+    "tok_s": 32.36
+   },
+   "24576": {
+    "ttft_s": 122.48,
+    "tok_s": 22.64
+   }
+  },
+  "savings_s": {
+   "4096": {
+    "pa2": 2.29,
+    "dnchunk": 3.54,
+    "as1_ms_per_token": 0.31
+   },
+   "24576": {
+    "pa2": 66.5,
+    "dnchunk": 19.44,
+    "as1_ms_per_token": 1.779
+   }
+  }
+ },
+ "labels": {
+  "estimate": "the predictions (P12 measured less the levers' measured kernel savings) and the budget",
+  "measured": "this run",
+  "calc": "none in this record"
+ },
+ "steps": [
+  {
+   "step": "preflight",
+   "loadavg": 5.75,
+   "probe": {
+    "lock_held": true,
+    "binary": [
+     true,
+     "matches the current source"
+    ],
+    "nsys": "/usr/local/cuda/bin/nsys",
+    "model_bytes": 18772584960,
+    "ram_gib": 21.97,
+    "disk_gb": 65.6,
+    "gpu_pids": [],
+    "prompt_ids": 30813
+   }
+  },
+  {
+   "step": "warm",
+   "seconds": 58.9,
+   "budget_min": 2,
+   "result": {
+    "ram_before": {
+     "ram_gib": 21.94,
+     "waited_s": 0
+    },
+    "gemv_tune": {
+     "timed_shapes": 5,
+     "timed_band8_shapes": 5,
+     "cached_lines": 0,
+     "failed_shapes": 0,
+     "launches": 730,
+     "event_syncs": 665,
+     "stream_syncs": 10,
+     "memset_async": 3,
+     "instances": {
+      "4:4096:2048:128": 1,
+      "4:248320:2048:128": 1,
+      "4:2048:4096:128": 1,
+      "4:512:2048:128": 1,
+      "8:512:2048:128": 1
+     },
+     "instances_assumed": [
+      "4:4096:2048:128",
+      "4:248320:2048:128",
+      "4:2048:4096:128",
+      "4:512:2048:128",
+      "8:512:2048:128"
+     ]
+    },
+    "seconds": 58.9
+   },
+   "others_cpu_s": 112.91,
+   "others_cores": 1.92,
+   "wall_s": 58.9,
+   "loadavg": [
+    5.75,
+    3.98
+   ]
+  },
+  {
+   "step": "levelb_native",
+   "seconds": 587.9,
+   "budget_min": 11,
+   "result": {
+    "ram_before": {
+     "ram_gib": 23.53,
+     "waited_s": 0
+    },
+    "runs": "movefn:serve,roman:serve,undo:serve,unique:serve,weekdays:serve,unique:rows",
+    "tag": "levers",
+    "seconds": 587.9
+   },
+   "others_cpu_s": 306.77,
+   "others_cores": 0.52,
+   "wall_s": 587.9,
+   "loadavg": [
+    3.98,
+    10.28
+   ]
+  },
+  {
+   "step": "levelb_score",
+   "seconds": 97.7,
+   "budget_min": 4,
+   "result": {
+    "seconds": 97.6,
+    "passes": true
+   },
+   "others_cpu_s": 46.16,
+   "others_cores": 0.47,
+   "wall_s": 97.6,
+   "loadavg": [
+    10.28,
+    6.61
+   ]
+  },
+  {
+   "step": "timed",
+   "seconds": 1026.5,
+   "budget_min": 22,
+   "result": {
+    "quiet": true,
+    "visits": 4
+   },
+   "others_cpu_s": 226.06,
+   "others_cores": 0.22,
+   "wall_s": 1026.5,
+   "loadavg": [
+    6.61,
+    9.73
+   ]
+  },
+  {
+   "step": "drill",
+   "seconds": 0.0,
+   "budget_min": 10,
+   "result": {
+    "skipped": "no TTFT miss over 15%"
+   },
+   "others_cpu_s": 0.0,
+   "others_cores": 0.0,
+   "wall_s": 0.0,
+   "loadavg": [
+    9.73,
+    9.73
+   ]
+  },
+  {
+   "step": "verdict",
+   "loadavg": 9.73
+  }
+ ],
+ "commands": [
+  {
+   "tag": "gemv_cache",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 360
+  },
+  {
+   "tag": "levelb_native",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "python3",
+    "-P",
+    "<repo-root>/research/n5/results/n35/p11/q35_levelb_native.py",
+    "native",
+    "--scratch",
+    "<scratch>/levelb",
+    "--tag",
+    "levers",
+    "--runs",
+    "movefn:serve,roman:serve,undo:serve,unique:serve,weekdays:serve,unique:rows"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 1980
+  },
+  {
+   "tag": "levelb_score",
+   "cmd": [
+    "nice",
+    "-n",
+    "19",
+    "python3",
+    "-P",
+    "<repo-root>/research/n5/results/n35/p11/q35_levelb_native.py",
+    "score",
+    "--scratch",
+    "<scratch>/levelb",
+    "--tag",
+    "levers"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1"
+   },
+   "killed_after_s": 720
+  },
+  {
+   "tag": "timed_0_on",
+   "cmd": [
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1",
+    "CARTHAGE_EXPERT_GPU_MB": "auto",
+    "CARTHAGE_TEST_EXPERT_FIT_MIB": "1690"
+   },
+   "killed_after_s": 1320
+  },
+  {
+   "tag": "timed_1_off",
+   "cmd": [
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1",
+    "CARTHAGE_EXPERT_GPU_MB": "auto",
+    "CARTHAGE_TEST_EXPERT_FIT_MIB": "1690",
+    "CARTHAGE_PA2": "0",
+    "CARTHAGE_AS1": "0"
+   },
+   "killed_after_s": 1320
+  },
+  {
+   "tag": "timed_2_off",
+   "cmd": [
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1",
+    "CARTHAGE_EXPERT_GPU_MB": "auto",
+    "CARTHAGE_TEST_EXPERT_FIT_MIB": "1690",
+    "CARTHAGE_PA2": "0",
+    "CARTHAGE_AS1": "0"
+   },
+   "killed_after_s": 1320
+  },
+  {
+   "tag": "timed_3_on",
+   "cmd": [
+    "<repo-root>/build/carthage-native",
+    "session",
+    "<model>",
+    "1",
+    "24576",
+    "512"
+   ],
+   "env": {
+    "CARTHAGE_Q35_LAYOUT": "1",
+    "CARTHAGE_EXPERT_GPU_MB": "auto",
+    "CARTHAGE_TEST_EXPERT_FIT_MIB": "1690"
+   },
+   "killed_after_s": 1320
+  }
+ ],
+ "stamp": {
+  "git": "94c545a5",
+  "tracked_changes": 26,
+  "binary_sha256": "c9874317689a5e419fbbb02f0bbb0426d916675c3d5f83aba6e10a92e06d27da"
+ },
+ "gate": {
+  "pooled": 0.0032107207499633807,
+  "upper_bound": 0.008129798692494628,
+  "limit": 0.05,
+  "passes": true,
+  "kl_pooled": 0.004517718272558367,
+  "top1_agreement": 0.9922740149369045,
+  "n": 7766,
+  "g544": {
+   "pooled": 0.0026437228840499377,
+   "upper_bound": 0.010741541190628461,
+   "kl_pooled": 0.004336080761319687,
+   "top1_agreement": 0.9913726500128767
+  },
+  "pooled_minus_g544": 0.000566997865913443,
+  "upper_bound_minus_g544": -0.002611742498133833,
+  "tasks_minus_g544": {
+   "movefn": -0.002186216769779835,
+   "roman": -0.0011740617877202836,
+   "undo": -0.00011051655086809632,
+   "unique": -0.0013364963987302098,
+   "weekdays": 0.0049797651862109465
+  },
+  "label": "measured (both records: the native engine against the same fp32 oracle hidden states)",
+  "rows_mode_pooled": {
+   "levers": 0.0009463527423634275,
+   "g544": 0.0009463527423634275
+  }
+ },
+ "quiet_before_timed": {
+  "quiet": true,
+  "waited_s": 60,
+  "load": 2.46,
+  "busy": []
+ },
+ "timed": {
+  "order": [
+   "on",
+   "off",
+   "off",
+   "on"
+  ],
+  "no_switch": "dnchunk (mixer.deltanet.chunked, G614 b) has no off switch (dispatch.json knob env null): it runs in both arms; its effect is ON or OFF against P12's committed baseline (binary de08bc4e, 2026-11-18), which also carries every other change since that binary",
+  "4096": {
+   "on": {
+    "ttft_s": {
+     "predicted": 15.45,
+     "measured": 16.3,
+     "miss_pct": 5.5,
+     "miss": false,
+     "values": [
+      16.259976,
+      16.343971
+     ],
+     "label": "estimate vs measured (median of the arm's rows)"
+    },
+    "tok_s": {
+     "predicted": 32.36,
+     "measured": 30.88,
+     "miss_pct": -4.6,
+     "miss": false,
+     "values": [
+      30.59973325638777,
+      31.1585781756555
+     ],
+     "label": "estimate vs measured (median of the arm's rows)"
+    },
+    "tokens_equal_within_arm": true
+   },
+   "off": {
+    "ttft_s": {
+     "predicted": 17.74,
+     "measured": 18.1,
+     "miss_pct": 2.0,
+     "miss": false,
+     "values": [
+      18.087842,
+      18.1167
+     ],
+     "label": "estimate vs measured (median of the arm's rows)"
+    },
+    "tok_s": {
+     "predicted": 32.04,
+     "measured": 29.22,
+     "miss_pct": -8.8,
+     "miss": false,
+     "values": [
+      29.200990187326628,
+      29.243453578759027
+     ],
+     "label": "estimate vs measured (median of the arm's rows)"
+    },
+    "tokens_equal_within_arm": true
+   },
+   "on_over_off": {
+    "ttft": 0.9005524861878452,
+    "tok_s": "not comparable: tokens differ (PA2's reassociation moves a token, so the arms decode other tokens through other experts); the decode evidence is the AS1-only check, q35_levers_as1.json",
+    "predicted_ttft": 0.870913190529876,
+    "predicted_tok_s": "not comparable: tokens differ (PA2's reassociation moves a token, so the arms decode other tokens through other experts); the decode evidence is the AS1-only check, q35_levers_as1.json",
+    "label": "measured (estimate for predicted_*)"
+   },
+   "tokens_equal_on_off": false,
+   "first_divergence_on_off": 18,
+   "vs_p12_baseline": {
+    "on": {
+     "ttft": 0.766001741126657,
+     "tok_s": 0.9637952559300874
+    },
+    "off": {
+     "ttft": 0.8505908904535271,
+     "tok_s": 0.9119850187265918
+    },
+    "base": {
+     "ttft_s": 21.279325,
+     "tok_s": 32.04
+    },
+    "label": "measured against P12's committed rows (another binary and day: dnchunk's only comparison, plus drift)"
+   }
+  },
+  "24576": {
+   "on": {
+    "ttft_s": {
+     "predicted": 122.48,
+     "measured": 124.46,
+     "miss_pct": 1.6,
+     "miss": false,
+     "values": [
+      124.159885,
+      124.754097
+     ],
+     "label": "estimate vs measured (median of the arm's rows)"
+    },
+    "tok_s": {
+     "predicted": 22.64,
+     "measured": 21.83,
+     "miss_pct": -3.6,
+     "miss": false,
+     "values": [
+      21.763270366637958,
+      21.891733065889305
+     ],
+     "label": "estimate vs measured (median of the arm's rows)"
+    },
+    "tokens_equal_within_arm": true
+   },
+   "off": {
+    "ttft_s": {
+     "predicted": 188.99,
+     "measured": 189.16,
+     "miss_pct": 0.1,
+     "miss": false,
+     "values": [
+      189.136717,
+      189.183447
+     ],
+     "label": "estimate vs measured (median of the arm's rows)"
+    },
+    "tok_s": {
+     "predicted": 21.76,
+     "measured": 20.97,
+     "miss_pct": -3.6,
+     "miss": false,
+     "values": [
+      20.990206428841052,
+      20.946352953574856
+     ],
+     "label": "estimate vs measured (median of the arm's rows)"
+    },
+    "tokens_equal_within_arm": true
+   },
+   "on_over_off": {
+    "ttft": 0.6579615140621695,
+    "tok_s": "not comparable: tokens differ (PA2's reassociation moves a token, so the arms decode other tokens through other experts); the decode evidence is the AS1-only check, q35_levers_as1.json",
+    "predicted_ttft": 0.6480766178104661,
+    "predicted_tok_s": "not comparable: tokens differ (PA2's reassociation moves a token, so the arms decode other tokens through other experts); the decode evidence is the AS1-only check, q35_levers_as1.json",
+    "label": "measured (estimate for predicted_*)"
+   },
+   "tokens_equal_on_off": false,
+   "first_divergence_on_off": 106,
+   "vs_p12_baseline": {
+    "on": {
+     "ttft": 0.5971445541541764,
+     "tok_s": 1.0032169117647056
+    },
+    "off": {
+     "ttft": 0.9075676029551987,
+     "tok_s": 0.9636948529411763
+    },
+    "base": {
+     "ttft_s": 208.425245,
+     "tok_s": 21.76
+    },
+    "label": "measured against P12's committed rows (another binary and day: dnchunk's only comparison, plus drift)"
+   }
+  }
+ },
+ "visits": [
+  {
+   "arm": "on",
+   "env": {},
+   "ram_before": {
+    "ram_gib": 22.92,
+    "waited_s": 0
+   },
+   "ready_s": 49.5,
+   "at_load": {
+    "blocks": 1348,
+    "mib": 2148.4,
+    "layers": 6
+   },
+   "rows": {
+    "warmup": {
+     "prompt_rows": 12,
+     "context": [
+      13,
+      140
+     ],
+     "ttft_s": 0.232975,
+     "decoded_tokens": 128,
+     "tok_s": 28.538074696626886,
+     "halves_tok_s": [
+      26.26013784931112,
+      31.248748829392575
+     ],
+     "token_ms": {
+      "median": 33.12599999999988,
+      "p10": 27.946000000000026,
+      "p90": 46.93899999999995,
+      "max": 71.45499999999998
+     },
+     "loadavg": [
+      2.03,
+      2.66
+     ]
+    },
+    "4096": {
+     "prompt_rows": 4031,
+     "context": [
+      4032,
+      4159
+     ],
+     "ttft_s": 16.259976,
+     "decoded_tokens": 128,
+     "tok_s": 30.59973325638777,
+     "halves_tok_s": [
+      28.122461014139894,
+      33.55560425778676
+     ],
+     "token_ms": {
+      "median": 32.116000000000255,
+      "p10": 27.740999999998905,
+      "p90": 39.40499999999858,
+      "max": 42.55300000000162
+     },
+     "loadavg": [
+      2.66,
+      4.81
+     ]
+    },
+    "24576": {
+     "prompt_rows": 24447,
+     "context": [
+      24448,
+      24575
+     ],
+     "ttft_s": 124.159885,
+     "decoded_tokens": 128,
+     "tok_s": 21.763270366637958,
+     "halves_tok_s": [
+      20.93012836382316,
+      22.665489949980053
+     ],
+     "token_ms": {
+      "median": 45.82999999999515,
+      "p10": 42.03100000000859,
+      "p90": 49.4419999999991,
+      "max": 57.928000000003976
+     },
+     "loadavg": [
+      4.81,
+      9.53
+     ]
+    }
+   },
+   "cpu": {
+    "others_cpu_s": 51.9,
+    "others_cores": 0.25,
+    "wall_s": 206.4,
+    "loadavg": [
+     2.46,
+     9.53
+    ]
+   }
+  },
+  {
+   "arm": "off",
+   "env": {
+    "CARTHAGE_PA2": "0",
+    "CARTHAGE_AS1": "0"
+   },
+   "ram_before": {
+    "ram_gib": 23.22,
+    "waited_s": 0
+   },
+   "ready_s": 54.5,
+   "at_load": {
+    "blocks": 1348,
+    "mib": 2148.4,
+    "layers": 6
+   },
+   "rows": {
+    "warmup": {
+     "prompt_rows": 12,
+     "context": [
+      13,
+      140
+     ],
+     "ttft_s": 0.231682,
+     "decoded_tokens": 128,
+     "tok_s": 29.736619508569838,
+     "halves_tok_s": [
+      27.644701655356098,
+      32.17105349141384
+     ],
+     "token_ms": {
+      "median": 32.059999999999974,
+      "p10": 27.339000000000002,
+      "p90": 43.62900000000014,
+      "max": 56.35799999999996
+     },
+     "loadavg": [
+      4.57,
+      5.0
+     ]
+    },
+    "4096": {
+     "prompt_rows": 4031,
+     "context": [
+      4032,
+      4159
+     ],
+     "ttft_s": 18.087842,
+     "decoded_tokens": 128,
+     "tok_s": 29.200990187326628,
+     "halves_tok_s": [
+      27.72008775140279,
+      30.849052693074086
+     ],
+     "token_ms": {
+      "median": 34.02900000000031,
+      "p10": 29.997000000001606,
+      "p90": 39.190999999998866,
+      "max": 42.283999999998656
+     },
+     "loadavg": [
+      5.0,
+      6.77
+     ]
+    },
+    "24576": {
+     "prompt_rows": 24447,
+     "context": [
+      24448,
+      24575
+     ],
+     "ttft_s": 189.136717,
+     "decoded_tokens": 128,
+     "tok_s": 20.990206428841052,
+     "halves_tok_s": [
+      20.276842262008547,
+      21.755594927139047
+     ],
+     "token_ms": {
+      "median": 47.46749999998201,
+      "p10": 44.274999999998954,
+      "p90": 51.37399999998138,
+      "max": 53.224999999997635
+     },
+     "loadavg": [
+      6.77,
+      10.18
+     ]
+    }
+   },
+   "cpu": {
+    "others_cpu_s": 61.95,
+    "others_cores": 0.22,
+    "wall_s": 278.1,
+    "loadavg": [
+     9.53,
+     10.18
+    ]
+   }
+  },
+  {
+   "arm": "off",
+   "env": {
+    "CARTHAGE_PA2": "0",
+    "CARTHAGE_AS1": "0"
+   },
+   "ram_before": {
+    "ram_gib": 23.93,
+    "waited_s": 0
+   },
+   "ready_s": 50.7,
+   "at_load": {
+    "blocks": 1348,
+    "mib": 2148.4,
+    "layers": 6
+   },
+   "rows": {
+    "warmup": {
+     "prompt_rows": 12,
+     "context": [
+      13,
+      140
+     ],
+     "ttft_s": 0.224567,
+     "decoded_tokens": 128,
+     "tok_s": 29.466004633068824,
+     "halves_tok_s": [
+      27.18159941627515,
+      32.16961429135115
+     ],
+     "token_ms": {
+      "median": 32.12550000000003,
+      "p10": 27.470000000000105,
+      "p90": 43.78999999999999,
+      "max": 66.59400000000004
+     },
+     "loadavg": [
+      5.16,
+      5.54
+     ]
+    },
+    "4096": {
+     "prompt_rows": 4031,
+     "context": [
+      4032,
+      4159
+     ],
+     "ttft_s": 18.1167,
+     "decoded_tokens": 128,
+     "tok_s": 29.243453578759027,
+     "halves_tok_s": [
+      27.567301906322026,
+      31.136628010218644
+     ],
+     "token_ms": {
+      "median": 33.97849999999991,
+      "p10": 29.98699999999843,
+      "p90": 39.379000000000275,
+      "max": 47.27499999999907
+     },
+     "loadavg": [
+      5.54,
+      6.81
+     ]
+    },
+    "24576": {
+     "prompt_rows": 24447,
+     "context": [
+      24448,
+      24575
+     ],
+     "ttft_s": 189.183447,
+     "decoded_tokens": 128,
+     "tok_s": 20.946352953574856,
+     "halves_tok_s": [
+      20.192816153243292,
+      21.758309379361197
+     ],
+     "token_ms": {
+      "median": 47.657999999998424,
+      "p10": 44.52200000000062,
+      "p90": 51.337999999987005,
+      "max": 54.48300000000472
+     },
+     "loadavg": [
+      6.81,
+      10.2
+     ]
+    }
+   },
+   "cpu": {
+    "others_cpu_s": 59.29,
+    "others_cores": 0.22,
+    "wall_s": 274.8,
+    "loadavg": [
+     10.18,
+     10.2
+    ]
+   }
+  },
+  {
+   "arm": "on",
+   "env": {},
+   "ram_before": {
+    "ram_gib": 24.44,
+    "waited_s": 0
+   },
+   "ready_s": 49.9,
+   "at_load": {
+    "blocks": 1348,
+    "mib": 2148.4,
+    "layers": 6
+   },
+   "rows": {
+    "warmup": {
+     "prompt_rows": 12,
+     "context": [
+      13,
+      140
+     ],
+     "ttft_s": 0.226708,
+     "decoded_tokens": 128,
+     "tok_s": 29.54282024070936,
+     "halves_tok_s": [
+      27.707966689828798,
+      31.637919826545094
+     ],
+     "token_ms": {
+      "median": 32.26899999999988,
+      "p10": 27.329000000000825,
+      "p90": 43.2849999999998,
+      "max": 58.05500000000002
+     },
+     "loadavg": [
+      5.03,
+      5.43
+     ]
+    },
+    "4096": {
+     "prompt_rows": 4031,
+     "context": [
+      4032,
+      4159
+     ],
+     "ttft_s": 16.343971,
+     "decoded_tokens": 128,
+     "tok_s": 31.1585781756555,
+     "halves_tok_s": [
+      28.655642900542095,
+      34.14059845268403
+     ],
+     "token_ms": {
+      "median": 31.520000000000437,
+      "p10": 26.976999999998696,
+      "p90": 38.347000000001685,
+      "max": 45.801999999998344
+     },
+     "loadavg": [
+      5.43,
+      6.88
+     ]
+    },
+    "24576": {
+     "prompt_rows": 24447,
+     "context": [
+      24448,
+      24575
+     ],
+     "ttft_s": 124.754097,
+     "decoded_tokens": 128,
+     "tok_s": 21.891733065889305,
+     "halves_tok_s": [
+      21.012659142164754,
+      22.84757135671373
+     ],
+     "token_ms": {
+      "median": 45.271499999998355,
+      "p10": 42.37900000001105,
+      "p90": 49.44000000000415,
+      "max": 54.138999999992166
+     },
+     "loadavg": [
+      6.88,
+      9.73
+     ]
+    }
+   },
+   "cpu": {
+    "others_cpu_s": 45.61,
+    "others_cores": 0.22,
+    "wall_s": 207.0,
+    "loadavg": [
+     10.2,
+     9.73
+    ]
+   }
+  }
+ ],
+ "misses": [],
+ "verdict": "done",
+ "record_edits": [
+  "2026-11-19, after Codex's reviews (rounds 1 and 2): timed recomputed from the recorded visit rows with the fixed ab_summary (decode ratio withheld unless every visit of both arms decodes one sequence); token facts from the record's own equality fields; no figure re-measured"
+ ]
+}

@@ -191,6 +191,16 @@ def test_a_reset_slot_repeats_its_run(native):
     assert native[3] == native[0] and native[1] != native[0]
 
 
+@pytest.mark.parametrize("minpos", ["1", "17"])
+def test_as1_on_the_gated_layer_changes_no_byte(model, native, minpos):
+    """N5 G613: from CARTHAGE_LONG_MIN_POS every one-row decode of the attention layer takes AS1 (the split over
+    positions, decode_attention_as1_kernel; by default the class starts at 1,024 > MAX_LEN, so `native` never does):
+    tokens, every row's logits and the K / V and state digest equal the default run's, and with CARTHAGE_AS1=0 too.
+    At 17 the switch falls inside every 33-token run (the prompt pass and the first decodes take the generic kernel)."""
+    assert session(model, [line(p) for p in (*PROMPTS, PROMPTS[0])], CARTHAGE_LONG_MIN_POS=minpos) == native
+    assert session(model, [line(PROMPTS[0])], CARTHAGE_LONG_MIN_POS=minpos, CARTHAGE_AS1="0") == native[:1]
+
+
 def stages(model: Path, passes: Sequence[List[int]], mutant: str = "") -> Dict[str, torch.Tensor]:
     """Every row of the passes after each layer's mixer and expert block, and its routed experts (sorted); then
     "logits" (every row's) and "state" (the digest after the last pass, as bytes)."""
@@ -430,16 +440,16 @@ def test_two_slots_decode_as_each_alone(model):
         assert got[0::2] == alone[id(first)] and got[1::2] == alone[id(second)], (first, second)
 
 
-def traced(model: Path, tmp_path: Path, tokens: int) -> Tuple[Dict[str, int], Dict[str, int]]:
+def traced(model: Path, tmp_path: Path, tokens: int, **env: str) -> Tuple[Dict[str, int], Dict[str, int]]:
     """nsys (cuda trace) over one session of one G line, a 1-token prompt and tokens - 1 one-row passes:
     ({runtime API call: count}, {kernel: launches})."""
     from test_dispatch_kernels import kernel_name, report
     nsys = shutil.which("nsys")
     assert nsys, "nsys not found"  # fail, not skip (ROADMAP V7)
-    rep = tmp_path / f"rep{tokens}"
+    rep = tmp_path / f"rep{tokens}{''.join('_' + v for v in env.values())}"
     p = subprocess.run([nsys, "profile", "-o", str(rep), "--force-overwrite", "true", "-t", "cuda", str(EXE), "session",
                         str(model), "1", str(MAX_LEN)], input=line(PROMPTS[0], tokens) + "\n", capture_output=True,
-                       text=True, timeout=600, env=environment())
+                       text=True, timeout=600, env=environment(**env))
     assert p.returncode == 0 and '"tok"' in p.stdout, p.stdout[-1000:] + p.stderr[-2000:]
     api = {re.sub(r"_v\d+$", "", r["Name"]): int(r["Num Calls"]) for r in report(nsys, rep, "cuda_api_sum")}
     kernels: Dict[str, int] = {}
@@ -463,3 +473,17 @@ def test_a_decoded_token_launches_what_the_cost_model_counts(model, tmp_path):
     assert (sum(k33.values()) - sum(k9.values())) / 24 == token["cudaLaunchKernel"] == want["launches"] == 78
     assert token["cudaEventSynchronize"] == want["syncs"] + 1 == 4 and token["cudaStreamSynchronize"] == 1
     assert set(k9) == set(k33) and not [k for k in k33 if k not in NAMED], sorted(k33)
+    assert "decode_attention_as1_kernel" not in k33  # the long class starts at 1,024 > MAX_LEN by default
+
+
+def test_as1_launches_on_the_gated_layer_from_the_long_class(model, tmp_path):
+    """N5 G613 (research/n5/dispatch.json attn.fp16.as1): with the long class from position 9, the 24 one-row passes
+    between a 9- and a 33-token run (positions 9 .. 32) take decode_attention_as1_kernel once each (one attention
+    layer) instead of decode_attention_kv1_kernel, with the same launches per token."""
+    from test_dispatch_kernels import NAMED
+    _, k9 = traced(model, tmp_path, 9, CARTHAGE_LONG_MIN_POS="9")
+    _, k33 = traced(model, tmp_path, 33, CARTHAGE_LONG_MIN_POS="9")
+    assert "decode_attention_as1_kernel" not in k9
+    assert k33["decode_attention_as1_kernel"] == 24 and k33["decode_attention_kv1_kernel"] == k9["decode_attention_kv1_kernel"]
+    assert (sum(k33.values()) - sum(k9.values())) / 24 == 78
+    assert re.search(r"\bdecode_attention_as1_kernel\b", NAMED)

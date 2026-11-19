@@ -17,6 +17,9 @@ void launch_qlinear(int bits, const int32_t* a, const float* xs, const int32_t* 
 bool launch_decode_attention_ext(const __half* q, const __half* k, const __half* v, const int64_t* slot,
                                  const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
                                  int window, float softcap, cudaStream_t st);
+bool launch_prefill_attention_pa2(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                  const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
+                                  int window, float softcap, bool kv1, bool contiguous, cudaStream_t st);
 
 #define CHECK_CUDA_CONTIG(t, dt) \
     TORCH_CHECK((t).is_cuda(), #t " must be a CUDA tensor"); \
@@ -177,6 +180,39 @@ torch::Tensor decode_attention(torch::Tensor q, torch::Tensor k, torch::Tensor v
                                       (int)M, (int)H, (int)KVH, (int)Tmax, (int)D, (float)scale, (int)window,
                                       (float)softcap, at::cuda::getCurrentCUDAStream());
     TORCH_CHECK(ok, "unsupported head_dim ", D, " (supported: 32, 64, 96, 128, 160, 192, 256)");
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    return out;
+}
+
+// G614 (a): PA2 (kernels/carthage_prefill_flash.cu), the engine's prefill attention of one slot's consecutive rows,
+// for the references that mirror Engine::gated_attention. q [M,H,D], k/v [NS,KVH,T,D] (natural layout), the rows at
+// positions start .. start + M - 1 of `slot`. Refused (the launcher's own rule: M <= 16, a window, D not 64 / 128 /
+// 256, G > 64) -> an error, so a caller asks only where the engine takes it.
+torch::Tensor prefill_attention_pa2(torch::Tensor q, torch::Tensor k, torch::Tensor v, int64_t slot, int64_t start,
+                                    double scale, int64_t window, double softcap) {
+    CHECK_CUDA_CONTIG(q, torch::kHalf);
+    CHECK_CUDA_CONTIG(k, torch::kHalf);
+    CHECK_CUDA_CONTIG(v, torch::kHalf);
+    TORCH_CHECK(q.dim() == 3 && k.dim() == 4 && v.sizes() == k.sizes(), "expected q [M,H,D], k/v [NS,KVH,T,D]");
+    const int64_t M = q.size(0), H = q.size(1), D = q.size(2), KVH = k.size(1), Tmax = k.size(2);
+    // checked on the 64-bit values, before the int launcher: H = 0 passes H % KVH and launch_pa2 divides by H / KVH
+    TORCH_CHECK(H > 0 && KVH > 0, "num_heads and num_kv_heads must be positive, got H=", H, ", KVH=", KVH);
+    TORCH_CHECK(window == 0, "PA2 takes no window (got window=", window, ")");  // 2^32 would narrow to 0
+    TORCH_CHECK(k.size(3) == D && H % KVH == 0, "head_dim / head count mismatch");
+    // no signed overflow: start + M is never formed before both bounds hold
+    TORCH_CHECK(slot >= 0 && slot < k.size(0) && start >= 0 && M <= Tmax && start <= Tmax - M, "rows outside the cache");
+    for (int64_t x : {M, H, KVH, Tmax, D}) check_int(x, "size");
+    for (auto* t : {&k, &v}) TORCH_CHECK(t->device() == q.device(), "all tensors must be on the same device");
+    const at::cuda::CUDAGuard guard(q.device());
+    auto opt = torch::TensorOptions().dtype(torch::kInt64).device(q.device());
+    auto slots = torch::full({M}, slot, opt), pos = torch::arange(start, start + M, opt);
+    auto out = torch::empty_like(q);
+    const bool ok = launch_prefill_attention_pa2(
+        reinterpret_cast<const __half*>(q.data_ptr<at::Half>()), reinterpret_cast<const __half*>(k.data_ptr<at::Half>()),
+        reinterpret_cast<const __half*>(v.data_ptr<at::Half>()), slots.data_ptr<int64_t>(), pos.data_ptr<int64_t>(),
+        reinterpret_cast<__half*>(out.data_ptr<at::Half>()), (int)M, (int)H, (int)KVH, (int)Tmax, (int)D, (float)scale,
+        (int)window, (float)softcap, false, true, at::cuda::getCurrentCUDAStream());
+    TORCH_CHECK(ok, "PA2 refused the launch (M ", M, ", D ", D, ", window ", window, ")");
     C10_CUDA_KERNEL_LAUNCH_CHECK();
     return out;
 }
@@ -508,9 +544,13 @@ void launch_dn_gates(const __half* h, const float* a, const float* b, const floa
                      int VH, int H, float* beta, float* decay, cudaStream_t st);
 bool launch_dn_conv(const __half* pre, const float* w, float* win, const int64_t* slot, float* out, int M, int KH,
                     int DK, int VH, int DV, int CK, cudaStream_t st);
-bool launch_dn_step(const float* c, const float* beta, const float* decay, float* S, const int64_t* slot, float* out,
-                    int M, int KH, int DK, int VH, int DV, cudaStream_t st);
+bool launch_dn_step(const float* c, const float* beta, const float* decay, float* S, const int64_t* slot,
+                    const int64_t* pos, float* out, int M, int KH, int DK, int VH, int DV, cudaStream_t st);
+bool launch_dn_step_chunked(const float* c, const float* beta, const float* decay, float* S, const int64_t* slot,
+                            const int64_t* pos, float* out, int M, int KH, int DK, int VH, int DV, int CH,
+                            cudaStream_t st);
 int dn_step_tile(int KH, int DK, int VH, int DV);
+int dn_chunk_rows(int KH, int DK, int VH, int DV);
 void launch_dn_gated_norm(const float* x, const __half* z, const float* gain, __half* o, int M, int VH, int DV,
                           float eps, cudaStream_t st);
 
@@ -587,9 +627,12 @@ torch::Tensor dn_conv(torch::Tensor pre, torch::Tensor w, torch::Tensor win, tor
 }
 
 // c [M, C] fp32 (dn_conv's output); beta, decay [M, VH] fp32; S [NS, VH, DK, DV] fp32, updated in place; slot [M]
-// int64 -> [M, VH DV] fp32: the state read with q after each token's decay and rank-1 write
+// int64 -> [M, VH DV] fp32: the state read with q after each token's decay and rank-1 write. pos0 >= 0: the rows are
+// one slot at positions pos0, pos0 + 1, .. (the engine's rows_contiguous_ pass) and the launcher's selection runs, as
+// the engine's (a pass of at least dn_chunk_rows rows takes the chunked kernel); pos0 < 0: the serial kernel. chunk
+// > 0 forces the chunked kernel at that chunk length (16 or 32; pos0 >= 0), the tests' and the A/B's handle.
 torch::Tensor dn_step(torch::Tensor c, torch::Tensor beta, torch::Tensor decay, torch::Tensor S, torch::Tensor slot,
-                      int64_t key_heads) {
+                      int64_t key_heads, int64_t pos0, int64_t chunk) {
     CHECK_CUDA_CONTIG(c, torch::kFloat32);
     CHECK_CUDA_CONTIG(beta, torch::kFloat32);
     CHECK_CUDA_CONTIG(decay, torch::kFloat32);
@@ -610,14 +653,37 @@ torch::Tensor dn_step(torch::Tensor c, torch::Tensor beta, torch::Tensor decay, 
     for (const torch::Tensor* t : {&beta, &decay, &S})
         TORCH_CHECK(t->device() == c.device(), "all tensors must be on the same device");
     dn_check_slot(slot, M, S);
+    // on the 64-bit values, before the (int) casts below: 2^32 + 16 must not narrow to 16
+    TORCH_CHECK(chunk == 0 || chunk == 16 || chunk == 32, "dn_step: chunk must be 0, 16 or 32, got ", chunk);
+    TORCH_CHECK(chunk == 0 || pos0 >= 0, "dn_step: a forced chunk length needs the rows' positions (pos0 >= 0)");
+    if (pos0 >= 0)
+        TORCH_CHECK(slot.min().item<int64_t>() == slot.max().item<int64_t>(),
+                    "dn_step: pos0 >= 0 needs every row on one slot");
     const at::cuda::CUDAGuard guard(c.device());
     auto out = torch::empty({M, VH * DV}, c.options());
-    const bool ok = launch_dn_step(c.data_ptr<float>(), beta.data_ptr<float>(), decay.data_ptr<float>(),
-                                   S.data_ptr<float>(), slot.data_ptr<int64_t>(), out.data_ptr<float>(), (int)M,
-                                   (int)key_heads, (int)DK, (int)VH, (int)DV, at::cuda::getCurrentCUDAStream());
-    TORCH_CHECK(ok, "dn_step: VH must be a multiple of KH and one warp of columns must fit the block's shared memory");
+    torch::Tensor pos;
+    // the kernel reads pos[0] only (the rows are consecutive by contract): one element, so no pos0 + M to overflow
+    if (pos0 >= 0) pos = torch::full({1}, pos0, slot.options());
+    const int64_t* pp = pos0 >= 0 ? pos.data_ptr<int64_t>() : nullptr;
+    const bool ok = chunk > 0
+        ? launch_dn_step_chunked(c.data_ptr<float>(), beta.data_ptr<float>(), decay.data_ptr<float>(),
+                                 S.data_ptr<float>(), slot.data_ptr<int64_t>(), pp, out.data_ptr<float>(), (int)M,
+                                 (int)key_heads, (int)DK, (int)VH, (int)DV, (int)chunk,
+                                 at::cuda::getCurrentCUDAStream())
+        : launch_dn_step(c.data_ptr<float>(), beta.data_ptr<float>(), decay.data_ptr<float>(), S.data_ptr<float>(),
+                         slot.data_ptr<int64_t>(), pp, out.data_ptr<float>(), (int)M, (int)key_heads, (int)DK,
+                         (int)VH, (int)DV, at::cuda::getCurrentCUDAStream());
+    TORCH_CHECK(ok, chunk > 0 ? "dn_step: the chunked kernel refused the geometry or the chunk length"
+                              : "dn_step: VH must be a multiple of KH and one warp of columns must fit the block's "
+                                "shared memory");
     C10_CUDA_KERNEL_LAUNCH_CHECK();
     return out;
+}
+
+// The chunk length of dn_step's chunked path on the current device (0: no chunked path for the geometry)
+int64_t dn_chunk_rows_op(int64_t key_heads, int64_t key_dim, int64_t value_heads, int64_t value_dim) {
+    for (const int64_t v : {key_heads, key_dim, value_heads, value_dim}) check_int(v, "dn_chunk_rows");
+    return dn_chunk_rows((int)key_heads, (int)key_dim, (int)value_heads, (int)value_dim);
 }
 
 // The state columns one dn_step block holds on the current device (0: dn_step refuses the geometry); DV / this,
@@ -658,7 +724,10 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
           py::arg("pre"), py::arg("w"), py::arg("win"), py::arg("slot"), py::arg("key_heads"), py::arg("key_dim"),
           py::arg("value_heads"), py::arg("value_dim"));
     m.def("dn_step", &dn_step, "Gated DeltaNet: decay, rank-1 write and read of the slot's state, row by row (in place)",
-          py::arg("c"), py::arg("beta"), py::arg("decay"), py::arg("S"), py::arg("slot"), py::arg("key_heads"));
+          py::arg("c"), py::arg("beta"), py::arg("decay"), py::arg("S"), py::arg("slot"), py::arg("key_heads"),
+          py::arg("pos0") = -1, py::arg("chunk") = 0);
+    m.def("dn_chunk_rows", &dn_chunk_rows_op, "Gated DeltaNet: the chunk length of dn_step's chunked path (0: none)",
+          py::arg("key_heads"), py::arg("key_dim"), py::arg("value_heads"), py::arg("value_dim"));
     m.def("dn_step_tile", &dn_step_tile_op, "Gated DeltaNet: state columns per dn_step block on the current device (0: refused)",
           py::arg("key_heads"), py::arg("key_dim"), py::arg("value_heads"), py::arg("value_dim"));
     m.def("dn_gated_norm", &dn_gated_norm, "Gated DeltaNet: RMSNorm per value head (fp32 gain) times SiLU(z), fp16",
@@ -677,6 +746,10 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
     m.def("moe_combine", &moe_combine, "Deterministic weighted combine of expert outputs per row (fp32, in place)");
     m.def("decode_attention", &decode_attention, "Per-row (slot, position) GQA attention over an FP16 KV cache (graph-safe)",
           py::arg("q"), py::arg("k"), py::arg("v"), py::arg("slot"), py::arg("pos"), py::arg("scale"),
+          py::arg("window") = 0, py::arg("softcap") = 0.0);
+    m.def("prefill_attention_pa2", &prefill_attention_pa2,
+          "PA2 tiled causal prefill attention of one slot's consecutive rows (the engine's launcher; refusals raise)",
+          py::arg("q"), py::arg("k"), py::arg("v"), py::arg("slot"), py::arg("start"), py::arg("scale"),
           py::arg("window") = 0, py::arg("softcap") = 0.0);
     m.def("quantize_per_token", &quantize_per_token, "Dynamic INT8 quantization, one scale per 64-wide chunk", py::arg("x"),
           py::arg("rotate") = false);

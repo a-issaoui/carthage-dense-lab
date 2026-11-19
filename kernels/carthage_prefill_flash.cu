@@ -7,7 +7,7 @@
 //
 //   block   = (kv head, tile of RB = 64 / G prompt rows); all G query heads of the kv head share every K / V tile, so
 //             the block owns 64 query vectors (vec = g * RB + row)
-//   tile    = 64 key positions starting at an absolute multiple of 64
+//   tile    = 64 key positions starting at an absolute multiple of 64 (D 256: 32, pa2_bk below)
 //   smem    = Q^T [D][64] fp16 (an exact copy of q), K [64][D] fp32 with an XOR swizzle, V [64][D] fp16; P^T [64][68] fp32
 //             reuses the K space once the scores are done  -> 64 KB dynamic shared memory at D = 128
 //   warp w  = query vectors 8w .. 8w + 7. Q.K^T: lane scores key columns lane and lane + 32 (one 128-bit Q load feeds
@@ -19,7 +19,7 @@
 // bit-unchanged, so a row's output is independent of the chunk it was prefilled in and of the other rows of its block
 // (prompt-reuse exactness is preserved), but it differs from PA1 / the decode kernel by FP32 association and by applying
 // the softmax scale to each finished dot product instead of to q. Launcher requirements: rows are one slot at
-// consecutive positions (prefill), no sliding window, D in {64, 128}, H % KVH == 0, G <= 64. N1: when G does not divide
+// consecutive positions (prefill), no sliding window, D in {64, 128, 256} (KV8: {64, 128}), H % KVH == 0, G <= 64. N1: when G does not divide
 // 64 (Qwen2.5-1.5B: G = 6) a block owns RB = floor(64 / G) rows and its last 64 - G RB vectors are padding (every
 // score masked); for every G that divides 64 nothing changes.
 #include <cuda_runtime.h>
@@ -34,20 +34,36 @@
 namespace {
 
 constexpr int PA2_VEC = 64;  // query vectors per block
-constexpr int PA2_BK = 64;   // key positions per tile
 constexpr int PA2_WARPS = 8;
 constexpr int PA2_VPW = PA2_VEC / PA2_WARPS;  // vectors per warp (8)
 constexpr int PT_LD = PA2_VEC + 4;            // P^T row stride (floats): conflict-free 128-bit stores
-// floats of the K-tile region, which P^T reuses after the scores: large enough for both
-template <int D> __host__ __device__ constexpr int ks_floats() { return PA2_BK * (D > PT_LD ? D : PT_LD); }
-template <int D> __host__ __device__ constexpr size_t pa2_smem_bytes() {
-    return (size_t)D * PA2_VEC * 2 + (size_t)ks_floats<D>() * 4 + (size_t)PA2_BK * D * 2;
+constexpr size_t PA2_SMEM_CAP = 64 * 1024;    // sm_75's dynamic shared memory per block (the launcher asserts it)
+
+// G614 (a): the tile shape per head size is the first of (key tile 64, K fp32), (64, fp16), (32, fp32), (32, fp16)
+// whose Q^T + K (or P^T, which reuses it) + V tiles fit PA2_SMEM_CAP. D 64 and 128 keep (64, fp32), the N1 kernel;
+// D 256 takes (32, fp16): 32 + 16 + 16 KB. An fp16 K tile holds the cache's own fp16 values and widens them at the
+// read, the same floats as the fp32 tile; a 32-key tile only regroups the online-softmax updates (a reassociation).
+template <int BK, bool KH> __host__ __device__ constexpr size_t pa2_kbytes(int D) {  // the K tile or P^T, the larger
+    return (size_t)BK * D * (KH ? 2 : 4) > (size_t)BK * PT_LD * 4 ? (size_t)BK * D * (KH ? 2 : 4) : (size_t)BK * PT_LD * 4;
 }
+template <int BK, bool KH> __host__ __device__ constexpr size_t pa2_bytes(int D) {
+    return (size_t)D * PA2_VEC * 2 + pa2_kbytes<BK, KH>(D) + (size_t)BK * D * 2;
+}
+template <int D> __host__ __device__ constexpr int pa2_bk() {
+    return pa2_bytes<64, false>(D) <= PA2_SMEM_CAP || pa2_bytes<64, true>(D) <= PA2_SMEM_CAP ? 64 : 32;
+}
+template <int D> __host__ __device__ constexpr bool pa2_khalf() { return pa2_bytes<pa2_bk<D>(), false>(D) > PA2_SMEM_CAP; }
+template <int D> __host__ __device__ constexpr size_t pa2_smem_bytes() { return pa2_bytes<pa2_bk<D>(), pa2_khalf<D>()>(D); }
 
 // K tile element (c, d) lives at c * D + (d ^ (c & 31)): lanes reading one d for 32 consecutive c, or one c for 32
-// consecutive d, touch 32 distinct banks (d < D and the xor only flips the low 5 bits, so the index stays in the row).
+// consecutive d, touch 32 distinct banks (d < D and the xor only flips the low 5 bits, so the index stays in the row;
+// in an fp16 tile two lanes share a word, a broadcast).
 template <int D>
 __device__ __forceinline__ int kswz(int c, int d) { return c * D + (d ^ (c & 31)); }
+
+// a K tile element as the score loop's float (explicit: the torch build has no implicit half conversions)
+__device__ __forceinline__ float kwiden(float x) { return x; }
+__device__ __forceinline__ float kwiden(__half x) { return __half2float(x); }
 
 // Q8: a KV8 cache (INT8 V), K8: its K is INT8 too (false: KV8V, fp16 K rows)
 template <int D, bool PERM, bool Q8 = false, bool K8 = Q8>
@@ -59,10 +75,13 @@ __global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
     static_assert(!Q8 || PERM, "KV8 caches use the KV1 layout");
     // KV1 permutation: storage index j holds dim kv1_dim(j, D) (kernels/carthage_kv8.cuh)
     constexpr int DP = D / 64;    // half2 output pairs per lane
+    constexpr int PA2_BK = pa2_bk<D>();  // key positions per tile
+    constexpr int CPL = PA2_BK / 32;     // key columns per lane
+    using KT = typename std::conditional<pa2_khalf<D>(), __half, float>::type;
     extern __shared__ __align__(16) unsigned char smem_raw[];
-    __half* Qh = reinterpret_cast<__half*>(smem_raw);                        // [D][PA2_VEC]
-    float* Ks = reinterpret_cast<float*>(smem_raw + (size_t)D * PA2_VEC * 2);  // [PA2_BK][D] swizzled / P^T
-    __half* Vh = reinterpret_cast<__half*>(Ks + ks_floats<D>());             // [PA2_BK][D]
+    __half* Qh = reinterpret_cast<__half*>(smem_raw);                    // [D][PA2_VEC]
+    KT* Ks = reinterpret_cast<KT*>(smem_raw + (size_t)D * PA2_VEC * 2);  // [PA2_BK][D] swizzled / P^T
+    __half* Vh = reinterpret_cast<__half*>(smem_raw + (size_t)D * PA2_VEC * 2 + pa2_kbytes<PA2_BK, pa2_khalf<D>()>(D));
 
     const int G = H / KVH, RB = PA2_VEC / G;
     const int kvh = blockIdx.x, row0 = blockIdx.y * RB;
@@ -165,21 +184,23 @@ __global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
             for (int e = 0; e < 4; ++e) {
                 const int je = j + e;
                 const int d = PERM ? kv1_dim(je, D) : je;
-                Ks[kswz<D>(c, d)] = __half2float(kh[e]);
+                if constexpr (std::is_same<KT, float>::value) Ks[kswz<D>(c, d)] = __half2float(kh[e]);
+                else Ks[kswz<D>(c, d)] = kh[e];
                 Vh[c * D + d] = vh[e];
             }
         }
         __syncthreads();
         if (t0 + PA2_BK <= tmax) fetch(t0 + PA2_BK);
 
-        // scores of the warp's 8 vectors against key columns lane and lane + 32
+        // scores of the warp's 8 vectors against key columns lane and (64-key tiles) lane + 32
         float s0[PA2_VPW], s1[PA2_VPW];
 #pragma unroll
         for (int i = 0; i < PA2_VPW; ++i) { s0[i] = 0.f; s1[i] = 0.f; }
         const __half* qcol = Qh + warp * PA2_VPW;
 #pragma unroll 4
         for (int d = 0; d < D; ++d) {
-            const float k0 = Ks[kswz<D>(lane, d)], k1 = Ks[kswz<D>(lane + 32, d)];
+            const float k0 = kwiden(Ks[kswz<D>(lane, d)]);
+            const float k1 = CPL > 1 ? kwiden(Ks[kswz<D>(lane + 32, d)]) : 0.f;
             const uint4 qraw = *reinterpret_cast<const uint4*>(qcol + d * PA2_VEC);
             __half2 qh2[4];
             memcpy(qh2, &qraw, 16);
@@ -187,7 +208,7 @@ __global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
             for (int u = 0; u < 4; ++u) {
                 const float2 qf = __half22float2(qh2[u]);
                 s0[2 * u] += qf.x * k0; s0[2 * u + 1] += qf.y * k0;
-                s1[2 * u] += qf.x * k1; s1[2 * u + 1] += qf.y * k1;
+                if (CPL > 1) { s1[2 * u] += qf.x * k1; s1[2 * u + 1] += qf.y * k1; }
             }
         }
 
@@ -199,8 +220,8 @@ __global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
             float xa = s0[i] * scale, xb = s1[i] * scale;
             if (softcap > 0.f) { xa = softcap * tanhf(xa / softcap); xb = softcap * tanhf(xb / softcap); }
             if (ta > vpos[i]) xa = -INFINITY;
-            if (tb > vpos[i]) xb = -INFINITY;
-            float mt = fmaxf(xa, xb);
+            if (CPL == 1 || tb > vpos[i]) xb = -INFINITY;
+            float mt = CPL > 1 ? fmaxf(xa, xb) : xa;
 #pragma unroll
             for (int o = 16; o > 0; o >>= 1) mt = fmaxf(mt, __shfl_xor_sync(0xffffffffu, mt, o));
             const float m_new = fmaxf(m[i], mt);
@@ -208,7 +229,7 @@ __global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
             const float corr = m_new == -INFINITY ? 1.f : __expf(m[i] - m_new);
             pa[i] = xa == -INFINITY ? 0.f : __expf(xa - m_new);
             pb[i] = xb == -INFINITY ? 0.f : __expf(xb - m_new);
-            float ps = pa[i] + pb[i];
+            float ps = CPL > 1 ? pa[i] + pb[i] : pa[i];
 #pragma unroll
             for (int o = 16; o > 0; o >>= 1) ps += __shfl_xor_sync(0xffffffffu, ps, o);
             l[i] = l[i] * corr + ps;
@@ -219,12 +240,14 @@ __global__ void __launch_bounds__(32 * PA2_WARPS, 1) prefill_flash_kernel(
 
         // P^T [64][PT_LD] in the K space (every warp has finished reading K); rows padded so the two 128-bit stores of
         // a lane's 8 values hit distinct banks
-        float* Pt = Ks;
+        float* Pt = reinterpret_cast<float*>(Ks);
         __syncthreads();
         *reinterpret_cast<float4*>(Pt + lane * PT_LD + warp * PA2_VPW) = make_float4(pa[0], pa[1], pa[2], pa[3]);
         *reinterpret_cast<float4*>(Pt + lane * PT_LD + warp * PA2_VPW + 4) = make_float4(pa[4], pa[5], pa[6], pa[7]);
-        *reinterpret_cast<float4*>(Pt + (lane + 32) * PT_LD + warp * PA2_VPW) = make_float4(pb[0], pb[1], pb[2], pb[3]);
-        *reinterpret_cast<float4*>(Pt + (lane + 32) * PT_LD + warp * PA2_VPW + 4) = make_float4(pb[4], pb[5], pb[6], pb[7]);
+        if (CPL > 1) {
+            *reinterpret_cast<float4*>(Pt + (lane + 32) * PT_LD + warp * PA2_VPW) = make_float4(pb[0], pb[1], pb[2], pb[3]);
+            *reinterpret_cast<float4*>(Pt + (lane + 32) * PT_LD + warp * PA2_VPW + 4) = make_float4(pb[4], pb[5], pb[6], pb[7]);
+        }
         __syncthreads();
 
         // acc += P . V; lane's dims 2 lane + 64 j + {0, 1}
@@ -265,7 +288,7 @@ bool launch_pa2(const __half* q, const __half* k, const __half* v, const int64_t
                 __half* out, int M, int H, int KVH, int Tmax, float scale, float softcap, cudaStream_t st,
                 const __half* ksc = nullptr, const __half* vsc = nullptr) {
     constexpr size_t bytes = pa2_smem_bytes<D>();
-    static_assert(bytes <= 64 * 1024, "PA2 tile exceeds sm_75 shared memory");
+    static_assert(bytes <= PA2_SMEM_CAP, "PA2 tile exceeds sm_75 shared memory");
     static const bool attr_ok = cudaFuncSetAttribute(prefill_flash_kernel<D, PERM, Q8, K8>,
                                                      cudaFuncAttributeMaxDynamicSharedMemorySize, (int)bytes) ==
                                 cudaSuccess;
@@ -293,6 +316,8 @@ bool launch_prefill_attention_pa2(const __half* q, const __half* k, const __half
                             : launch_pa2<64, false>(q, k, v, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st);
         case 128: return kv1 ? launch_pa2<128, true>(q, k, v, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st)
                              : launch_pa2<128, false>(q, k, v, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st);
+        case 256: return kv1 ? launch_pa2<256, true>(q, k, v, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st)
+                             : launch_pa2<256, false>(q, k, v, slot, pos, out, M, H, KVH, Tmax, scale, softcap, st);
         default: return false;  // other head sizes keep PA1
     }
 }

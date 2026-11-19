@@ -65,7 +65,7 @@ REPORTS = ("cuda_api_sum", "cuda_gpu_kern_sum", "cuda_gpu_mem_time_sum")
 MARKER = "argmax_final_kernel"             # one per decoded token (the prompt pass's token is the host's argmax)
 STEPS = ["preflight", "warm", "trace_4096", "trace_24576", "analysis", "verdict"]
 BUDGET_MIN = {"preflight": 1, "warm": 1, "trace_4096": 3, "trace_24576": 11, "analysis": 3, "verdict": 1}  # [estimate]
-GROUPS = (("host_wait", r"^wait_flag"), ("attention", r"attention|^rope_kv|^attn_gate"), ("dn_step", r"^dn_step"),
+GROUPS = (("host_wait", r"^wait_flag"), ("attention", r"attention|^rope_kv|^attn_gate"), ("dn_step", r"^dn_step|^dn_chunk"),
           ("deltanet_other", r"^dn_"), ("linears", r"qgemv|qgemm|gemm|qlinear|dp4a"),
           ("moe", r"^moe_|^ne1_|cpu_to_gpu|expert|gather|scatter|^silu|^gate_sigmoid|^f32_to_f16"))
 

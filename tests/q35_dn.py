@@ -239,7 +239,10 @@ class KernelRef:
             self.S[li][slot].zero_()
             self.win[li][slot].zero_()
 
-    def mix(self, li: int, slots: List[int], h: torch.Tensor) -> Out:
+    def mix(self, li: int, slots: List[int], h: torch.Tensor, pos: Optional[int] = None) -> Out:
+        """pos: the rows are one slot at positions pos, pos + 1, .. and the step takes the engine's selection
+        (a contiguous pass: the chunked kernel from dn_chunk_rows rows, N5 G614 b); None: the serial step, as
+        dnmix (Engine::dn_debug stages no positions)."""
         ext, g = self.ext, self.g
         hd, sl = h.cuda().contiguous(), torch.tensor(slots, dtype=torch.int64, device="cuda")
         q = ext.quantize_per_token(hd, g.hadamard)
@@ -247,7 +250,7 @@ class KernelRef:
         beta, decay = ext.dn_gates(hd, *(self.row[(li, n)] for n in ("a", "b", "A_log", "dt_bias")))
         c = ext.dn_conv(pre, self.row[(li, "conv")], self.win[li], sl, g.dn_key_heads, g.dn_key_dim, g.dn_value_heads,
                         g.dn_value_dim)
-        out = ext.dn_step(c, beta, decay, self.S[li], sl, g.dn_key_heads)
+        out = ext.dn_step(c, beta, decay, self.S[li], sl, g.dn_key_heads, -1 if pos is None else pos)
         o = ext.dn_gated_norm(out, z, self.row[(li, "norm")], g.eps)
         y = self._gemv(ext.quantize_per_token(o, g.hadamard), li, "out")
         res = {"y": y, "pre": pre, "z": z, "o": o, "beta": beta, "decay": decay, "c": c, "out": out,

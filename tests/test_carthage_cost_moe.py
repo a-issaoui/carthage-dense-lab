@@ -420,7 +420,7 @@ def test_the_family_allocations_follow_its_layer_types():
     assert moe.allocations(h, TROWS, rows=16)["arena"] == moe.allocations(h, TROWS, rows=16, rope_whole=True)["arena"]
     with pytest.raises(ValueError, match="RoPE"):
         moe.allocations(h, TROWS + 1)  # the table has no row for that position
-    assert a["tail"] == [16 * 8 * 130 * 4, 16 * 4]  # AS1's scratch only: no DT1 class at head_dim 256 (engine_load.cu)
+    assert a["tail"] == [16 * 8 * 258 * 4, 16 * 4]  # AS1's scratch only (G613: head_dim 256 rows); no DT1 class at 256
     with pytest.raises(ValueError, match="kv8v"):
         moe.allocations(h, 256, kv="kv8v")  # the loader refuses the INT8 cache outside head_dim 64 / 128
     assert moe.allocations(h, 256, ne1_blocks=5)["experts"][0] == 5 * h["config"]["moe"]["slot_bytes"]
@@ -460,10 +460,13 @@ def test_a_family_token_reads_its_weights_its_state_and_its_kv():
     # row: the pair and v (two); above 16 rows the three are apart whatever they are
     assert [moe.attention_launches(n, qk_alike=False) for n in (1, 2, 16, 17, 160)] == [10, 10, 10, 10, 15]
     assert [moe.attention_launches(n, v_joins=False) for n in (1, 2, 16, 17)] == [9, 9, 9, 10]
-    # one attention launch at every context: each split-part / two-pass decode entry is closed to the gated layers
+    # one attention launch at every context: each two-pass decode entry is closed to the gated layers; AS1 (G613) is
+    # open to them and is one launch (its last block per head merges)
     table = {e["id"]: e for e in json.loads((ROOT / "research/n5/dispatch.json").read_text())["entries"]}
-    for split in ("attn.fp16.o19", "attn.fp16.as1", "attn.fp16.dt1", "attn.fp16.dt1r"):
+    for split in ("attn.fp16.o19", "attn.fp16.dt1", "attn.fp16.dt1r"):
         assert "!cfg_.attn_gate" in table[split]["engine_predicate"], split
+    assert "merge_kernel" not in table["attn.fp16.as1"]["kernel"]
+    assert "gated_attention" in table["attn.fp16.as1"]["engine_predicate"]
     assert "attn.fp16.o19" not in table["mixer.attention"]["kernel"]
     assert d["mixer_launches"] == mixers + 3 * L35 + 6 and d["launches"] == L35 * 5 + d["mixer_launches"]
     # a 20-row pass below the batched path: two sub-chunks of the MoE block, the mixers at 20 rows, no argmax

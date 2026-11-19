@@ -40,6 +40,7 @@ setup(
                 'kernels/carthage_qlinear_ops.cpp',
                 'kernels/carthage_qlinear.cu',
                 'kernels/carthage_attention.cu',
+                'kernels/carthage_prefill_flash.cu',
                 'kernels/carthage_norm.cu',
                 'kernels/carthage_moe.cu',
                 'kernels/carthage_mla.cu',

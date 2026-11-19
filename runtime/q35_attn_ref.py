@@ -6,7 +6,9 @@
     q, k = RMSNorm per head              the same kernel over [rows x heads, head_dim]
     q, k = rotary over the first R       torch re-expression (below)
     K, V written at (slot, position)     torch re-expression
-    att = attention(q, K, V)             carthage_qlinear.decode_attention
+    att = attention(q, K, V)             carthage_qlinear.decode_attention; a pass of more than PA2_MIN_ROWS rows
+                                         at head dim 256: carthage_qlinear.prefill_attention_pa2 (G614 a, the
+                                         engine's selection, CARTHAGE_PA2 there, `pa2` here)
     att = att * sigmoid(gate)            carthage_qlinear.attn_gate
     x = x + O att                        carthage_qlinear.qlinear, then the fp16 add (torch re-expression)
 
@@ -17,6 +19,10 @@ from typing import Optional, Tuple
 
 import carthage_qlinear
 import torch
+
+# Engine::gated_attention's PA2 selection (native/engine_forward.cu, dispatch.json attn.gate.pa2): head dim 256 and
+# more rows than the launcher's own floor (kernels/carthage_prefill_flash.cu: M <= 16 is refused)
+PA2_HEAD_DIM, PA2_MIN_ROWS = 256, 16
 
 # (qweight, scales, offsets or None, bits, group) of a quantised matrix, on the device
 Linear = Tuple[torch.Tensor, torch.Tensor, Optional[torch.Tensor], int, int]
@@ -48,7 +54,7 @@ def rope_partial(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch
 
 def gated_attention(w: AttentionWeights, x: torch.Tensor, slot: int, start: int, k_cache: torch.Tensor,
                     v_cache: torch.Tensor, rope_cos: torch.Tensor, rope_sin: torch.Tensor, heads: int, eps: float,
-                    scale: float) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+                    scale: float, pa2: bool = True) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """x [rows, hidden] fp16 at positions start.. of `slot`; k_cache / v_cache [slots, KV heads, length, D] fp16 are
     written in place; rope_cos / rope_sin [length, R] fp32. Returns (the gated attention [rows, heads x D], O's output
     [rows, hidden], the stream after the add [rows, hidden]), all fp16."""
@@ -68,7 +74,10 @@ def gated_attention(w: AttentionWeights, x: torch.Tensor, slot: int, start: int,
     q = rope_partial(head_norm(proj(w.q), w.q_norm, heads), cos, sin)
     k_cache[slot, :, pos] = rope_partial(head_norm(proj(w.k), w.k_norm, kv_heads), cos, sin).transpose(0, 1)
     v_cache[slot, :, pos] = proj(w.v).view(rows, kv_heads, dim).transpose(0, 1)
-    att = carthage_qlinear.decode_attention(q.contiguous(), k_cache, v_cache, slots, pos, scale, 0, 0.0)
+    if pa2 and dim == PA2_HEAD_DIM and rows > PA2_MIN_ROWS:
+        att = carthage_qlinear.prefill_attention_pa2(q.contiguous(), k_cache, v_cache, slot, start, scale, 0, 0.0)
+    else:
+        att = carthage_qlinear.decode_attention(q.contiguous(), k_cache, v_cache, slots, pos, scale, 0, 0.0)
     att = carthage_qlinear.attn_gate(att.reshape(rows, heads * dim).contiguous(), proj(w.q_gate))
     y = carthage_qlinear.qlinear(att, w.o[0], w.o[1], w.o[2], None, w.o[3], w.o[4], False)
     return att, y, (x.float() + y.float()).half()

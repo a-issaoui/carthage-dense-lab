@@ -45,7 +45,7 @@ default-on exact kernel or fusion; =0 disables it for A/B attribution only
 | `CARTHAGE_NQ_ILV` | `1` | NQ1 with interleaved chunk quantizations | `native/engine.h` |
 | `CARTHAGE_O18B` | `1` | 7B verify: multi-row attention sharing each K / V load (O18b, byte-identical; =0 off) | `native/engine_bpts.cu` |
 | `CARTHAGE_PA1` | `1` | row-tiled prefill attention (> 16 rows, no window) | `native/engine.h` |
-| `CARTHAGE_PA2` | `1` | tiled (flash) causal prefill attention for single-slot prompt chunks, tier 2; 0 = PA1 (reports/CLAUDE_PREFILL_TTFT_PROFILE.md) | `native/engine.h` |
+| `CARTHAGE_PA2` | `1` | tiled (flash) causal prefill attention for single-slot prompt chunks, tier 2; also the qwen3_5_moe gated attention above 16 rows at head dim 256 (G614 a); 0 = PA1 (reports/CLAUDE_PREFILL_TTFT_PROFILE.md) | `native/engine.h` |
 | `CARTHAGE_PF_OVERLAP` | `1` | 7B prefill: low-plane H2D copies one linear ahead on their own stream (X5 PF-OV; =0 serial, A/B) | `native/engine_bpts.cu` |
 | `CARTHAGE_PREFILL_SKIP_INTERMEDIATE_HEAD` | `1` | skip the discarded vocabulary head of non-final prefill chunks | `native/engine.h` |
 | `CARTHAGE_QGEMM2` | `1` | 128x64-tile prefill GEMM (else the original qgemm) | `kernels/carthage_qlinear.cu` |

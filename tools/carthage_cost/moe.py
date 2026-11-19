@@ -316,10 +316,10 @@ def attention_launches(rows: int = 1, qk_alike: bool = True, v_joins: bool = Tru
       three         up to GEMV_MAXM rows with q and k of different bits or groups; above it, launch_qlinear's own
                     count each
     (with the default 4-part GEMV and CARTHAGE_GEMV_PAIR on, as shipped; kernels/carthage_qlinear.cu). KAT's q, k and
-    v are alike and 4-bit: the defaults. The attention itself is one launch at every context: the split-part and
-    two-pass decode paths (attn.fp16.o19, as1, dt1, dt1r in research/n5/dispatch.json) are in the dense branch,
-    each behind !cfg_.attn_gate, and gated_attention calls the PA1 / single decode launchers only
-    (tests/test_carthage_cost_moe.py holds that against the table)."""
+    v are alike and 4-bit: the defaults. The attention itself is one launch at every context: the two-pass decode
+    paths (attn.fp16.o19, dt1, dt1r in research/n5/dispatch.json) are in the dense branch, each behind
+    !cfg_.attn_gate, and gated_attention calls PA1, AS1 from long_min_pos (G613: one launch, its last block per head
+    merges) or the single decode launcher (tests/test_carthage_cost_moe.py holds that against the table)."""
     if rows < 1:
         raise ValueError("rows >= 1")
     one = qlinear_launches(rows)
@@ -648,8 +648,8 @@ def allocations(h: dict, max_len: int, slots: int = 1, kv: str = "fp16", ne1_blo
     if host:
         piece += [R * (e["k"] // 4) * 4, R * (e["k"] // e["group"]) * 2]
     moe += piece * (share - 1) + ring + [s["slot_bytes"]] * STAGE_SLOTS
-    # AS1's per-warp states and tickets (CARTHAGE_AS1, on by default), then DT1's
-    tail = [heads * ATT_WARPS * (2 + 128) * 4, heads * 4, DT1R_MAX_ROWS * heads * dt1_parts * (2 + hd) * 4, max(DT1R_MAX_ROWS * kvh, heads) * 4]
+    # AS1's per-warp states and tickets (CARTHAGE_AS1, on by default; rows of max(head_dim, 128): G613), then DT1's
+    tail = [heads * ATT_WARPS * (2 + max(hd, 128)) * 4, heads * 4, DT1R_MAX_ROWS * heads * dt1_parts * (2 + hd) * 4, max(DT1R_MAX_ROWS * kvh, heads) * 4]
     out = {"arena": [max(arena, 256)], "experts": experts, "kv": per_layer * s["attn_layers"], "scratch": scratch,
            "moe": moe, "tail": tail}
     if "layer_types" not in c:

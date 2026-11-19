@@ -933,7 +933,7 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         CK(cudaDeviceSynchronize());
     }
     if (as1_ && !mla) {  // AS1 scratch: per-warp states of every head + self-resetting per-head tickets
-        al((void**)&as1_scr_, (size_t)as1_scratch_floats(cfg_.heads) * 4);
+        al((void**)&as1_scr_, (size_t)as1_scratch_floats(cfg_.heads, std::max(cfg_.head_dim, 128)) * 4);  // G613: the gated head dims
         al((void**)&as1_cnt_, (size_t)cfg_.heads * 4);
         CK(cudaMemset(as1_cnt_, 0, (size_t)cfg_.heads * 4));
         CK(cudaDeviceSynchronize());

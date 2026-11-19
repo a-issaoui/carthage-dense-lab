@@ -451,7 +451,8 @@ std::vector<size_t> Engine::dn_scratch_bytes() const {
 
 // N35 P8: the Gated DeltaNet mixer (runtime/engine.py deltanet_mix; dispatch.json mixer.deltanet, dn.*). Convention a:
 // INT8 activations into the three projections, fp16 out of them; the gates, the conv, the state and the gated norm
-// in fp32. One rule for any number of rows: the kernels take a slot's rows of the pass in order, token by token.
+// in fp32. The kernels take a slot's rows of the pass in order, token by token, except the step's whole grid chunks
+// in a pass of one slot at consecutive positions (rows_contiguous_: N5 G614 b, mixer.deltanet.chunked).
 void Engine::dn_mixer(const LayerW& L, int li, int S) {
     const int H = cfg_.hidden, KH = cfg_.dn_key_heads, DK = cfg_.dn_key_dim, VH = cfg_.dn_value_heads;
     const int DV = cfg_.dn_value_dim;
@@ -467,7 +468,8 @@ void Engine::dn_mixer(const LayerW& L, int li, int S) {
     launch_dn_gates(h_, L.dn_a, L.dn_b, L.dn_A_log, L.dn_dt_bias, S, VH, H, dn_beta_, dn_decay_, st_);
     // neither refuses here: the load checked both (dn_refusal), so the window never advances without the state
     if (!launch_dn_conv(dn_pre_, L.dn_conv, dn_win_[li], slot_, dn_c_, S, KH, DK, VH, DV, cfg_.dn_conv, st_) ||
-        !launch_dn_step(dn_c_, dn_beta_, dn_decay_, dn_s_[li], slot_, dn_out_, S, KH, DK, VH, DV, st_))
+        !launch_dn_step(dn_c_, dn_beta_, dn_decay_, dn_s_[li], slot_, rows_contiguous_ ? pos_ : nullptr, dn_out_, S, KH,
+                        DK, VH, DV, st_))
         throw std::runtime_error("qwen3_5_moe: layer " + std::to_string(li) + ": a Gated DeltaNet launch refused "
                                  "after the load's check");
     launch_dn_gated_norm(dn_out_, dn_z_, L.dn_norm, dn_o_, S, VH, DV, cfg_.eps, st_);
@@ -485,6 +487,7 @@ Engine::DnDebug Engine::dn_debug(int layer, const std::vector<int>& slots, const
     CK(cudaMemcpyAsync(slot_, sl.data(), S * 8, cudaMemcpyHostToDevice, st_));
     CK(cudaMemcpyAsync(h_, h.data(), S * H * 2, cudaMemcpyHostToDevice, st_));
     CK(cudaStreamSynchronize(st_));  // sl and h are pageable
+    rows_contiguous_ = false;  // no positions staged: the serial step (G614 b's chunked path needs pos_)
     dn_mixer(layers_[layer], layer, (int)S);
     const size_t vh = cfg_.dn_value_heads, z = vh * cfg_.dn_value_dim;
     const size_t qkv = 2 * (size_t)cfg_.dn_key_heads * cfg_.dn_key_dim + z;
@@ -523,8 +526,10 @@ bool Engine::qkv(const LayerW& L, int S) {
 // N35 P7: a qwen3_5_moe attention layer's mixer on the S staged rows, x_ in, x_ += o(att * sigmoid(gate)) out.
 //   h = RMSNorm(x); q, k, v, gate = W h on one quantisation; per-head RMSNorm of q and k and the rotary over the first
 //   rotary_dim of each head, K / V written (one launch); attention; att *= sigmoid(gate); y = O att; x += y
-// The path is forced: the fused attention + quantiser launches, ORF1 and PA2 do not know the gate (dispatch.json
-// attn.gate), so the layer takes PA1 above 16 rows and the per-row kernel otherwise, at any head_dim they accept.
+// The path is forced: the fused attention + quantiser launches and ORF1 do not know the gate (dispatch.json attn.gate),
+// so the layer takes PA2 above 16 rows at head dim 256 (G614 a, attn.gate.pa2: the gate is applied after it), else
+// PA1 above 16 rows, else AS1's attention-only launcher for one row from long_min_pos (G613), else the per-row kernel,
+// at any head_dim they accept.
 // The gate rows land in qp_, free once the writer has rotated q into q_.
 void Engine::gated_attention(int li, int S) {
     const LayerW& L = layers_[li];
@@ -543,8 +548,12 @@ void Engine::gated_attention(int li, int S) {
                             reinterpret_cast<const float*>(rope_cos_), reinterpret_cast<const float*>(rope_sin_), slot_,
                             pos_, q_, kc_[li], vc_[li], S, NH, KVH, D, R, kv_cap_, kv1_, st_);
     linear_q(L.q_gate, qp_, S);  // still the layer input's quantisation
-    if (!(pa1_ && (kv1_ ? launch_prefill_attention_kv1 : launch_prefill_attention)(q_, kc_[li], vc_[li], slot_, pos_, att_, S,
+    if (!(D == 256 && pa2_ && launch_prefill_attention_pa2(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, kv_cap_, D,
+                                                           scale, window, cfg_.attn_softcap, kv1_, rows_contiguous_, st_)) &&
+        !(pa1_ && (kv1_ ? launch_prefill_attention_kv1 : launch_prefill_attention)(q_, kc_[li], vc_[li], slot_, pos_, att_, S,
                                                                                    NH, KVH, kv_cap_, D, scale, window, cfg_.attn_softcap, st_)) &&
+        !(as1_ && long_rows_ && kv1_ && launch_decode_attention_as1(q_, kc_[li], vc_[li], slot_, pos_, att_, S, NH, KVH, kv_cap_, D,
+                                                                    scale, window, cfg_.attn_softcap, AS1_PARTS, as1_scr_, as1_cnt_, st_)) &&  // G613
         !(kv1_ ? launch_decode_attention_kv1 : launch_decode_attention_ext)(q_, kc_[li], vc_[li], slot_, pos_, att_, S,
                                                                            NH, KVH, kv_cap_, D, scale, window, cfg_.attn_softcap, st_))
         throw std::runtime_error("qwen3_5_moe: unsupported head_dim");
@@ -1185,7 +1194,8 @@ cudaGraphExec_t Engine::graph_for(int S) {
     // O19 / O20: the attention kernel depends on the context length class -> one graph per (rows, long-context)
     // N5 A11: AS1 refuses head_dim != 128 and softcap models outright (byte-identical to kv1_quant either way), so as1_
     // alone captures no second, identical long-context graph for them
-    const bool as1_long = as1_ && cfg_.head_dim == 128 && cfg_.attn_softcap == 0.f;
+    const bool as1_long = as1_ && cfg_.attn_softcap == 0.f &&
+                          (cfg_.head_dim == 128 || (cfg_.attn_gate && (cfg_.head_dim == 64 || cfg_.head_dim == 256)));  // G613
     const bool dt1f_long = dt1f_ && kv1_ && !cfg_.neox && cfg_.head_dim == 128 && cfg_.attn_softcap == 0.f;  // Codex c2 #2
     const int key = 2 * S + ((o19_ || o20_ || as1_long || ((kv8_ || dt1f_long) && dt1_)) && long_rows_ ? 1 : 0);
     auto it = graphs_.find(key);

@@ -698,13 +698,17 @@ bool launch_decode_attention_kv1_quant(const __half* q, const __half* k, const _
 // resetting ticket, fence + coherent loads) runs the original merge in warp order 0..7, writes out and quantises the
 // head's chunks as decode_attention_kv1_quant_kernel does -> byte-identical out / a / xs / asum (native/test_as1_ref.cu).
 // More blocks only: 16 heads x P on 14 SMs instead of 16 blocks. Measured kernel time x0.86-0.90 at T 1-4K.
-template <int P, bool ROT, int NW = ATT_WARPS>  // NW > 8 (tier 2) measured slower at 1-4K: not instantiated
-__global__ void __launch_bounds__(32 * (NW / P)) decode_attention_as1_quant_kernel(
+// N5 G613: one body for any EPL = D / 32 with U = launch_decode_attention_kv1's one-row choice (EPL <= 4 ? 4 : 2), so
+// each warp's walk is decode_attention_kv1_kernel<EPL, U>'s; QUANT = false (decode_attention_as1_kernel) stops after
+// out, for the gated-attention layers whose gate sits between the attention and O's quantiser (byte-identical to
+// launch_decode_attention_kv1 at M = 1: native/test_as1_ref.cu, head dims 64 / 128 / 256).
+template <int EPL, int P, bool QUANT, bool ROT, int NW = ATT_WARPS>  // NW > 8 (tier 2) measured slower at 1-4K: not instantiated
+__device__ __forceinline__ void decode_attention_as1_body(
     const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
     const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out,
     int32_t* __restrict__ a, float* __restrict__ xs, int32_t* __restrict__ asum, int H, int KVH, int Tmax, float scale,
     float* __restrict__ scr, int* __restrict__ cnt) {
-    constexpr int EPL = 4, U = 4, D = EPL * 32, WPB = NW / P;
+    constexpr int U = EPL <= 4 ? 4 : 2, D = EPL * 32, WPB = NW / P;
     const int h = blockIdx.x / P, part = blockIdx.x % P, qi = 0;
     const int kvh = h / (H / KVH);
     const int lane = threadIdx.x & 31, warp = part * WPB + (threadIdx.x >> 5);  // the GLOBAL warp index (0 .. NW - 1)
@@ -797,17 +801,39 @@ __global__ void __launch_bounds__(32 * (NW / P)) decode_attention_as1_quant_kern
             if (__ldcg(sh + w * (2 + D) + 1) > 0.f) o += __ldcg(sh + w * (2 + D) + 2 + d) * __expf(__ldcg(sh + w * (2 + D)) - gm);
         out[(size_t)h * D + d] = __float2half(o / gl);
     }
-    __syncthreads();  // this block's out dims are written and visible to the block
-    constexpr int cph = D / QCHUNK;
-    const int wl = threadIdx.x >> 5, K = H * D;
-    if (wl < cph) {
-        const int c = h * cph + wl;
-        const __half2 h2 = __ldcg(reinterpret_cast<const __half2*>(out + c * QCHUNK) + lane);
-        quantize_chunk_vals_x<ROT>(__low2float(h2), __high2float(h2), a, xs, asum, K, qi, c, lane);
+    if constexpr (QUANT) {
+        __syncthreads();  // this block's out dims are written and visible to the block
+        constexpr int cph = D / QCHUNK;
+        const int wl = threadIdx.x >> 5, K = H * D;
+        if (wl < cph) {
+            const int c = h * cph + wl;
+            const __half2 h2 = __ldcg(reinterpret_cast<const __half2*>(out + c * QCHUNK) + lane);
+            quantize_chunk_vals_x<ROT>(__low2float(h2), __high2float(h2), a, xs, asum, K, qi, c, lane);
+        }
+    } else {
+        (void)a; (void)xs; (void)asum;
     }
 }
 
-int as1_scratch_floats(int H) { return H * ATT_WARPS * (2 + 128); }
+template <int P, bool ROT, int NW = ATT_WARPS>  // the shipped symbol (launch plans and captures name <P, ROT, NW>)
+__global__ void __launch_bounds__(32 * (NW / P)) decode_attention_as1_quant_kernel(
+    const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out,
+    int32_t* __restrict__ a, float* __restrict__ xs, int32_t* __restrict__ asum, int H, int KVH, int Tmax, float scale,
+    float* __restrict__ scr, int* __restrict__ cnt) {
+    decode_attention_as1_body<4, P, true, ROT, NW>(q, k, v, slot, pos, out, a, xs, asum, H, KVH, Tmax, scale, scr, cnt);
+}
+
+template <int EPL, int P>
+__global__ void __launch_bounds__(32 * (ATT_WARPS / P)) decode_attention_as1_kernel(
+    const __half* __restrict__ q, const __half* __restrict__ k, const __half* __restrict__ v,
+    const int64_t* __restrict__ slot, const int64_t* __restrict__ pos, __half* __restrict__ out, int H, int KVH,
+    int Tmax, float scale, float* __restrict__ scr, int* __restrict__ cnt) {
+    decode_attention_as1_body<EPL, P, false, false>(q, k, v, slot, pos, out, nullptr, nullptr, nullptr, H, KVH, Tmax,
+                                                    scale, scr, cnt);
+}
+
+int as1_scratch_floats(int H, int D) { return H * ATT_WARPS * (2 + D); }
 
 // false = not launched (the caller keeps decode_attention_kv1_quant): M == 1, D == 128, no window / softcap.
 bool launch_decode_attention_as1_quant(const __half* q, const __half* k, const __half* v, const int64_t* slot,
@@ -825,6 +851,23 @@ bool launch_decode_attention_as1_quant(const __half* q, const __half* k, const _
         return false;
     }
     return true;
+}
+
+// N5 G613: AS1 without the quantiser (the gated-attention layers), byte-identical to launch_decode_attention_kv1 at
+// M == 1; false = not launched (the caller keeps launch_decode_attention_kv1): M == 1, D in {64, 128, 256}, no window /
+// softcap, scratch of as1_scratch_floats(H, D) floats and H tickets, parts in {2, 4}.
+bool launch_decode_attention_as1(const __half* q, const __half* k, const __half* v, const int64_t* slot,
+                                 const int64_t* pos, __half* out, int M, int H, int KVH, int Tmax, int D, float scale,
+                                 int window, float softcap, int parts, float* scr, int* cnt, cudaStream_t st) {
+    if (M != 1 || window > 0 || softcap > 0.f || !scr || !cnt || (parts != 2 && parts != 4)) return false;
+#define A1(E, P) decode_attention_as1_kernel<E, P><<<H * P, 32 * (ATT_WARPS / P), 0, st>>>(q, k, v, slot, pos, out, H, KVH, Tmax, scale, scr, cnt)
+#define A(E) if (parts == 2) A1(E, 2); else A1(E, 4); return true;
+    switch (D) {
+        case 64: A(2) case 128: A(4) case 256: A(8)
+        default: return false;
+    }
+#undef A
+#undef A1
 }
 
 // KV8 decode attention: decode_attention_kv1_kernel / decode_attention_kv1_quant_kernel on an INT8 cache (kv8_load).

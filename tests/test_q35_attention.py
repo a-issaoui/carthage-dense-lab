@@ -7,8 +7,9 @@ Engine::debug_attention) runs the calls of a case file on one engine and writes,
 output and the stream after the residual add.
 
 Level A (bytes): the native rows equal runtime/q35_attn_ref.py, the same kernels through the torch extension; a pass
-of 16 rows, a pass of 20 (PA1) and the same rows one at a time agree; neither PA1 off nor every head-dim-128 knob on
-moves a byte. Level B (precision, per layer on shared inputs): the native stream against FloatOracle over the same
+of 16 rows, a pass of 20 (PA1; PA2 at head dim 256, G614 a) and the same rows one at a time agree; neither PA1 off
+nor every head-dim-128 knob on moves a byte; at head dim 256 CARTHAGE_PA2=0 takes PA1 again and parts only on the
+rows of the pass above 16 rows, within the kernel test's bound (native/test_prefill_flash.cu). Level B (precision, per layer on shared inputs): the native stream against FloatOracle over the same
 file. Fails, not skips, without the native build or the extension. GPU: run under the measuring lock."""
 import importlib
 import json
@@ -55,6 +56,10 @@ GEMV_ROWS = 16  # kernels/carthage_qlinear.cu GEMV_MAXM: a pass of more rows tak
 # Two linears and the fp16 products of the attention sit between the input and each output: four fp16 steps of 2^-11
 # relative to the row's largest value is the stated bound [calc]; measured on the fixture 1.2e-4 absolute at most.
 REASSOCIATION_REL = 4 * 2.0 ** -11
+# G614 (a): PA2 against PA1 on the same q, K and V, per gated attention element: each within 4e-3 of the fp64
+# attention (native/test_prefill_flash.cu, the bound both kernels meet), so at most 8e-3 apart, and the gate
+# (sigmoid <= 1) only shrinks it [calc].
+PA2_ATT_ABS = 2 * 4e-3
 D128_KNOBS = {k: "1" for k in ("CARTHAGE_AS1", "CARTHAGE_DT1", "CARTHAGE_DT1F", "CARTHAGE_PA2", "CARTHAGE_ATT_QFUSE",
                                "CARTHAGE_O_RESFUSE", "CARTHAGE_O19", "CARTHAGE_X5_VATT", "CARTHAGE_FUSE_NQ",
                                "CARTHAGE_NQ1")}
@@ -122,7 +127,8 @@ def native_rows(model: Path, g: Tiny, li: int, rows: Dict[Tuple[int, int], torch
 
 
 def reference_rows(c: Cbin, g: Tiny, li: int, rows: Dict[Tuple[int, int], torch.Tensor],
-                   calls: Sequence[Tuple[int, int, int]], tables: Optional[Tables] = None) -> List[Rows]:
+                   calls: Sequence[Tuple[int, int, int]], tables: Optional[Tables] = None,
+                   pa2: bool = True) -> List[Rows]:
     """runtime/q35_attn_ref.py on the file's tensors: the shared kernels through the extension."""
     ref: Any = importlib.import_module("runtime.q35_attn_ref")
     assert torch.cuda.is_available(), "needs the GPU (ROADMAP rule 8: fail, never skip)"
@@ -143,7 +149,7 @@ def reference_rows(c: Cbin, g: Tiny, li: int, rows: Dict[Tuple[int, int], torch.
     out = []
     for call in calls:
         r = ref.gated_attention(w, call_rows(rows, call).cuda(), call[0], call[1], kc, vc, cos, sin, g.heads,
-                                c.config["eps"], g.head_dim ** -0.5)
+                                c.config["eps"], g.head_dim ** -0.5, pa2)
         out.append((r[0].cpu(), r[1].cpu(), r[2].cpu()))
     return out
 
@@ -218,11 +224,37 @@ def test_one_pass_equals_single_rows(models, batched, tmp_path, name):
             assert float((u.float() - v.float()).abs().max()) <= REASSOCIATION_REL * float(v.float().abs().max()), k
 
 
-def test_pa1_off_gives_the_same_bytes(models, batched, tmp_path):
+def test_pa1_off_gives_the_same_bytes(models, tmp_path):
+    """With PA2 off (head dim 256 takes it above 16 rows, G614 a), PA1 off moves no byte: PA1 is the decode kernel's
+    arithmetic."""
     g = MODELS["fixture"]
     li = attention_layers(g)[0]
-    off = native_rows(models["fixture"][1], g, li, stream_rows(g, BATCHED), BATCHED, tmp_path, CARTHAGE_PA1="0")
-    assert same(off, batched["fixture"][li])
+    rows = stream_rows(g, BATCHED)
+    pa1 = native_rows(models["fixture"][1], g, li, rows, BATCHED, tmp_path, CARTHAGE_PA2="0")
+    off = native_rows(models["fixture"][1], g, li, rows, BATCHED, tmp_path, CARTHAGE_PA1="0", CARTHAGE_PA2="0")
+    assert same(off, pa1)
+
+
+@pytest.mark.parametrize("name", ["fixture", "wide"])
+def test_pa2_off_takes_pa1_and_parts_only_above_16_rows(models, batched, tmp_path, name):
+    """G614 (a), head dim 256: CARTHAGE_PA2=0 equals the reference without PA2 byte for byte; against the default
+    (PA2 above 16 rows) the passes of at most 16 rows keep every byte and the 20-row pass's gated attention parts
+    within PA2_ATT_ABS, not equal (PA2 is taken: a reassociation, not byte_identical)."""
+    g, c = MODELS[name], Cbin(models[name][1])
+    li = attention_layers(g)[0]
+    rows = stream_rows(g, BATCHED)
+    off = native_rows(models[name][1], g, li, rows, BATCHED, tmp_path, CARTHAGE_PA2="0")
+    assert same(off, reference_rows(c, g, li, rows, BATCHED, pa2=False))
+    on = batched[name][li]
+    parted = False
+    for call, a, b in zip(BATCHED, off, on, strict=True):
+        if call[2] <= GEMV_ROWS:
+            assert same([a], [b]), call
+            continue
+        err = float((a[0].float() - b[0].float()).abs().max())
+        assert err <= PA2_ATT_ABS, (call, err)
+        parted = parted or err > 0
+    assert parted
 
 
 def test_every_head_dim_128_knob_on_gives_the_same_bytes(models, batched, tmp_path):
@@ -338,3 +370,21 @@ def test_the_output_gate_alone_against_float_math_and_its_mutants():
     assert fp16_steps(got, (a * s).half()) <= 1
     for name, bad in (("no_gate", a), ("no_sigmoid", a * g.double()), ("negated", a * (1 - s))):
         assert fp16_steps(got, bad.half()) > 1, name
+
+
+@pytest.mark.parametrize("case", ["no_heads", "no_kv_heads", "wide_window", "window", "max_start"])
+def test_the_pa2_binding_refuses_bad_launches_by_name(case):
+    """G614 (a), Codex review: carthage_qlinear.prefill_attention_pa2 checks its 64-bit arguments before the int
+    launcher sees them: zero query or KV heads (H % KVH holds at H = 0; the launcher divides by H / KVH) and any
+    window (PA2 has none; 2^32 would narrow to 0 and launch the no-window kernel) are refused by name, and so is a
+    first position of INT64_MAX (start + M would overflow before the range check)."""
+    import carthage_qlinear
+    h, kvh, window = {"no_heads": (0, 1, 0), "no_kv_heads": (16, 0, 0), "wide_window": (16, 2, 2 ** 32),
+                      "window": (16, 2, 8), "max_start": (16, 2, 0)}[case]
+    start = 2 ** 63 - 1 if case == "max_start" else 0
+    q = torch.zeros(17, h, 256, dtype=torch.float16, device="cuda")
+    k = torch.zeros(1, kvh, 17, 256, dtype=torch.float16, device="cuda")
+    want = ("PA2 takes no window" if "window" in case else "rows outside the cache" if case == "max_start"
+            else "num_heads and num_kv_heads must be positive")
+    with pytest.raises(RuntimeError, match=want):
+        carthage_qlinear.prefill_attention_pa2(q, k, k.clone(), 0, start, 0.0625, window, 0.0)
