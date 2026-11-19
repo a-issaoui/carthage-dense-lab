@@ -179,6 +179,16 @@
       "default": "",
       "doc": "carthage-native session and bench with CARTHAGE_EXPERT_GPU_MB=auto: fit the expert cache as the server does, with this many MiB of room above the device memory in use (not a number: refused by name)"
     },
+    "CARTHAGE_TEST_ALLOC_GRAN": {
+      "class": "test",
+      "default": "",
+      "doc": "TEST ONLY: replaces the cudaMalloc granularity the automatic expert fit measures at load (a power of two, 512 B to 1 GiB): the tiny models' whole cache is below one 2 MiB granule (G621 b)"
+    },
+    "CARTHAGE_TEST_FIT_DRY": {
+      "class": "test",
+      "default": "",
+      "doc": "TEST ONLY: Engine::expert_fit with 'target used free block all buf nbuf' in place of the measured device and the model's sizes prints the plan it makes with the measured granularity and the engine's slab scope, and places nothing (G621 b)"
+    },
     "CARTHAGE_LOOKUP_TRACE": {
       "class": "debug",
       "default": "",

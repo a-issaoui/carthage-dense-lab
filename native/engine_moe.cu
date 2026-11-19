@@ -779,18 +779,32 @@ void Engine::kv_place() {
     kc_bytes_ = vc_bytes_ = buf;
 }
 
-bool Engine::kv_slab_fit(long long nblk) {
-    const long long all = (long long)ne1_routers_ * cfg_.num_experts;
+int Engine::kv_step() const {
     int step = 1024;  // positions (FIXES G394: chosen, not measured); the tests cross boundaries with a small one
     if (const char* s = std::getenv("CARTHAGE_KV_STEP")) step = atoi(s);
+    return step;
+}
+
+bool Engine::kv_slab_scope() const {
+    const int step = kv_step();
     bool windows = false;
     for (int w : cfg_.windows) windows |= w > 0;
-    // the scope: the fitted adaptive cache that does not hold every expert, the fp16 KV of one slot, no graph (a
-    // captured graph bakes kc_ and the stride; MoE engines capture none), no scratch sized by max_len (O19 / O20)
-    if (kv_slab_ || !env_flag("CARTHAGE_KV_ELASTIC", true) || !env_flag("CARTHAGE_NE1_ADAPT", true) ||
-        std::getenv("CARTHAGE_NE1_PLACEMENT") || nblk < 1 || nblk >= all || n_slots_ != 1 || kv8_ || kv8_sim_ ||
-        cfg_.kv_lora_rank || windows || o19_ || o20_ || !graphs_.empty() || step < 1 || step >= max_len_)
-        return false;
+    // the scope: the fitted adaptive cache, the fp16 KV of one slot, no graph (a captured graph bakes kc_ and the
+    // stride; MoE engines capture none), no scratch sized by max_len (O19 / O20). tools/carthage_cost/moe.py fit_state
+    // mirrors it
+    return !(kv_slab_ || !env_flag("CARTHAGE_KV_ELASTIC", true) || !env_flag("CARTHAGE_NE1_ADAPT", true) ||
+             std::getenv("CARTHAGE_NE1_PLACEMENT") || n_slots_ != 1 || kv8_ || kv8_sim_ || cfg_.kv_lora_rank ||
+             windows || o19_ || o20_ || !graphs_.empty() || step < 1 || step >= max_len_);
+}
+
+bool Engine::kv_slab_eligible(long long nblk) const {  // a cache that does not hold every expert
+    return kv_slab_scope() && nblk >= 1 && nblk < (long long)ne1_routers_ * cfg_.num_experts;
+}
+
+bool Engine::kv_slab_fit(long long nblk) {
+    if (!kv_slab_eligible(nblk)) return false;
+    const long long all = (long long)ne1_routers_ * cfg_.num_experts;
+    const int step = kv_step();
     const size_t B = expert_raw_bytes_, pos_b = kv_pos_bytes(), fixed = kc_bytes_;
     const size_t bytes = pos_b * (size_t)max_len_ + (size_t)nblk * B;  // what the fixed layout holds at this budget
     const auto fixed_layout = [&] {  // back to one zeroed buffer per cache; kv_dead_ until every buffer is back

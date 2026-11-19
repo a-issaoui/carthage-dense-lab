@@ -297,8 +297,9 @@ class Engine {
     void report_stream(FILE* f);  // profiling: when the expert stream started / ended relative to the pass
     size_t vram_bytes() const;
     // N5 G360: size the NE1 expert cache of an engine created with expert_gpu_mb < 0 ("auto") to what a device cap
-    // leaves: blocks = (cap_mib - the device memory in use now) / one expert block. Before the first pass; a no-op once
-    // fitted, on a dense model or when NE1 is off. Returns the cache's blocks.
+    // leaves: the most blocks whose allocation, in the driver's whole granules, keeps the device at or below cap_mib
+    // (native/expert_fit.h, G621 b). Before the first pass; a no-op once fitted, on a dense model or when NE1 is off.
+    // Returns the cache's blocks.
     long long expert_fit(double cap_mib);
     // N5 G380 b: the KV / expert-cache boundary (kv_reserve). out: elastic layout (0 / 1), the KV stride in
     // positions, the cache's usable blocks, growths, shrinks, the resident blocks the growths evicted
@@ -545,6 +546,10 @@ class Engine {
     double kv_ms_ = 0;
     size_t kv_pos_bytes() const { return (size_t)kv_layers_ * 2 * cfg_.kv_heads * cfg_.head_dim * 2; }  // one position, every buffer
     int ne1_floor_for(int cap) const;
+    int kv_step() const;                    // the elastic KV's step in positions (CARTHAGE_KV_STEP, else 1,024)
+    bool kv_slab_scope() const;             // the slab's scope, whatever the cache's size
+    bool kv_slab_eligible(long long nblk) const;  // the scope, and a cache of nblk blocks in [1, every expert)
+    long long alloc_gran_ = 0;              // cudaMalloc's granularity, measured at load for the automatic fit (G621 b)
     bool kv_slab_fit(long long nblk);       // false: the fixed layout stays (the caller fits the cache as before)
     void kv_place();                        // kc_ / vc_ at kv_cap_
     void kv_resize(int cap, int live);

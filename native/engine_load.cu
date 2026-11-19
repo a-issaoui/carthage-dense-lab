@@ -4,6 +4,7 @@
 #include "dt1_rule.h"
 #include "cbin_header.h"
 #include "engine_internal.h"
+#include "expert_fit.h"
 #include "../kernels/carthage_carveout.cuh"
 
 #include <cuda.h>  // the driver API: cuModuleGetLoadingMode
@@ -11,9 +12,51 @@
 #include <gnu/libc-version.h>
 #include <cfloat>
 #include <filesystem>
+#include <mutex>
 
 int argmax_parts();  // native/ops.cu
 namespace carthage {
+
+// N5 G621 b: cudaMalloc's allocation granularity on this device, measured on the path the slab takes, once per process
+// and device. Method: the device memory (cudaMemGetInfo deltas) a cudaMalloc of P + 1 bytes takes beyond one of P bytes,
+// P a power of two from 64 MiB: a region rounded up to granules g <= P costs P and P + g; while both cost the same the
+// granule is above P and P doubles. Two equal readings in a row are required (the context's first allocation, or
+// another process allocating between the readings, would change one). The X5 allocation probe measured 2 MiB on the
+// GTX 1650 (research/x5/results/alloc_probe_2026-11-02.txt); tests/test_expert_fit.py holds the two equal on this GPU.
+static long long measured_alloc_granularity() {
+    static std::mutex mu;
+    static std::map<int, long long> seen;
+    int dev = 0;
+    CK(cudaGetDevice(&dev));
+    const std::lock_guard<std::mutex> lock(mu);
+    if (const auto it = seen.find(dev); it != seen.end()) return it->second;
+    const auto cost = [](size_t s) {
+        size_t f0 = 0, f1 = 0, t = 0;
+        void* p = nullptr;
+        CK(cudaDeviceSynchronize());
+        CK(cudaMemGetInfo(&f0, &t));
+        CK(cudaMalloc(&p, s));
+        CK(cudaMemGetInfo(&f1, &t));
+        CK(cudaFree(p));
+        return (long long)f0 - (long long)f1;
+    };
+    size_t f = 0, t = 0;
+    CK(cudaMemGetInfo(&f, &t));
+    long long prev = -1;
+    int readings = 0;
+    for (size_t P = (size_t)64 << 20; 2 * P + 1 <= f && readings < 8; ++readings) {
+        const long long g = cost(P + 1) - cost(P);
+        if (g == 0) {  // both in one granule above P
+            P *= 2;
+            prev = -1;
+            continue;
+        }
+        if (g > 0 && !(g & (g - 1)) && g <= (long long)P && g == prev) return seen[dev] = g;
+        prev = g;
+    }
+    throw std::runtime_error("cudaMalloc granularity: no two equal readings in " + std::to_string(readings) +
+                             " (the device memory changed under the measurement, or less than twice the probe is free)");
+}
 
 // One layer's host block of CPU experts: 2 MB-aligned, transparent huge pages (the AVX2 kernel streams ~GBs: 4 KB
 // pages cost ~25% of CPU-expert time in TLB misses), then page-locked in place with cudaHostRegister so prompts and
@@ -580,6 +623,23 @@ Engine::Engine(const std::string& path, int n_slots, int max_len, int max_rows, 
         const bool ne1_libm = strcmp(gnu_get_libc_version(), "2.39") == 0;
         ne1_ = env_flag("CARTHAGE_NE1", expert_auto && ne1_libm);
         ne1_auto_ = expert_auto && ne1_;
+        // N5 G621 b: the automatic fit (expert_fit) counts its allocations in cudaMalloc's granules, measured here once
+        // per process and device (the probe takes and frees a few 64 MiB buffers); an explicit budget never probes.
+        // TEST ONLY: CARTHAGE_TEST_ALLOC_GRAN replaces the measurement (a model whose whole cache is below one granule)
+        if (ne1_auto_) {
+            const char* tg = std::getenv("CARTHAGE_TEST_ALLOC_GRAN");
+            if (tg) {
+                char* end = nullptr;
+                const long long tgv = std::strtoll(tg, &end, 10);
+                if (!*tg || *end || tgv < 512 || tgv > (1LL << 30) || (tgv & (tgv - 1)))
+                    throw std::runtime_error("CARTHAGE_TEST_ALLOC_GRAN: a power of two from 512 to 2^30 bytes");
+                alloc_gran_ = tgv;
+            } else {
+                alloc_gran_ = measured_alloc_granularity();
+            }
+            fprintf(stderr, "carthage: cudaMalloc granularity %lld B (%s)\n", alloc_gran_,
+                    tg ? "CARTHAGE_TEST_ALLOC_GRAN" : "measured");
+        }
         if (expert_auto && !ne1_)
             fprintf(stderr, "carthage: expert budget auto -> every expert on the CPU (%s)\n",
                     ne1_libm ? "CARTHAGE_NE1=0" : "NE1 is validated against glibc 2.39 only");
@@ -1062,12 +1122,46 @@ long long Engine::expert_fit(double cap_mib) {
     if (!ne1_auto_) return held();
     if (!(cap_mib >= 0.0 && cap_mib <= 1e9)) throw std::runtime_error("expert_fit: cap_mib must be in [0, 1e9]");
     if (ne1_calls_ || ne1_picks_ || std::any_of(lens_.begin(), lens_.end(), [](int n) { return n > 0; })) throw std::runtime_error("expert_fit: the engine has already run a pass");
-    size_t f, t;
+    if (alloc_gran_ <= 0) throw std::runtime_error("expert_fit: the allocation granularity was not measured at load");
+    // N5 G621 b: one plan (native/expert_fit.h, mirrored by tools/carthage_cost/moe.py fit_plan): the device after the
+    // cache's allocation, in whole granules, stays at or below the cap. The slab (kv_slab_fit) holds the cache and the
+    // fp16 KV at max_len in one allocation and frees the fixed KV buffers first
+    long long target = (long long)(cap_mib * 1048576.0), block = (long long)expert_raw_bytes_;
+    long long all = (long long)ne1_routers_ * cfg_.num_experts, kept = (long long)(kv_pos_bytes() * (size_t)max_len_);
+    std::vector<long long> bufs;
+    for (const auto* v : {&kc_, &vc_})
+        for (const __half* q : *v)
+            if (q) bufs.push_back((long long)kc_bytes_);
+    size_t f = 0, t = 0;
     CK(cudaMemGetInfo(&f, &t));
-    const double room = std::min(cap_mib * 1048576.0 - (double)(t - f), (double)f);  // never above what is free
-    const long long nblk = room <= 0 ? 0 : std::min<long long>((long long)(room / (double)expert_raw_bytes_),
-                                                                (long long)ne1_routers_ * cfg_.num_experts);
-    if (!kv_slab_fit(nblk)) ne1_fit(nblk);  // throws with the cache still empty (its allocation comes first)
+    long long used = (long long)(t - f), free_b = (long long)f;
+    // TEST ONLY (tests/test_expert_fit.py): CARTHAGE_TEST_FIT_DRY="target used free block all buf nbuf" replaces the
+    // measured device and the model's sizes (nbuf KV buffers of buf bytes, the slab keeping them all), prints the plan
+    // this function makes from them with the measured granularity and this engine's slab scope, and places nothing
+    const char* dry = std::getenv("CARTHAGE_TEST_FIT_DRY");
+    if (dry) {
+        long long buf = 0, nbuf = 0;
+        char tail = 0;
+        if (std::sscanf(dry, "%lld %lld %lld %lld %lld %lld %lld %c", &target, &used, &free_b, &block, &all, &buf, &nbuf,
+                        &tail) != 7 || nbuf < 0 || nbuf > 4096 || buf < 0)
+            throw std::runtime_error("CARTHAGE_TEST_FIT_DRY: expected 'target used free block all buf nbuf'");
+        bufs.assign((size_t)nbuf, buf);
+        kept = buf * nbuf;
+    }
+    ExpertFitPlan p = expert_fit_plan(target, used, free_b, block, alloc_gran_, all, bufs, kept, kv_slab_scope());
+    if (dry) {
+        fprintf(stderr, "expert_fit: TEST dry plan %lld blocks, %s (granularity %lld B)\n", p.blocks,
+                p.slab ? "slab" : "alone", alloc_gran_);
+        ne1_auto_ = false;
+        return p.blocks;
+    }
+    if (!p.slab || !kv_slab_fit(p.blocks)) {
+        if (p.slab) {  // the device refused the slab: the fixed layout is back, measured again, the cache alone
+            CK(cudaMemGetInfo(&f, &t));
+            p = expert_fit_plan(target, (long long)(t - f), (long long)f, block, alloc_gran_, all, bufs, kept, false);
+        }
+        ne1_fit(p.blocks);  // throws with the cache still empty (its allocation comes first)
+    }
     ne1_auto_ = false;
     return held();  // a static placement file shorter than the room holds fewer
 }

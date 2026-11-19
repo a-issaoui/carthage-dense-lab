@@ -152,6 +152,11 @@ build/test_cbin_header: native/test_cbin_header.cpp native/cbin_header.h native/
 	mkdir -p build
 	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/test_cbin_header.cpp
 
+# N5 G621 b: the expert-cache fit's CPU tests (tests/test_expert_fit.py; the engine's Engine::expert_fit uses the header)
+build/test_expert_fit: native/test_expert_fit.cpp native/expert_fit.h
+	mkdir -p build
+	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/test_expert_fit.cpp
+
 # N35 stage 6 P3: the host snapshot store's CPU tests (tests/test_snapshot_store.py; also under ASan in `make lint`)
 build/test_snapshot_store: native/test_snapshot_store.cpp native/snapshot_store.cpp native/snapshot_store.h native/digest.h
 	mkdir -p build
@@ -363,7 +368,7 @@ head-pruning: build/lh1b_bench build/lh1b_proto
 
 format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
 
-tests: build/test_sampling build/test_json build/test_cbin_header build/test_snapshot_store build/cbin_header build/test_dt1_rule build/test_kv_layout build/test_dt1_g208 build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref build/test_q35_f32 \
+tests: build/test_sampling build/test_json build/test_cbin_header build/test_snapshot_store build/test_expert_fit build/cbin_header build/test_dt1_rule build/test_kv_layout build/test_dt1_g208 build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref build/test_q35_f32 \
 	build/test_prefill_flash build/test_prefill_attn build/test_ger_ref build/test_draftvocab build/test_kv8_ref build/test_as1_ref build/test_o18b_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real \
 	build/test_qgemm_eq build/test_rebuild_w4
 
@@ -372,6 +377,7 @@ test: lint tests
 	./build/test_json
 	./build/test_cbin_header
 	./build/test_snapshot_store
+	./build/test_expert_fit
 	./build/test_tokenizer
 	python3 tools/measuring_lock.py run -- ./build/test_gemv_ref
 	python3 tools/measuring_lock.py run -- ./build/test_nq1_ref

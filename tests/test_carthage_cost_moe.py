@@ -157,7 +157,8 @@ def test_vram_groups_add_up_and_ne1_fit_respects_the_cap(monkeypatch):
     fits = moe.vram_mib(moe.allocations(h, 8192, ne1_blocks=n))["total"]
     over = moe.vram_mib(moe.allocations(h, 8192, ne1_blocks=n + 1))["total"]
     assert fits + 64.0 <= 4096.0 < over + 64.0 + 2.0  # the next block crosses the cap (2 MiB rounding)
-    assert moe.ne1_fit(h, 8192, cap_mib=base["total"]) == 0
+    with pytest.raises(moe.FitRefused, match="the load must stop"):  # the engine alone above the cap less the margin
+        moe.ne1_fit(h, 8192, cap_mib=base["total"])
     assert moe.ne1_fit(h, 8192, cap_mib=4096.0, kv="kv8v") > n  # a smaller cache leaves room for more experts
 
 

@@ -1,0 +1,24 @@
+carthage: cudaMalloc granularity 2097152 B (measured)
+carthage: grid snapshots: 6 x 65863680 B = 395182080 B (376.9 MiB) pinned host staging, 0 device bytes
+carthage: cancel checkpoint: 65863680 B (62.8 MiB) pinned host, 0 device bytes
+carthage: GEMV PF W4 grid 16: depth 1 taken (blocks per SM: needed 2, plain 4, PF 3)
+carthage: GEMV W4 512 x 2048 (group 128): rule 7.14 us (timed)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV W4 2048 x 4096 (group 128): rule 27.86 us (timed)
+carthage: GEMV PF W4 grid 128: depth 1 declined (blocks per SM: needed 10, plain 4, PF 3)
+carthage: GEMV W4 4096 x 2048 (group 128): rule 29.83 us (timed)
+carthage: GEMV PF W4 grid 7760: depth 1 declined (blocks per SM: needed 555, plain 4, PF 3)
+carthage: GEMV W4 248320 x 2048 (group 128): rule 1474.21 us (timed)
+carthage: GEMV PF W8 grid 16: depth 1 taken (blocks per SM: needed 2, plain 4, PF 2)
+carthage: GEMV W8 512 x 2048 (group 128): rule 9.18 us (timed)
+carthage: GEMV W4 512 x 2048 (group 128), 5-7 rows: rule 14.74 us (timed)
+carthage: GEMV W4 2048 x 4096 (group 128), 5-7 rows: rule 43.72 us (timed)
+carthage: GEMV W4 4096 x 2048 (group 128), 5-7 rows: rule 40.02 us (timed)
+carthage: GEMV W4 248320 x 2048 (group 128), 5-7 rows: rule 1949.92 us (timed)
+carthage: GEMV W8 512 x 2048 (group 128), 5-7 rows: rule 15.83 us (timed)
+NE1: 1345 expert blocks (2143.6 MiB) resident over 6 layers
+KV: elastic in steps of 1024 positions, 1345 expert blocks at 1024 positions, 1057 at 24576
+carthage-server: reuse {"reuse": "snapshot512", "warm": false, "warm_delay_ms": null, "grid": 512, "store_cap_bytes": 3232178376, "disk_prefix": false}
+carthage-server: startup {"decision": "serving", "stage": "post-load", "reason": null, "plan": null, "preset": null, "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a", "cap_mib": 3600.0, "cap_source": "VRAM_KILL_MB", "slots": 1, "max_len": 24576, "lo_cache_mb": null, "stream_layers": null, "batch_piece": null, "device_before_load_mib": 71.8, "device_after_load_mib": 3583.8, "engine_measured_mib": 3512.0, "engine_predicted_mib": null, "margin_mib": null, "reserve_mib": 16.0, "draft_tau": null, "lookup": null, "draft": null, "draft_k": 0, "spec_policy": null, "reuse": "snapshot512", "warm": false, "warm_delay_ms": null, "expert_cache_blocks": 1345, "kv_mode": "elastic", "kv_cap": 1024, "thinking": "request"}
+carthage-server: serving kat-coder-v2.5-dev on 127.0.0.1:39713 (native engine)
+carthage-server: shutdown {"kv_mode": "elastic", "kv_cap": 1024, "expert_cache_blocks": 1345, "kv_growths": 0, "kv_shrinks": 0, "kv_evicted_blocks": 0}

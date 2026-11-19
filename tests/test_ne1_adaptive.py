@@ -150,10 +150,15 @@ print(json.dumps(out))
 """
 
 
+# N5 G621 b: the fit charges every allocation in whole cudaMalloc granules (2 MiB here), and this model's whole cache
+# (16 blocks) is below one: its partial caches are fitted in 4 KiB granules (CARTHAGE_TEST_ALLOC_GRAN, TEST ONLY)
+TINY_GRAN = {"CARTHAGE_TEST_ALLOC_GRAN": "4096"}
+
+
 def fit_run(cbin: str, mode: str, value: float, **env: str) -> dict:
-    e = {k: v for k, v in os.environ.items() if not k.startswith("CARTHAGE_")}
+    e = {k: v for k, v in os.environ.items() if not k.startswith("CARTHAGE_") or k == "CARTHAGE_GPU_LOCK_HELD"}
     p = subprocess.run([sys.executable, "-c", FIT, ROOT, cbin, mode, str(value)], capture_output=True, text=True,
-                       timeout=600, env=dict(e, **env))
+                       timeout=600, env=dict(e, **TINY_GRAN, **env))
     assert p.returncode == 0, p.stderr[-2000:]
     c = re.search(r"NE1: (\d+) routed experts served from the cache, (\d+) picks, (\d+) uploads", p.stderr)
     return dict(json.loads(p.stdout.splitlines()[-1]), counters=tuple(int(x) for x in c.groups()) if c else None)
@@ -173,8 +178,8 @@ def test_the_default_budget_is_fitted_under_a_cap(cbin):
     assert auto["counters"][0] > 0 and auto["counters"][2] > 0  # the adaptive cache served and replaced blocks
     whole = fit_run(cbin, "abs", 1e6, CARTHAGE_EXPERT_GPU_MB="auto")  # a cap far above the model: every block
     assert whole["fits"][0] == [0, LAYERS * EXPERTS, ""] and whole["tokens"] == ref["tokens"]
-    none = fit_run(cbin, "abs", 0.0)  # a cap under the memory in use: an empty cache, not an error
-    assert none["fits"][0] == [0, 0, ""] and none["tokens"] == ref["tokens"] and none["counters"][0] == 0
+    none = fit_run(cbin, "abs", 0.0)  # a cap under the memory in use: refused by name (G621 b, Codex round 4)
+    assert none["fits"][0][0] == -1 and "the load must stop" in none["fits"][0][2] and none["tokens"] == ref["tokens"]
     late = fit_run(cbin, "late", 1e6)  # after a request the fit is refused and the cache stays empty
     assert late["fits"][0][0] == -1 and "already run a pass" in late["fits"][0][2] and late["tokens"] == ref["tokens"]
 
@@ -196,7 +201,7 @@ def kv_run(cbin: str, mb: float, **env: str) -> dict:
     p = subprocess.run([EXE, "session", cbin, "1", "256"], input="\n".join(KV_LINES) + "\n", capture_output=True,
                        text=True, timeout=600,
                        env={**os.environ, "CARTHAGE_GATE_DIGEST": "1", "CARTHAGE_EXPERT_GPU_MB": "auto",
-                            "CARTHAGE_TEST_EXPERT_FIT_MIB": str(6.5 * mb), **env})
+                            "CARTHAGE_TEST_EXPERT_FIT_MIB": str(6.5 * mb), **TINY_GRAN, **env})
     assert p.returncode == 0, p.stderr[-2000:]
     out = [json.loads(ln) for ln in p.stdout.splitlines() if ln.startswith("{")]
     return {"tokens": [o["tok"] for o in out if "tok" in o],

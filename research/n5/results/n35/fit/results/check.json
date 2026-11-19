@@ -1,0 +1,31 @@
+{
+ "what": "N5 G621 b: KAT on carthage-server under the default fit (VRAM_KILL_MB=3600, reserve 16, max_len 24,576, the auto expert cache), one bring-up, no request",
+ "labels": {
+  "predicted": "calc (native/expert_fit.h on the measured 1,897.8 MiB before the fit)",
+  "measured": "measured"
+ },
+ "predicted": {
+  "decision": "serving",
+  "blocks_at_max_len": 1057,
+  "blocks_at_first_step": 1345,
+  "device_after_load_mib": 3583.8
+ },
+ "measured": {
+  "decision": "serving",
+  "reason": null,
+  "cap_mib": 3600.0,
+  "reserve_mib": 16.0,
+  "device_before_load_mib": 71.8,
+  "device_after_load_mib": 3583.8,
+  "expert_cache_blocks": 1345,
+  "kv_mode": "elastic",
+  "kv_cap": 1024,
+  "blocks_at_first_step": 1345,
+  "blocks_at_max_len": 1057,
+  "ne1_line_blocks": 1345
+ },
+ "under_cap_less_reserve": true,
+ "device_miss_mib": 0.0,
+ "pass": true,
+ "startup_line": "carthage-server: startup {\"decision\": \"serving\", \"stage\": \"post-load\", \"reason\": null, \"plan\": null, \"preset\": null, \"gpu_uuid\": \"GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a\", \"cap_mib\": 3600.0, \"cap_source\": \"VRAM_KILL_MB\", \"slots\": 1, \"max_len\": 24576, \"lo_cache_mb\": null, \"stream_layers\": null, \"batch_piece\": null, \"device_before_load_mib\": 71.8, \"device_after_load_mib\": 3583.8, \"engine_measured_mib\": 3512.0, \"engine_predicted_mib\": null, \"margin_mib\": null, \"reserve_mib\": 16.0, \"draft_tau\": null, \"lookup\": null, \"draft\": null, \"draft_k\": 0, \"spec_policy\": null, \"reuse\": \"snapshot512\", \"warm\": false, \"warm_delay_ms\": null, \"expert_cache_blocks\": 1345, \"kv_mode\": \"elastic\", \"kv_cap\": 1024, \"thinking\": \"request\"}"
+}

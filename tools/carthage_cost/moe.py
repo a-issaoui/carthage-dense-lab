@@ -24,7 +24,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 from cost_model import header  # noqa: E402
-from vram_model_bpts import MIB, context, cost  # noqa: E402
+from vram_model_bpts import CHUNK, MIB, context, cost  # noqa: E402
 
 
 def _const(path: str, pattern: str) -> int:
@@ -582,10 +582,11 @@ def seconds(b: dict, fixed: bool = False) -> float:
 
 def allocations(h: dict, max_len: int, slots: int = 1, kv: str = "fp16", ne1_blocks: int = 0, gpu_layers: int = 0,
                 rows: int = MAX_ROWS, embed_host: bool = True, argmax_parts: int = ARGMAX_P, dt1_parts: int = 8,
-                symmetric: bool = True, share: int = SHARE, rope_whole: bool = False) -> dict:
+                symmetric: bool = True, share: int = SHARE, rope_whole: bool = False, ne1: bool = False) -> dict:
     """Engine::load's device allocations in its order, by group (engine_load.cu; the NE1 cache: engine_moe.cu
     ne1_setup, called before the KV cache). kv: fp16 | kv8v. gpu_layers: whole layers in expert_buf_
-    (CARTHAGE_EXPERT_GPU_MB without NE1; exclusive with ne1_blocks, as in the loader). dt1_parts (an upper bound by default; the load log's "parts" give this GPU's): the largest DT1 part
+    (CARTHAGE_EXPERT_GPU_MB without NE1; exclusive with ne1_blocks, as in the loader). ne1: NE1's buffers with an
+    empty cache when ne1_blocks is 0 (the auto budget before Engine::expert_fit: ne1_setup has run, the cache is 256 B). dt1_parts (an upper bound by default; the load log's "parts" give this GPU's): the largest DT1 part
     count hwtune resolves (its scratch; the other per-kernel tickets are a few KB and share one chunk). Dense-attention
     MoE models only (no MLA). share (CARTHAGE_MOE_SHARE): each piece of a prefill group past the first has its own
     hidden state, branch, routing buckets, row metadata and embedding columns (engine.h Piece).
@@ -619,7 +620,7 @@ def allocations(h: dict, max_len: int, slots: int = 1, kv: str = "fp16", ne1_blo
         if not rope_whole:
             arena -= -(-t["nbytes"] // 256) * 256 - -(-max_len * (t["nbytes"] // t["shape"][0]) // 256) * 256
     experts = [gpu_layers * E * s["slot_bytes"]] if gpu_layers else []
-    if ne1_blocks:
+    if ne1_blocks or ne1:
         sl = MOE_ROWS * k  # the slots of one <= MOE_ROWS-row pass (N5 G356 c)
         km = sl * max(H, I)
         experts = [max(b, 256) for b in (ne1_blocks * s["raw"], s["all_layers"] * E * 4, km, km // 64 * 4, km // 64 * 4,
@@ -678,22 +679,84 @@ def vram_mib(groups: dict) -> dict:
     return out
 
 
-def ne1_fit(h: dict, max_len: int, cap_mib: float, margin_mib: float = 64.0, **kw) -> int:
-    """The most expert blocks the NE1 cache can hold under cap_mib with margin_mib left free (0 if the engine itself
-    does not fit). The cache is one allocation, so the total is monotonic in the block count: bisection. The loader
-    measures instead (N5 G360, Engine::expert_fit): floor((cap - device memory in use after every other allocation) /
-    block bytes), the cap being the server's less its 16 MiB reserve; this is its prediction before a load."""
-    def total(n: int) -> float:
-        return vram_mib(allocations(h, max_len, ne1_blocks=n, **kw))["total"]
-    s = shape(h, kw.get("symmetric", True))
-    lo, hi = 0, s["layers"] * s["E"]
-    if total(0) + margin_mib > cap_mib:
-        return 0
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        lo, hi = (mid, hi) if total(mid) + margin_mib <= cap_mib else (lo, mid - 1)
-    return lo
+def device_cost(s: int, gran: int = CHUNK) -> int:
+    """native/expert_fit.h device_cost: the device bytes one new cudaMalloc of s bytes may take, in whole granules
+    (one at least: a sub-granule allocation may need a fresh chunk); 0 for nothing."""
+    return -(-s // gran) * gran if s > 0 else 0
 
+
+def kv_freed_granules(bufs: list[int], gran: int = CHUNK) -> int:
+    """native/expert_fit.h kv_freed_granules: what freeing the KV buffers gives back for certain (the regions of those
+    of at least one granule, whole; a sub-granule buffer nothing)."""
+    return sum(device_cost(b, gran) for b in bufs if b >= gran)
+
+
+def fit_blocks(target: int, used: int, free: int, block: int, gran: int, every: int, kept: int, freed: int) -> int:
+    """native/expert_fit.h expert_fit_blocks, line for line: the most blocks n in [0, every] with used - freed +
+    device_cost(kept + n x block) <= target, within what is free."""
+    if block <= 0 or gran <= 0 or every <= 0:
+        return 0
+    room = min(target - used, free) + freed
+    if room < 0:
+        return 0
+    whole = room // gran * gran
+    return min((whole - kept) // block, every) if whole > kept else 0
+
+
+class FitRefused(ValueError):
+    """native/expert_fit.h ExpertFitRefused: the device is above its target before the fit, even after what the fit
+    can free; over: the bytes above the target."""
+
+    def __init__(self, what: str, over: int) -> None:
+        super().__init__(what)
+        self.over = over
+
+
+def fit_plan(target: int, used: int, free: int, block: int, gran: int, every: int, bufs: list[int], kept: int,
+             scope: bool) -> tuple[int, bool]:
+    """native/expert_fit.h expert_fit_plan (tests/test_expert_fit.py holds the two equal): (blocks, slab). Of the slab
+    (in its scope, at most every - 1 blocks) and the cache alone, the one with more blocks, the slab on a tie."""
+    if block <= 0 or gran <= 0 or every <= 0:
+        return 0, False
+    freeable = max(0, kv_freed_granules(bufs, gran) - device_cost(kept, gran)) if scope else 0
+    if used - freeable > target:
+        over = used - freeable - target
+        raise FitRefused(f"expert fit: the device holds {used / MIB:.1f} MiB before the expert cache, {over / MIB:.1f} MiB "
+                         f"over the target of {target / MIB:.1f} MiB after what the fit can free ({freeable / MIB:.1f} "
+                         "MiB): the load must stop (lower --max-len or raise the cap)", over)
+    alone = fit_blocks(target, used, free, block, gran, every, 0, 0)
+    if scope:
+        n = min(fit_blocks(target, used, free, block, gran, every, kept, kv_freed_granules(bufs, gran)), every - 1)
+        if n >= 1 and n >= alone:
+            return n, True
+    return alone, False
+
+
+def fit_state(h: dict, max_len: int, gran: int = CHUNK, step: int = 1024, elastic: bool = True, adapt: bool = True,
+              placement: bool = False, o19: bool = False, o20: bool = False, **kw) -> dict:
+    """What Engine::expert_fit reads before it places the cache: the device in use (allocations() with NE1's buffers
+    and an empty cache, under the chunk rule, + the context), the fixed KV buffers, the slab's KV, one block, every
+    expert, and the slab's scope as Engine::kv_slab_scope decides it: CARTHAGE_KV_ELASTIC (elastic) and
+    CARTHAGE_NE1_ADAPT (adapt) on, no CARTHAGE_NE1_PLACEMENT, one slot, the fp16 KV, no MLA, no sliding window, neither
+    O19 nor O20, a step (CARTHAGE_KV_STEP) in [1, max_len). gran: cudaMalloc's granularity (the engine measures it)."""
+    c = h["config"]
+    a = allocations(h, max_len, ne1=True, **kw)
+    s = shape(h, kw.get("symmetric", True))
+    bufs = a["kv"]
+    scope = (elastic and adapt and not placement and kw.get("slots", 1) == 1 and kw.get("kv", "fp16") == "fp16"
+             and not c.get("kv_lora_rank", 0) and not any(w > 0 for w in c.get("windows", [])) and not o19 and not o20
+             and 1 <= step < max_len)
+    return {"used": round(vram_mib(a)["total"] * MIB), "bufs": bufs, "kept": sum(bufs), "block": s["raw"],
+            "all": s["layers"] * s["E"], "scope": scope}
+
+
+def ne1_fit(h: dict, max_len: int, cap_mib: float, margin_mib: float = 64.0, gran: int = CHUNK, **kw) -> int:
+    """The most expert blocks the NE1 cache can hold under cap_mib with margin_mib left free (FitRefused if the engine
+    itself does not fit, as the engine refuses): Engine::expert_fit's plan (fit_plan, native/expert_fit.h) on fit_state's figures, the cap being the
+    server's less its reserve (N5 G621 b). kw: allocations()' and fit_state's scope arguments."""
+    st = fit_state(h, max_len, gran=gran, **kw)
+    target = int((cap_mib - margin_mib) * MIB)
+    return fit_plan(target, st["used"], 1 << 62, st["block"], gran, st["all"], st["bufs"], st["kept"], st["scope"])[0]
 
 
 def elastic_blocks(h: dict, max_len: int, fitted: int, cap: int, step: int = 1024, symmetric: bool = True) -> int:
