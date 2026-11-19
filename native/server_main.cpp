@@ -15,8 +15,9 @@
 //                         after (and the model header again); every GPU start writes ONE "carthage-server: startup {json}"
 //                         stderr line: decision, stage (plan / tokenizer / cap / pre-load / load / post-load), reason, cap
 //                         and its source, the configuration, device MiB before / after load, engine measured / predicted
-//   --reuse A: EC1 v1 prompt-prefix reuse at alignment A (default 64 since N5 G271, 0 = off;
-//   0 when not given on a family with recurrent state, N5 G585; 512 is exact by construction; 64 only when
+//   --reuse A: EC1 v1 prompt-prefix reuse at alignment A (default 64 since N5 G271, 0 = off; on a family with
+//   recurrent state any nonzero A reuses on the snapshot grid R = 512, N35 stage 6 P3, and --warm is refused there,
+//   off by default with one stderr line; 512 is exact by construction; 64 only when
 //   results/step5/ec1v1/validated_identity.json, written by tools/ec1v1_validate.py after the exactness suites pass,
 //   holds this executable's sha256, else 512). --warm (X5 H03, needs --reuse; on by default since N5 G271): after a single-choice request,
 //   when no request arrives within --warm-delay-ms (default 200), re-prefill its prompt + answer so the next turn
@@ -117,6 +118,8 @@ int cdense_stream_ex(void* e, const int32_t* prompt, int n, int max_new, const i
                      char* err, int errlen);
 int cdense_set_prediction(void* e, const int32_t* ids, int n, char* err, int errlen);
 int cdense_set_reuse(void* e, int align, int unsafe_tail);
+int cdense_reuse_grid(void* e);
+int cdense_recurrent(void* e);
 int cdense_set_stop(void* e, const void* flag, int groups);
 int cdense_warm(void* e, const int32_t* ids, int n, char* err, int errlen);
 int cdense_set_lookup(void* e, int k, int ngram, char* err, int errlen);
@@ -2493,6 +2496,7 @@ int main(int argc, char** argv) {
     // OMP_WAIT_POLICY=ACTIVE an idle team spins. Loaded here on the main thread, the 7B's team spun on 9 cores while the
     // engine thread's own team ran the CPU residual (~3x slower served decode, X5 2026-11-01); this thread's team is
     // released when it exits, before the engine thread starts.
+    bool recurrent = false;  // N35 stage 6 P3: the model has recurrent state (reuse on the snapshot grid, no warm)
     std::thread([&] {
         if (!fake.empty()) {
             auto f = std::make_unique<Fake>();
@@ -2526,22 +2530,24 @@ int main(int argc, char** argv) {
             n->e = cdense_create(load.c_str(), cfg.max_len, err, 1024);
             if (!n->e) su.refuse(std::string("engine: ") + err);
             n->vocab = cdense_vocab(n->e);
-            // N5 G585: the default follows the model: a family the engine refuses reuse for (-2, recurrent state) serves
-            // with reuse and warm off; an explicit --reuse or --warm is still refused by name below
-            if (!given.count("--reuse") && !given.count("--warm") && cdense_set_reuse(n->e, reuse, 0) == -2) {
-                std::fprintf(stderr, "carthage-server: --reuse defaults to 0 for this model: prefix reuse and --warm are "
-                             "off for a family with recurrent state (Gated DeltaNet) until snapshots exist\n");
-                reuse = 0;
+            // N35 stage 6 P3 (N5 G585, G602): a family with recurrent state reuses its prefix on the snapshot grid
+            // (native/capi_dense.cpp prepare_recurrent), whatever the nonzero --reuse, default or explicit: asked
+            // before the 64-row validation, which is the other families' row-class rule. The idle warm rolls back
+            // decoded rows and is not built for it: an explicit --warm is refused by name, the default warm is off
+            // with one stderr line.
+            recurrent = cdense_recurrent(n->e) == 1;
+            if (recurrent && given.count("--warm") && cfg.warm)
+                fail("engine: --warm: the idle warm is off for a family with recurrent state (Gated DeltaNet): prefix "
+                     "reuse restores grid snapshots instead; drop --warm");
+            if (recurrent && cfg.warm) {
+                std::fprintf(stderr, "carthage-server: --warm defaults to off for this model: a family with recurrent "
+                             "state (Gated DeltaNet) reuses its prefix through grid snapshots, no idle warm\n");
                 cfg.warm = srv->cfg.warm = false;
                 srv->metrics.warm_run = -1;
             }
-            if (reuse == 64 && !reuse64_validated(argv[0])) reuse = 512;
-            const int reuse_rc = cdense_set_reuse(n->e, reuse, 0);
-            if (reuse_rc == -2)  // N35 P10 (native/capi_dense.cpp refuse_recurrent)
-                fail("engine: --reuse " + std::to_string(reuse) + ": prefix reuse and --warm are off for a family with "
-                     "recurrent state (Gated DeltaNet), every request prefills from 0: pass --reuse 0");
-            if (reuse_rc != 0) fail("engine: set_reuse failed");
-            n->reuse_align = reuse;
+            if (!recurrent && reuse == 64 && !reuse64_validated(argv[0])) reuse = 512;
+            if (cdense_set_reuse(n->e, reuse, 0) != 0) fail("engine: set_reuse failed");
+            n->reuse_align = cdense_reuse_grid(n->e);  // R on a recurrent family: the warm's skip rule uses the grid
             if (reuse) srv->metrics.reused = 0;
             if (lookup_k && cdense_set_lookup(n->e, lookup_k, lookup_ngram, err, 1024) != 0)
                 fail(std::string("engine: --lookup: ") + err);
@@ -2561,7 +2567,8 @@ int main(int argc, char** argv) {
     }).join();
     // N5 G271 / G337 / G341: the effective reuse rule (the 7B: CR1 or whole 256-row chunks; the dense and fake engines:
     // the alignment, 64 only with its validation record) and whether the idle warm runs (a batching handle has none)
-    su.reuse = !reuse ? "off" : bpts ? (reuse == 64 ? "cr1" : "chunk256") : "align" + std::to_string(reuse);
+    su.reuse = !reuse ? "off" : bpts ? (reuse == 64 ? "cr1" : "chunk256")
+               : recurrent ? "snapshot" + std::to_string(srv->eng->reuse_align) : "align" + std::to_string(reuse);
     su.warm_ms = cfg.warm && srv->eng->concurrent <= 1 ? cfg.warm_delay_ms : -1;
     std::fprintf(stderr, "carthage-server: reuse {\"reuse\": \"%s\", \"warm\": %s, \"warm_delay_ms\": %s}\n", su.reuse.c_str(),
                  su.warm_ms < 0 ? "false" : "true", su.warm_ms < 0 ? "null" : std::to_string(su.warm_ms).c_str());

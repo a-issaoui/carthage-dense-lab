@@ -95,13 +95,13 @@ build/carthage-native-probe: native/carthage_native.cpp $(ENGINE_SRCS) $(MODEL_K
 	$(NATIVE_NVCC) -DCARTHAGE_DT1_PROBE -Xcompiler -fopenmp -o $@ native/carthage_native.cpp $(ENGINE_SRCS) \
 		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp $(DRIVER_API)
 
-build/libcarthage_dense.so: native/capi_dense.cpp native/capi_tokenizer.cpp native/sampling.h native/tokenizer.h native/json.h \
+build/libcarthage_dense.so: native/capi_dense.cpp native/capi_tokenizer.cpp native/snapshot_store.cpp native/sampling.h native/tokenizer.h native/json.h \
 	native/chat_template.h native/unicode_tables.h $(ENGINE_SRCS) $(MODEL_KERNELS) \
 	$(NE1_KERNELS) build/cpu_moe_pic.o $(ENGINE_DEPS) | check-arch
 	@python3 tools/measuring_lock.py check
 	mkdir -p build
 	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^
-	$(NATIVE_NVCC) -shared -Xcompiler -fPIC,-fopenmp -o $@ native/capi_dense.cpp native/capi_tokenizer.cpp $(ENGINE_SRCS) \
+	$(NATIVE_NVCC) -shared -Xcompiler -fPIC,-fopenmp -o $@ native/capi_dense.cpp native/capi_tokenizer.cpp native/snapshot_store.cpp $(ENGINE_SRCS) \
 		$(MODEL_KERNELS) $(NE1_KERNELS) build/cpu_moe_pic.o -lgomp $(DRIVER_API)
 	python3 tools/src_stamp.py commit $@
 
@@ -152,15 +152,20 @@ build/test_cbin_header: native/test_cbin_header.cpp native/cbin_header.h native/
 	mkdir -p build
 	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/test_cbin_header.cpp
 
+# N35 stage 6 P3: the host snapshot store's CPU tests (tests/test_snapshot_store.py; also under ASan in `make lint`)
+build/test_snapshot_store: native/test_snapshot_store.cpp native/snapshot_store.cpp native/snapshot_store.h native/digest.h
+	mkdir -p build
+	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/test_snapshot_store.cpp native/snapshot_store.cpp
+
 # ROADMAP R1: the native tokenizer's host-only driver (tests/test_tokenizer_native.py compares it with HF tokenizers)
 # ROADMAP R2a: the single-slot OpenAI-compatible server without Python (the C++ twin of serving/app.py)
-build/carthage-server: native/server_main.cpp native/anthropic_map.h native/textstream.h native/json.h native/capi_dense.cpp native/capi_tokenizer.cpp \
+build/carthage-server: native/server_main.cpp native/anthropic_map.h native/textstream.h native/json.h native/capi_dense.cpp native/capi_tokenizer.cpp native/snapshot_store.cpp \
 	native/sampling.h native/tokenizer.h native/chat_template.h native/unicode_tables.h $(ENGINE_SRCS) $(MODEL_KERNELS) \
 	$(NE1_KERNELS) native/capi_bpts.cpp native/engine_bpts.cu native/bpts.cu build/cpu_moe_pic.o build/cpu_residual_pic.o \
 	$(ENGINE_DEPS) | check-arch
 	mkdir -p build
 	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^
-	$(NATIVE_NVCC) -Xcompiler -fopenmp -o $@ native/server_main.cpp native/capi_dense.cpp native/capi_tokenizer.cpp \
+	$(NATIVE_NVCC) -Xcompiler -fopenmp -o $@ native/server_main.cpp native/capi_dense.cpp native/capi_tokenizer.cpp native/snapshot_store.cpp \
 		$(ENGINE_SRCS) $(MODEL_KERNELS) $(NE1_KERNELS) native/capi_bpts.cpp native/engine_bpts.cu native/bpts.cu \
 		build/cpu_moe_pic.o build/cpu_residual_pic.o -lgomp -lpthread $(DRIVER_API)
 	python3 tools/src_stamp.py commit $@
@@ -358,7 +363,7 @@ head-pruning: build/lh1b_bench build/lh1b_proto
 
 format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
 
-tests: build/test_sampling build/test_json build/test_cbin_header build/cbin_header build/test_dt1_rule build/test_kv_layout build/test_dt1_g208 build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref build/test_q35_f32 \
+tests: build/test_sampling build/test_json build/test_cbin_header build/test_snapshot_store build/cbin_header build/test_dt1_rule build/test_kv_layout build/test_dt1_g208 build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref build/test_q35_f32 \
 	build/test_prefill_flash build/test_prefill_attn build/test_ger_ref build/test_draftvocab build/test_kv8_ref build/test_as1_ref build/test_o18b_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real \
 	build/test_qgemm_eq build/test_rebuild_w4
 
@@ -366,6 +371,7 @@ test: lint tests
 	./build/test_sampling
 	./build/test_json
 	./build/test_cbin_header
+	./build/test_snapshot_store
 	./build/test_tokenizer
 	python3 tools/measuring_lock.py run -- ./build/test_gemv_ref
 	python3 tools/measuring_lock.py run -- ./build/test_nq1_ref
@@ -418,7 +424,8 @@ CPPCHECK := cppcheck --project=compile_commands.json --enable=warning,portabilit
 	$(foreach d,$(LINT_EXT_ROOTS),'--suppress=*:$(d)/*') \
 	--suppress=normalCheckLevelMaxBranches --suppress=dangerousTypeCast --suppress=invalidPointerCast
 ASAN_FLAGS := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all $(HOST_WARN) -std=c++17
-ASAN_TESTS := build/asan/test_sampling build/asan/test_json build/asan/test_tokenizer build/asan/test_cbin_header
+ASAN_TESTS := build/asan/test_sampling build/asan/test_json build/asan/test_tokenizer build/asan/test_cbin_header \
+	build/asan/test_snapshot_store
 
 lint: lint-py lint-cpp asan
 
@@ -449,6 +456,11 @@ lint-cpp:
 build/asan/%: native/%.cpp native/sampling.h native/json.h native/tokenizer.h native/unicode_tables.h native/cbin_header.h Makefile
 	mkdir -p build/asan
 	$(CXX) $(ASAN_FLAGS) -fopenmp -o $@ $<  # -fopenmp: sampling.h parallelises its exp terms
+
+build/asan/test_snapshot_store: native/test_snapshot_store.cpp native/snapshot_store.cpp native/snapshot_store.h \
+	native/digest.h Makefile
+	mkdir -p build/asan
+	$(CXX) $(ASAN_FLAGS) -o $@ native/test_snapshot_store.cpp native/snapshot_store.cpp
 
 asan: $(ASAN_TESTS)
 	for t in $(ASAN_TESTS); do ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $$t > $$t.log 2>&1 \

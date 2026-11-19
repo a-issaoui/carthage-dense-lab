@@ -30,10 +30,11 @@ drives it: Q turns the snapshots on, A stops after n groups, P reports the recor
   Codex review of P2: (f) item 1, a pass that throws between its first and its last DeltaNet snapshot layer returns
   with no copy outstanding (mutant snap_discard_event); (g) item 2, a copy no host sync has covered at the harvest
   adds no wait: the snapshot is taken later (mutant snap_block); item 3, a continuation cut off the grid yielding the
-  unsplit prompt's snapshots, is P3's: a strict xfail. Rounds 2 to 4: (h) a take never waits; (i) the next prefill
-  plans from free staging without waiting; (j) a request failing after its prefill publishes nothing; (k) a failed
-  harvest keeps its snapshot pending and its block owned; (l) snapshots are refused on a model without MoE on every
-  layer; (m) a load failing in the staging frees what it allocated.
+  unsplit prompt's snapshots, is P3's: it runs through the serving C ABI (stage 6 P3's reuse rule restores the last
+  multiple of R and replays), test_a_continuation_cut_off_the_grid_yields_the_unsplit_snapshots. Rounds 2 to 4: (h) a
+  take never waits; (i) the next prefill plans from free staging without waiting; (j) a request failing after its
+  prefill publishes nothing; (k) a failed harvest keeps its snapshot pending and its block owned; (l) snapshots are
+  refused on a model without MoE on every layer; (m) a load failing in the staging frees what it allocated.
 
 Fails, not skips, without the native build or nsys. GPU: run under tools/measuring_lock.py run --."""
 import importlib.util
@@ -269,8 +270,8 @@ OFF_GRID = {  # name: (chunk, lines after Q 1, the positions per P line)
 @pytest.mark.parametrize("case", OFF_GRID.values(), ids=OFF_GRID.keys())
 def test_c_no_snapshot_off_the_grid(model, case, mutant):
     """A snapshot is taken only where a piece completes a whole cell of the grid on cold rows: not at the 37-row
-    tail, not with 256-row pieces, not on rows past decoded ones. (A continuation cut off the grid is P3's: the
-    strict xfail test_a_continuation_cut_off_the_grid_yields_the_unsplit_snapshots.)"""
+    tail, not with 256-row pieces, not on rows past decoded ones. (A continuation cut off the grid is P3's, through
+    the C ABI: test_a_continuation_cut_off_the_grid_yields_the_unsplit_snapshots.)"""
     chunk, lines, want = case
     env = {"CARTHAGE_TEST_FAULT": mutant} if mutant else {}
     out = snap(model, ["Q 1", *lines], chunk, env=env)
@@ -335,17 +336,29 @@ def test_e_a_failed_or_stopped_call_leaves_no_snapshot(model, how, mutant):
     assert again["tok"] == clean[1]["tok"] and out[-1]["kv"] == clean[2]["kv"]
 
 
-@pytest.mark.xfail(strict=True, reason="P3: a continuation restores the last multiple of R and replays (stage 5 "
-                   "review round 1)")
-def test_a_continuation_cut_off_the_grid_yields_the_unsplit_snapshots(model, tmp_path):
-    """The prompt cut at row 600 into two calls must yield the snapshots of the unsplit prompt, by positions and bytes.
-    Today the second call continues in place from 600 and its pieces are not the cold partition, so it yields only
-    512: P3's restore of the last multiple of R and replay from there makes this pass."""
+def served(model: Path, ops: List[list]) -> Out:
+    """The serving C ABI (tests/q35_serving_child.py) with reuse on, one engine over the operations."""
+    child = ROOT / "tests/q35_serving_child.py"
+    p = subprocess.run([sys.executable, str(child), str(model), str(LONG), json.dumps([["call", "set_reuse", [512]], *ops])],
+                       capture_output=True, text=True, timeout=300, env=environment())
+    assert p.returncode == 0, p.stdout[-1000:] + p.stderr[-2000:]
+    out = json.loads(p.stdout.strip().splitlines()[-1])
+    assert all(r["error"] is None for r in out), out
+    return out[1:]
+
+
+def test_a_continuation_cut_off_the_grid_yields_the_unsplit_snapshots(model):
+    """The prompt as one request, and as a request of its first 600 rows followed by the whole prompt (a
+    continuation): the store holds the unsplit prompt's snapshots, by positions and bytes. The second request does not
+    continue in place from 600 (its pieces would not be the cold partition, P2's engine took only 512 then): stage 6
+    P3's rule restores the last multiple of R at or below the match, 512, and replays [512, 1573) in the cold cut."""
     rows = prompt()
-    one = written(model, tmp_path, ["Q 1", ids("P", rows)])
-    cut = written(model, tmp_path, ["Q 1", ids("P", rows[:600]), ids("P", rows[600:])])
-    assert sorted(one) == [R, 2 * R, 3 * R]
-    assert cut == one, sorted(cut)
+    one = served(model, [["gen", rows, 0], ["snaps"]])
+    cut = served(model, [["gen", rows[:600], 0], ["gen", rows, 0], ["snaps"]])
+    assert [s[0] for s in one[1]["snaps"]] == [R, 2 * R, 3 * R]
+    assert cut[1]["k"] == R and cut[1]["stats"]["last_rows"] == len(rows) - R, cut[1]
+    assert cut[2]["snaps"] == one[1]["snaps"], (cut[2], one[1])
+    assert cut[1]["digest"] == one[0]["digest"] and cut[1]["sha"] == one[0]["sha"]
 
 
 # --------------------------------------------------------------- review items 1 and 2: failure cleanup, no wait

@@ -2,10 +2,16 @@
 // path. Greedy decoding issues exactly the certified `carthage-native session` G sequence (argmax_host(prefill), then
 // decode_greedy) so its tokens are those of the certified engine; sampling runs on the CPU (native/sampling.h).
 // EC1 v1 (results/step5/PREREG_EC1V1.md): opt-in cross-request PROMPT reuse (cdense_set_reuse); off = exactly v0.
+// N35 stage 6 P3: a family with recurrent state reuses its prefix through grid snapshots (native/snapshot_store.h).
 #include "engine.h"
 #include <cuda_runtime.h>
 #include "sampling.h"
+#include "digest.h"
+#include "sha256.h"
+#include "snapshot_store.h"
 #include "trace.h"
+
+#include <dlfcn.h>
 
 #include <algorithm>
 #include <array>
@@ -16,10 +22,13 @@
 #include <cstring>
 #include <deque>
 #include <exception>
+#include <fstream>
 #include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+extern char** environ;
 
 int gemv_max_rows();  // kernels/carthage_qlinear.cu GEMV_MAXM (global, like the kernel)
 
@@ -56,13 +65,51 @@ void set_err(char* err, int errlen, const char* m) {
     if (err && errlen > 0) { strncpy(err, m, errlen - 1); err[errlen - 1] = 0; }
 }
 
-// N35 P10: a slot with recurrent state (Gated DeltaNet) goes back to 0 only (Engine::rollback), and stage 4 keeps no
-// snapshot of it: prefix reuse, warm and speculation are refused for such a family by name, so every request prefills
-// from a reset slot (prepare: k = 0) and no path reaches a partial rollback
+// N35 P10, stage 6 P3: a slot with recurrent state (Gated DeltaNet) goes back to a partial length only by restoring a
+// snapshot (Engine::rollback with a state). Prefix reuse does that at grid positions (prepare_recurrent); the warm
+// and the three speculations, which roll back rows a decode or a verify pass wrote, are refused for such a family by
+// name (stage 6 D8: a pre-verify copy per pass, not built), so no path reaches a partial rollback without a state
 void refuse_recurrent(const carthage::Engine& eng, const char* what) {
     if (eng.recurrent())
         throw std::invalid_argument(std::string(what) + " is off for a family with recurrent state (Gated DeltaNet): "
-                                    "no partial rollback without a snapshot, every request prefills from 0");
+                                    "it rolls back rows a decode or verify pass wrote, which needs a state copy per "
+                                    "pass (stage 6 D8); prefix reuse restores grid snapshots instead");
+}
+
+// TEST ONLY mutants of the recurrent reuse rule (CARTHAGE_TEST_FAULT, comma-separated, read once per process; the
+// engine's own parser is file-local to native/engine_forward.cu). Each is named where it acts.
+bool capi_fault(const char* name) {
+    const char* e = std::getenv("CARTHAGE_TEST_FAULT");
+    const std::string all = std::string(",") + (e ? e : "") + ",";
+    return all.find(std::string(",") + name + ",") != std::string::npos;
+}
+
+// TEST ONLY (Codex r6 #1): a streaming callback that throws a value that is not a std::exception
+const bool cb_throws_int = capi_fault("capi_cb_throw_int");
+
+// whole pinned buffers for the snapshot store (Engine::state_load refuses pageable bytes; G612 b)
+void* pinned_alloc(size_t n) {
+    void* p = nullptr;
+    if (cudaMallocHost(&p, n) == cudaSuccess) return p;
+    (void)cudaGetLastError();  // a failed allocation is a refused admission, not a sticky error
+    return nullptr;
+}
+void pinned_free(void* p) { cudaFreeHost(p); }
+
+// sha256 of a file's bytes, or of its first `limit` bytes (hex; "" if unreadable)
+std::string file_sha256(const std::string& path, size_t limit = (size_t)-1) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return "";
+    carthage::Sha256 h;
+    std::vector<char> buf(1 << 20);
+    for (size_t left = limit; left && f;) {
+        f.read(buf.data(), (std::streamsize)std::min(buf.size(), left));
+        const size_t got = (size_t)f.gcount();
+        if (!got) break;
+        h.update(buf.data(), got);
+        left -= got;
+    }
+    return h.hex();
 }
 
 struct Dense {
@@ -91,8 +138,104 @@ struct Dense {
     long long s_plain = 0, s_draft_decode = 0, s_draft_catchup = 0, s_draft_merges = 0;
     std::vector<int32_t> pred;     // X5 predicted output: token ids for the NEXT stream only (cdense_set_prediction)
     carthage::SampleWorkspace sample_ws;  // sampled streams: per-token sampler buffers, reused
-    Dense(const char* path, int max_len) : eng(path, 1, max_len, FRESH_CHUNK, 0, expert_gpu_mb()) {}
+    // N35 stage 6 P3, a recurrent family's prefix reuse: the snapshot store (while reuse is on), its key, this
+    // request's grid snapshots until its commit (staged, with the slot identity they must carry and the rows they may
+    // cover), a cap below the derived one (cdense_set_snapshot_cap, -1: none), the frozen prefix's rows (-1: none),
+    // the counters (cdense_reuse_stats) and a pinned scratch block (two TEST ONLY mutants)
+    std::string path;
+    std::unique_ptr<carthage::SnapshotStore> store;
+    carthage::SnapshotKey key;
+    std::vector<carthage::Engine::GridSnap> staged;
+    uint64_t staged_gen = 0, staged_epoch = 0;
+    int staged_k = 0;
+    long long cap_override = -1;
+    int pin_rows = -1;
+    long long r_restores = 0, r_miss = 0, r_rows = 0, r_last_k = 0, r_last_rows = 0, r_last_chunk = 0, r_published = 0;
+    double r_restore_ms = 0;
+    // Codex r2 #1 / #4: the blocks this request charged to the ledger for the engine's harvested snapshots (released
+    // as they are published or dropped), the most bytes the reuse path held (the store's buffers and the staged
+    // vectors, counted apart from the ledger), and the counters of stores replaced by cdense_set_reuse
+    size_t staged_blocks = 0, held_peak = 0, ledger_peak = 0;
+    long long r_discarded = 0;  // grid snapshots harvested by a prefill that publishes nothing (Codex r4 #2: none)
+    carthage::SnapshotStore::Stats r_base;
+    void* scratch = nullptr;
+    Dense(const char* p, int max_len) : eng(p, 1, max_len, FRESH_CHUNK, 0, expert_gpu_mb()), path(p) {}
+    ~Dense() { if (scratch) cudaFreeHost(scratch); }
+    Dense(const Dense&) = delete;
+    Dense& operator=(const Dense&) = delete;
 };
+
+// N35 stage 6 P3: the key every snapshot of this engine carries (native/snapshot_store.h SnapshotKey, its version
+// and fields). The model's content digest does not exist yet (G600 a: the converter will record it); its stand-in,
+// valid only for an in-memory store that dies with the process that loaded the file, is the sha256 of the file's
+// first MiB (its header, then the blob's start) and its size. The disk prefix (P6) stays refused on it.
+carthage::SnapshotKey snapshot_key(const Dense& d) {
+    carthage::SnapshotKey k;
+    std::ifstream f(d.path, std::ios::binary | std::ios::ate);
+    const long long size = f ? (long long)f.tellg() : -1;
+    k.model = "first-mib-sha256:" + file_sha256(d.path, (size_t)1 << 20) + ":size=" + std::to_string(size);
+    static const std::string binary = [] {  // the file holding this code (the library, or the server executable)
+        Dl_info info{};
+        return dladdr((void*)&file_sha256, &info) && info.dli_fname ? file_sha256(info.dli_fname) : std::string();
+    }();
+    if (binary.empty()) throw std::runtime_error("snapshot key: the engine binary's sha256 is not readable");
+    k.binary = binary;
+    k.grid = d.eng.grid_rows();
+    k.group = d.eng.prefill_group();
+    k.batch_min = d.eng.batch_min_rows();
+    k.row_class = GEMV_ROWS;
+    size_t layers = 0, s = 0, w = 0;
+    for (const auto& b : d.eng.layer_bytes())
+        if (b.state) { ++layers; s = b.state; w = b.window; }
+    k.layout = "deltanet=" + std::to_string(layers) + ",S=" + std::to_string(s) + ",W=" + std::to_string(w) +
+               ",fp32,block=" + std::to_string(d.eng.state_bytes());
+    k.kv_format = d.eng.kv_cache_format();
+    int dev = 0;
+    cudaDeviceProp prop{};
+    if (cudaGetDevice(&dev) == cudaSuccess && cudaGetDeviceProperties(&prop, dev) == cudaSuccess)
+        k.device = "sm" + std::to_string(prop.major * 10 + prop.minor) + "," + prop.name;
+    std::vector<std::string> knobs;  // every CARTHAGE_* variable: a superset of the numerics knobs (only misses more)
+    for (char** e = environ; e && *e; ++e)
+        if (!std::strncmp(*e, "CARTHAGE_", 9)) knobs.emplace_back(*e);
+    std::sort(knobs.begin(), knobs.end());
+    for (const std::string& v : knobs) k.knobs += (k.knobs.empty() ? "" : ",") + v;
+    return k;
+}
+
+// Codex r7 #2: the most an entry's (and a staged snapshot's) metadata can take: max_len prefix ids and the serialised
+// key, with room for the string's growth. KAT at 24,576 [calc]: 98,304 B of ids + the key (about 1 KiB) per entry,
+// 0.15% of its 65,863,680-byte state.
+size_t meta_bytes(const Dense& d) {
+    const size_t key = d.key.serialise().size();
+    return (size_t)d.eng.max_len() * sizeof(int32_t) + 2 * key + 64;
+}
+
+// D2's budget: MemAvailable now (after the host experts are pinned at create), less a reserve of a quarter of it (a
+// stated bound until O2 measures the process's growth per request), in whole entries of state_bytes(), at most the
+// grid points of max_len plus the frozen prefix; then the caller's lower cap, if any
+size_t snapshot_cap_bytes(const Dense& d) {
+    size_t avail = 0;
+    std::ifstream f("/proc/meminfo");
+    for (std::string name; f >> name;) {
+        unsigned long long kb = 0;
+        f >> kb;
+        if (name == "MemAvailable:") { avail = (size_t)kb * 1024; break; }
+        f.ignore(1 << 10, '\n');
+    }
+    const size_t E = d.eng.state_bytes() + meta_bytes(d);  // the charge per entry (Codex r7 #2)
+    size_t cap = E * carthage::snapshot_cap_entries(avail, avail / 4, E, d.eng.max_len(), d.eng.grid_rows(), 1);
+    if (d.cap_override >= 0) cap = std::min(cap, (size_t)d.cap_override);
+    return cap;
+}
+
+// a pinned block of state_bytes() for the TEST ONLY mutants reuse_keep_state / reuse_nan_state
+void* scratch_block(Dense& d) {
+    if (!d.scratch && cudaMallocHost(&d.scratch, d.eng.state_bytes()) != cudaSuccess) {
+        d.scratch = nullptr;
+        throw std::runtime_error("reuse: no pinned scratch block");
+    }
+    return d.scratch;
+}
 
 // Kernel class of row r in a FRESH prefill of n rows chunked at absolute multiples of FRESH_CHUNK: true = GEMM (its
 // chunk has > GEMV_ROWS rows).
@@ -124,11 +267,196 @@ int reuse_k(const Dense& d, const int32_t* p, int n) {
     return 0;
 }
 
+// N35 stage 6 P3 (plan D4, review round 4 item 1): the restore point of prompt p (n ids) on a recurrent slot, a
+// function of p's tokens and the store alone: the deepest grid position mR <= n - 1 (at least one row is prefilled:
+// its logits are the request's) whose snapshot's prefix ids equal p's, id for id; *hit its entry. 0: no snapshot (a
+// cold prefill from row 0). The store holds only states of the slot's own rows (drop_above below), so the K / V rows
+// [0, mR) are the ones a cold prefill of p writes. TEST ONLY mutants: reuse_first_found, the shallowest match
+// (G431 a); reuse_by_length, an entry chosen by its position alone, its ids not compared (round 4 item 1).
+int snap_k(Dense& d, const int32_t* p, int n, const carthage::SnapshotStore::Entry** hit) {
+    static const bool first = capi_fault("reuse_first_found"), by_length = capi_fault("reuse_by_length");
+    *hit = nullptr;
+    if (!d.align || !d.valid || !d.store || prefill_chunk() != FRESH_CHUNK) return 0;
+    const int R = d.eng.grid_rows(), top = (n - 1) / R;
+    for (int i = 0; i < top; ++i) {
+        const int pos = (first ? i + 1 : top - i) * R;
+        const carthage::SnapshotStore::Entry* e = nullptr;
+        if (by_length) {
+            for (const auto& x : d.store->entries()) if (x.pos == pos) e = &x;
+        } else {
+            e = d.store->find(d.key, p, pos);
+        }
+        if (e) { *hit = e; return pos; }
+    }
+    return 0;
+}
+
+// N35 stage 6 P3 (Codex r2 #1): the bytes the reuse path holds now, counted apart from the ledger: the store's
+// buffers (entries and spares) and the staged snapshot vectors; its maximum is held_peak
+void note_held(Dense& d, size_t extra = 0) {
+    if (!d.store) return;
+    // every live byte (Codex r7 #2): the pinned buffers, the entries' ids and keys, the staged sources' states and ids
+    size_t b = (d.store->entries().size() + d.store->spare_count()) * d.store->entry_bytes() + d.store->meta_live_bytes() +
+               extra;
+    for (const auto& s : d.staged) b += s.state.capacity() + s.ids.capacity() * sizeof(int32_t);
+    d.held_peak = std::max(d.held_peak, b);
+}
+
+// the store's allocation observer (Codex r6 #2): the bytes held, sampled at the moment a new buffer exists
+void observe_alloc(void* ctx, size_t entry) {  // the new buffer is not an entry yet: counted with its metadata
+    Dense& d = *(Dense*)ctx;
+    if (d.store) note_held(d, entry);
+}
+
+// Codex r7 #1: the engine's harvested and still-pending grid snapshots dropped (the pending copies waited for), so
+// no block outlives the charge released by unstage
+void drain(Dense& d) {
+    if (d.eng.grid_snapshots_pending()) d.eng.wait_grid_snapshots();
+    (void)d.eng.take_grid_snapshots();
+}
+
+// the staged snapshots dropped and their charge released (a stop, a failure, a replaced store)
+void unstage(Dense& d) {
+    d.staged.clear();
+    if (d.store) d.store->release_staged(d.staged_blocks);
+    d.staged_blocks = 0;
+}
+
+// N35 stage 6 P3: prepare() for a recurrent slot. The slot is rewritten from row k, so every snapshot past k is
+// dropped first (G607 d: compaction, truncation, another conversation). k > 0: restore = state_load of the entry and
+// the K / V length set back to k (Engine::rollback with the state), then rows [k, n) prefilled in pieces cut at
+// absolute multiples of R, the cold prefill's partition (G431 b). k = 0: a counted miss (reuse_miss, when reuse is
+// on) and a fresh batched prefill from row 0 (G431 d), never row by row. The grid snapshots the prefill crosses are
+// held in d.staged until the request commits (publish). TEST ONLY mutants: reuse_from_zero, a restore found and then
+// a prefill from row 0 (G431 b); reuse_keep_state, the length set back with the state left as it is (the bug
+// llama.cpp shipped); reuse_nan_state, a restore of NaN bytes (G431 f); reuse_miss_chunk1, a miss prefilled row by
+// row (G431 d); reuse_keep_stale, nothing dropped (G607 d); reuse_publish_stopped, a stopped prefill's snapshots
+// taken for publication (G431 e).
+std::vector<float> prepare_recurrent(Dense& d, const int32_t* p, int n, int* k_out, bool greedy, int32_t* tok) {
+    static const bool from_zero = capi_fault("reuse_from_zero"), keep_state = capi_fault("reuse_keep_state"),
+                      nan_state = capi_fault("reuse_nan_state"), chunk1 = capi_fault("reuse_miss_chunk1"),
+                      keep_stale = capi_fault("reuse_keep_stale"), publish_stopped = capi_fault("reuse_publish_stopped");
+    const carthage::SnapshotStore::Entry* hit = nullptr;
+    int k = snap_k(d, p, n, &hit);
+    d.prefill_reused = -1;
+    d.valid = false;  // until this request finishes successfully
+    unstage(d);
+    if (d.store && !keep_stale) d.store->drop_above(k);
+    if (d.store && !hit) ++d.r_miss;
+    if (hit && from_zero) { hit = nullptr; k = 0; }
+    int chunk = FRESH_CHUNK;
+    if (!hit) {
+        d.eng.reset(0);
+        chunk = chunk1 ? 1 : prefill_chunk();
+    } else {
+        const double t0 = now_ms();
+        const void* src = hit->bytes;
+        if (keep_state) { d.eng.state_save(0, scratch_block(d)); src = d.scratch; }
+        if (nan_state) { std::memset(scratch_block(d), 0xff, d.eng.state_bytes()); src = d.scratch; }
+        d.eng.rollback(0, k, src);  // state_load (one sync), then the length
+        if (d.eng.seq_len(0) != k) throw std::runtime_error("reuse: the restore did not leave k positions");
+        ++d.r_restores;
+        d.r_restore_ms += now_ms() - t0;
+    }
+    *k_out = k;
+    if (carthage::trace::log_on())
+        carthage::trace::log_line("{\"engine\":\"dense\",\"event\":\"prepare\",\"prompt\":" + std::to_string(n) +
+                                  ",\"reused\":" + std::to_string(k) + ",\"grid\":" + std::to_string(d.eng.grid_rows()) +
+                                  ",\"restored\":" + (hit ? "true" : "false") + "}");
+    d.staged_gen = d.eng.slot_generation(0);
+    d.staged_epoch = d.eng.kv_epoch(0);
+    d.staged_k = k;
+    // Codex r2 #1: the grid cells this prefill will snapshot are host bytes the engine holds until publish: charged to
+    // the ledger first (spares freed, then old entries evicted); when they cannot fit (pinned entries in the way) this
+    // request takes no snapshot, its cells counted as refused. TEST ONLY reuse_stage_uncharged: not charged.
+    static const bool uncharged = capi_fault("reuse_stage_uncharged");
+    const int R = d.eng.grid_rows();
+    const size_t cells = d.store && chunk == R ? (size_t)(n / R - k / R) : 0;
+    const bool snaps = cells == 0 || uncharged || d.store->reserve_staged(cells);
+    d.staged_blocks = snaps && !uncharged ? cells : 0;
+    if (!snaps) d.eng.set_grid_snapshots(false);
+    struct Back {  // the grid snapshots back on after this request's prefill, whatever its outcome
+        Dense& d;
+        bool on;
+        ~Back() { if (on) d.eng.set_grid_snapshots(true); }
+    } back{d, !snaps};
+    std::vector<float> lg;
+    const std::vector<int32_t> ids(p + k, p + n);
+    if (!greedy) lg = d.eng.prefill(0, ids, chunk, hit != nullptr);
+    else *tok = d.eng.prefill_greedy(0, ids, chunk, hit != nullptr);
+    d.prefill_reused = k;
+    const int done = d.eng.prefill_stopped() ? d.eng.seq_len(0) - k : n - k;  // Codex r7 #3: rows committed
+    d.r_last_k = k; d.r_last_rows = done; d.r_last_chunk = chunk; d.r_rows += done;
+    static bool skip_take = capi_fault("capi_skip_take_once");  // TEST ONLY: the first request's harvest left in the
+    const bool skip = skip_take;                                  // engine
+    skip_take = false;
+    if (d.store && (!d.eng.prefill_stopped() || publish_stopped) && !skip) d.staged = d.eng.take_grid_snapshots();
+    note_held(d);
+    return lg;
+}
+
+// N35 stage 6 P3: the request ended well: its grid snapshots become visible (round 1 item 6), each checked against
+// the slot identity of this request's prefill (round 1 item 1: slot, generation, K / V epoch, a position in (k, n],
+// the prompt's own ids and the block's size); a record of any other call (a stopped one's, kept by the engine's
+// TEST ONLY snap_keep) is never published. Copies not yet taken from staging are waited for here (counted by the
+// engine), after the answer.
+void publish(Dense& d, const int32_t* p, int n) {
+    if (!d.store) return;
+    if (d.eng.grid_snapshots_pending()) {
+        d.eng.wait_grid_snapshots();
+        for (auto& s : d.eng.take_grid_snapshots()) d.staged.push_back(std::move(s));
+    }
+    const size_t E = d.eng.state_bytes();
+    note_held(d);
+    for (auto& s : d.staged) {
+        const bool mine = s.slot == 0 && s.gen == d.staged_gen && s.kv_epoch == d.staged_epoch && s.pos > d.staged_k &&
+                          s.pos <= n && s.ids.size() == (size_t)s.pos && s.state.size() == E &&
+                          !std::memcmp(s.ids.data(), p, (size_t)s.pos * sizeof(int32_t));
+        // Codex r2 #1: a charged block pays for its own buffer, and its vector is freed right after the copy
+        const bool charged = mine && d.staged_blocks;
+        if (charged) {
+            --d.staged_blocks;
+            if (d.store->put_staged(d.key, p, s.pos, s.state.data())) ++d.r_published;
+        } else if (mine && d.store->put(d.key, p, s.pos, s.state.data())) {
+            ++d.r_published;
+        }
+        std::vector<char>().swap(s.state);
+        if (charged) d.store->staged_freed();  // the source gone: its charge is the next copy's headroom
+        note_held(d);
+    }
+    unstage(d);
+}
+
+// a request that threw: nothing it staged is published, and a recurrent slot's store is emptied (review round 2
+// item 4: after a failure the next request resets and prefills fresh). TEST ONLY mutant reuse_keep_on_fail: the
+// store and the record kept.
+// Called from the C ABI's catch blocks: noexcept (Codex r4 #3); the store's clear allocates nothing, and anything
+// else that throws here leaves the store dropped whole rather than escaping the C ABI.
+void fail_request(Dense* dp) noexcept {
+    if (!dp) return;
+    try {
+        static const bool keep = capi_fault("reuse_keep_on_fail");
+        drain(*dp);
+        unstage(*dp);
+        if (keep && dp->store) { dp->valid = dp->align != 0; return; }
+        dp->valid = false;
+        if (dp->store) dp->store->clear();
+    } catch (...) {
+        dp->valid = false;
+        dp->staged_blocks = 0;
+        dp->store.reset();
+        dp->align = 0;
+        dp->eng.set_grid_snapshots(false);
+    }
+}
+
 // Prefill of prompt p into slot 0; reuses [0, k) when allowed. *k_out = rows reused. Greedy requests get the next
 // token from the device argmax (*tok; 4-byte copy) and an empty vector; sampled requests get the last row's logits.
-// Only the final piece projects the vocabulary: earlier pieces' logits were always discarded.
+// Only the final piece projects the vocabulary: earlier pieces' logits were always discarded. A recurrent family
+// takes prepare_recurrent (grid snapshots), every other family the EC1 v1 rule below.
 std::vector<float> prepare(Dense& d, const int32_t* p, int n, int* k_out, bool greedy, int32_t* tok) {
     carthage::trace::Range r("capi.prepare");
+    if (d.eng.recurrent()) return prepare_recurrent(d, p, n, k_out, greedy, tok);
     const int k = reuse_k(d, p, n);
     *k_out = k;
     d.prefill_reused = -1;
@@ -182,9 +510,15 @@ void commit(Dense& d, const int32_t* p, int n) {
 }
 
 // N5 G410: a prefill stopped by the cancel flag ends the run with no token (finish 2, the callback-stop code); the rows
-// it did (whole groups of 512-row pieces cut at absolute multiples, after the reused [0, k)) are kept as the record
+// it did (whole groups of 512-row pieces cut at absolute multiples, after the reused [0, k)) are kept as the record.
+// N35 stage 6 P3 (round 1 item 6): on a recurrent slot a stopped prefill publishes no snapshot; the store keeps the
+// entries at or below its restore point (TEST ONLY reuse_publish_stopped: it publishes what it took)
 bool stopped_prefill(Dense& d, const int32_t* p, int n, int k, double ms, double* stats) {
+    static const bool publish_stopped = capi_fault("reuse_publish_stopped");
     if (!d.eng.prefill_stopped()) return false;
+    if (publish_stopped) publish(d, p, n);
+    drain(d);
+    unstage(d);
     commit(d, p, std::min(n, d.eng.seq_len(0)));
     if (stats) {
         stats[0] = ms; stats[1] = 0; stats[2] = 2; stats[3] = 0; stats[4] = k; stats[5] = n; stats[6] = 0;
@@ -204,7 +538,7 @@ void check_args(Dense& d, const int32_t* prompt, int n, int max_new) {
 extern "C" {
 
 // ABI version: runtime/native_dense.py refuses a library whose version differs (Codex EC1 plan #12). 2: EC1 v1 reuse.
-int cdense_abi_version() { return 15; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction; 10: X5 H03 cdense_warm; 11: G162 cdense_verify_stats; 12: N5 E68 cdense_spec_detail; 13: N5 E52 cdense_xdet_begin / cdense_xdet_read; 14: cdense_prefill_reused + ctok_chat_source (/v1/messages); 15: N5 G374 cdense_lookup_hist
+int cdense_abi_version() { return 16; }  // 3: DD1P draft speculation (cdense_set_draft); 4: DC1 (cdense_set_draft_merge); 5: DPR (cdense_set_draft_reuse, stats[6]); 6: S6 lookup (cdense_set_lookup, cdense_lookup_counts); 7: R1 tokenizer + chat templates (ctok_*, native/capi_tokenizer.cpp); 8: P2 cdense_stream_ex (sampling options, logprobs); 9: X5 cdense_set_prediction; 10: X5 H03 cdense_warm; 11: G162 cdense_verify_stats; 12: N5 E68 cdense_spec_detail; 13: N5 E52 cdense_xdet_begin / cdense_xdet_read; 14: cdense_prefill_reused + ctok_chat_source (/v1/messages); 15: N5 G374 cdense_lookup_hist; 16: N35 stage 6 P3 recurrent prefix reuse on grid snapshots (cdense_set_reuse on a recurrent family, cdense_reuse_grid, cdense_reuse_stats, cdense_snapshot_list, cdense_state_digest, cdense_set_snapshot_cap, cdense_snapshot_pin)
 
 // v0: one slot, dense models only (no expert placement knob; Codex EC1 plan #15). err: NUL-terminated, may be null.
 void* cdense_create(const char* path, int max_len, char* err, int errlen) {
@@ -432,14 +766,172 @@ int cdense_set_stop(void* e, const void* flag, int groups) {
     return 0;
 }
 
+// N35 stage 6 P3: on a family with recurrent state any nonzero align turns on reuse on the snapshot grid R (the
+// engine's largest pass, 512: cdense_reuse_grid), whatever the value: the grid snapshots, the store (its key and its
+// derived cap) and the rule of prepare_recurrent; 0 turns them off and frees the store. -1 also when the store
+// cannot be set up (its key unreadable).
 int cdense_set_reuse(void* e, int align, int unsafe_tail) {
     if (!e || (align != 0 && align != 64 && align != 512)) return -1;
     Dense& d = *(Dense*)e;
-    if (align != 0 && d.eng.recurrent()) return -2;
+    try {
+        if (d.eng.recurrent()) {
+            unstage(d);
+            if (d.store) {  // Codex r2 #4: the cumulative counters outlive the store they were counted in
+                const auto& st = d.store->stats();
+                d.r_base.published += st.published; d.r_base.evicted += st.evicted; d.r_base.refused += st.refused;
+                d.r_base.invalidated += st.invalidated; d.r_base.alloc_failed += st.alloc_failed;
+                d.ledger_peak = std::max(d.ledger_peak, d.store->peak_bytes());  // Codex r3 #3
+            }
+            d.store.reset();
+            d.eng.set_grid_snapshots(align != 0);
+            if (align) {
+                d.key = snapshot_key(d);
+                carthage::SnapshotStore::Faults f;
+                f.evict_keep_index = capi_fault("evict_keep_index");
+                f.meta_bad_alloc = capi_fault("store_meta_bad_alloc");
+                f.spare_growth_throws = capi_fault("store_spare_growth_throws");
+                d.store = std::make_unique<carthage::SnapshotStore>(
+                    d.eng.state_bytes(), snapshot_cap_bytes(d),
+                    carthage::SnapshotStore::Alloc{pinned_alloc, pinned_free, observe_alloc, &d}, f, meta_bytes(d));
+                if (d.pin_rows >= 0) d.store->set_pin(d.pin_rows / d.eng.grid_rows() * d.eng.grid_rows());
+            }
+        }
+    } catch (...) {  // Codex r5 #2: nothing crosses the C ABI
+        d.store.reset();
+        d.eng.set_grid_snapshots(false);
+        d.align = 0;
+        d.valid = false;
+        return -1;
+    }
     d.align = align;
     d.unsafe_tail = unsafe_tail != 0;
     d.valid = false;
     return 0;
+}
+
+// N35 stage 6 P3: 1 if the model has recurrent state (Gated DeltaNet: reuse on the snapshot grid, no warm, no
+// speculation), 0 if not, -1 on a null handle
+int cdense_recurrent(void* e) { return e ? (((const Dense*)e)->eng.recurrent() ? 1 : 0) : -1; }
+
+// N35 stage 6 P3: the rows of the reuse grid: R on a recurrent family with reuse on (restores at multiples of R
+// only), the alignment on any other family, 0 with reuse off or a null handle
+int cdense_reuse_grid(void* e) {
+    if (!e) return 0;
+    const Dense& d = *(const Dense*)e;
+    return !d.align ? 0 : d.eng.recurrent() ? d.eng.grid_rows() : d.align;
+}
+
+// N35 stage 6 P3: the recurrent reuse counters since creation, min(n, 16) of them; returns 16 (a later ABI may append):
+// [0] restores, [1] reuse_miss (requests with reuse on that found no snapshot), [2] prompt rows prefilled, [3] the last
+// request's restore point, [4] its rows prefilled, [5] its prefill chunk, [6] snapshots published, [7] store entries,
+// [8] the byte ledger (entries, spares and staged blocks), [9] its cap, [10] evictions, [11] refused admissions, [12]
+// invalidated entries, [13] the bytes of one entry (Engine::state_bytes), [14] the grid R, [15] the restores' time in
+// microseconds, [16] the ledger's peak (across stores), [17] the most bytes the reuse path held, counted apart from the ledger (store
+// buffers and staged vectors), [18] grid snapshots harvested by a prefill that publishes nothing (cdense_prefill_logits)
+// and dropped, [19] the bytes the ledger charges per entry (its state plus the most its ids and key can take). [10] to
+// [12] are cumulative across stores (cdense_set_reuse replaces the store). Returns 20 (a later ABI may append), -1 on a
+// bad argument.
+int cdense_reuse_stats(void* e, long long* out, int n) try {
+    if (!e || n < 0 || (n > 0 && !out)) return -1;
+    const Dense& d = *(const Dense*)e;
+    const carthage::SnapshotStore* s = d.store.get();
+    const carthage::SnapshotStore::Stats& b = d.r_base;
+    const long long v[20] = {d.r_restores, d.r_miss, d.r_rows, d.r_last_k, d.r_last_rows, d.r_last_chunk, d.r_published,
+                             s ? (long long)s->entries().size() : 0, s ? (long long)s->ledger_bytes() : 0,
+                             s ? (long long)s->cap_bytes() : 0, b.evicted + (s ? s->stats().evicted : 0),
+                             b.refused + (s ? s->stats().refused : 0), b.invalidated + (s ? s->stats().invalidated : 0),
+                             (long long)d.eng.state_bytes(), d.eng.grid_rows(), (long long)(d.r_restore_ms * 1000.0),
+                             (long long)std::max(d.ledger_peak, s ? s->peak_bytes() : 0), (long long)d.held_peak,
+                             d.r_discarded, s ? (long long)s->slot_bytes() : (long long)d.eng.state_bytes()};
+    for (int i = 0; i < n && i < 20; ++i) out[i] = v[i];
+    return 20;
+} catch (...) {  // Codex r5 #2: every exported call of this package returns, never throws
+    return -1;
+}
+
+// N35 stage 6 P3: the store's entries in position order, at most cap: pos[i], the FNV-1a 64 of its state bytes,
+// (nonfinite may be null) the count of its fp32 values that are not finite (G431 f) and (ids_hash may be null) the
+// FNV-1a 64 of its prefix ids. Returns the entries held (may exceed cap), -1 on a bad argument or an exception (its
+// text in err; Codex r5 #2: nothing crosses the C ABI). TEST ONLY capi_list_bad_alloc: the allocation fails.
+int cdense_snapshot_list(void* e, int* pos, unsigned long long* fnv, long long* nonfinite, unsigned long long* ids_hash,
+                         int cap, char* err, int errlen) {
+    try {
+        if (!e || cap < 0 || (cap > 0 && (!pos || !fnv))) throw std::invalid_argument("bad arguments");
+        const Dense& d = *(const Dense*)e;
+        if (!d.store) return 0;
+        static const bool list_fault = capi_fault("capi_list_bad_alloc");
+        if (list_fault) throw std::bad_alloc();
+        std::vector<const carthage::SnapshotStore::Entry*> es;
+        for (const auto& x : d.store->entries()) es.push_back(&x);
+        std::sort(es.begin(), es.end(), [](const auto* a, const auto* b) { return a->pos < b->pos; });
+        for (int i = 0; i < cap && i < (int)es.size(); ++i) {
+            pos[i] = es[(size_t)i]->pos;
+            fnv[i] = carthage::fnv1a64(es[(size_t)i]->bytes, d.store->entry_bytes());
+            if (ids_hash) ids_hash[i] = es[(size_t)i]->hash;
+            if (!nonfinite) continue;
+            const float* f = (const float*)es[(size_t)i]->bytes;
+            long long bad = 0;
+            for (size_t j = 0; j < d.store->entry_bytes() / sizeof(float); ++j) bad += !std::isfinite(f[j]);
+            nonfinite[i] = bad;
+        }
+        return (int)es.size();
+    } catch (const std::exception& ex) {
+        set_err(err, errlen, ex.what());
+        return -1;
+    }
+}
+
+// N35 stage 6 P3 (N5 G608 d): the slot's full state digest, Engine::kv_digest from the FNV basis: the committed K / V
+// rows of every attention layer and every DeltaNet layer's S and conv window. 0, or -1 with err.
+int cdense_state_digest(void* e, unsigned long long* out, char* err, int errlen) {
+    try {
+        if (!e || !out) throw std::invalid_argument("bad arguments");
+        *out = ((Dense*)e)->eng.kv_digest(0xcbf29ce484222325ull);
+        return 0;
+    } catch (const std::exception& ex) {
+        set_err(err, errlen, ex.what());
+        return -1;
+    }
+}
+
+// N35 stage 6 P3: a cap on the store below the derived one (D2), in bytes (< 0: the derived cap alone); unpinned entries
+// past it are evicted at once. Kept across cdense_set_reuse. Returns the effective cap, -1 on a bad handle, -2 (Codex
+// r3 #1) when it is below the pinned snapshots' bytes: refused, the cap and the pins unchanged (the frozen prefix of
+// a client's system prompt is never dropped by a cap).
+long long cdense_set_snapshot_cap(void* e, long long bytes) try {
+    if (!e) return -1;
+    Dense& d = *(Dense*)e;
+    const long long was = d.cap_override;
+    d.cap_override = bytes < 0 ? -1 : bytes;
+    if (!d.store) return 0;
+    try {  // Codex r6 #3: a failure restores the previous override
+        static const bool cap_throw = capi_fault("capi_cap_bytes_throw");
+        if (cap_throw) throw std::bad_alloc();  // TEST ONLY: snapshot_cap_bytes (its strings) failing
+        if (!d.store->set_cap(snapshot_cap_bytes(d))) {
+            d.cap_override = was;
+            return -2;
+        }
+    } catch (...) {
+        d.cap_override = was;
+        return -1;
+    }
+    return (long long)d.store->cap_bytes();
+} catch (...) {  // snapshot_cap_bytes reads /proc/meminfo (strings): an allocation failure is -1, the cap unchanged
+    return -1;
+}
+
+// N35 stage 6 P3 (D2, the frozen prefix; P5 passes the end of system prompt + tools): the snapshot at the deepest grid
+// position at or below rows is pinned, now and whenever it is published: eviction never takes it (an invalidation
+// does, when the slot's rows below it are rewritten). rows < 0: none. Kept across cdense_set_reuse. 0, -1 bad handle.
+int cdense_snapshot_pin(void* e, int rows) try {
+    if (!e) return -1;
+    Dense& d = *(Dense*)e;
+    d.pin_rows = rows < 0 ? -1 : rows;
+    const int R = d.eng.grid_rows();
+    if (d.store) d.store->set_pin(d.pin_rows < R ? -1 : d.pin_rows / R * R);
+    return 0;
+} catch (...) {
+    return -1;
 }
 
 // X5 H03 idle-time re-prefill: make ids (typically the last prompt + its answer) the cached prompt, its KV exactly a
@@ -462,6 +954,11 @@ int cdense_warm(void* e, const int32_t* ids, int n, char* err, int errlen) {
         cudaDeviceSynchronize();  // a failed warm leaves no queued prefill behind it (Codex H03 r1 #1)
         set_err(err, errlen, ex.what());
         return -1;
+    } catch (...) {  // Codex r6 #1: nothing crosses the C ABI, whatever was thrown
+        if (dp) dp->valid = false;
+        cudaDeviceSynchronize();
+        set_err(err, errlen, "a value that is not a std::exception was thrown");
+        return -1;
     }
 }
 
@@ -477,12 +974,24 @@ int cdense_prefill_logits(void* e, const int32_t* ids, int n, float* out, int ca
         if (n > d.eng.max_len()) throw std::invalid_argument("prompt exceeds max_len");
         for (int i = 0; i < n; ++i)
             if (ids[i] < 0 || ids[i] >= V) throw std::invalid_argument("token out of range");
+        if (d.store) d.store->clear();  // N35 stage 6 P3: the slot is rewritten from row 0
         d.eng.reset(0);
+        // Codex r4 #2: this prefill publishes nothing, so it takes no grid snapshot (no harvest outside the budget)
+        struct Capture {
+            Dense& d;
+            bool on;
+            ~Capture() { if (on) d.eng.set_grid_snapshots(true); }
+        } capture{d, d.store != nullptr};
+        if (capture.on) d.eng.set_grid_snapshots(false);
         const std::vector<float> lg = d.eng.prefill(0, std::vector<int32_t>(ids, ids + n), prefill_chunk());
+        if (d.store) d.r_discarded += (long long)d.eng.take_grid_snapshots().size();  // not a request: none published
         std::copy(lg.begin(), lg.end(), out);
         return V;
     } catch (const std::exception& ex) {
         set_err(err, errlen, ex.what());
+        return -1;
+    } catch (...) {  // Codex r6 #1: nothing crosses the C ABI, whatever was thrown
+        set_err(err, errlen, "a value that is not a std::exception was thrown");
         return -1;
     }
 }
@@ -559,6 +1068,7 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
             ++emitted;
             if (trace) tout.push_back(cur);
             if (!cb(cur, user)) { finish = 2; break; }
+            if (cb_throws_int) throw 1;  // TEST ONLY (capi_cb_throw_int): a callback that throws a non-std value
             if (emitted >= max_new) break;
             if ((spec || look) && !pending.empty()) { cur = pending.front(); pending.pop_front(); continue; }  // already verified
             if (d.eng.seq_len(0) + 1 > d.eng.max_len()) { finish = 3; break; }
@@ -662,6 +1172,7 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
                 cur = carthage::sample_token(lg.data(), V, temperature, top_p, rng, d.sample_ws);
             }
         }
+        publish(d, prompt, n);  // N35 stage 6 P3: a recurrent slot's snapshots, at the request's end
         commit(d, prompt, n);  // every finish: rows [0, n) are the prompt's prefill, decode rows sit above (G340)
         if (spec && d.dpr) {  // the draft's cache = a prefix of fed (every rollback is to <= fed.size(); clamped anyway)
             if (d.draft->seq_len(0) > (int)fed.size()) d.draft->rollback(0, (int)fed.size());
@@ -686,8 +1197,12 @@ int cdense_stream(void* e, const int32_t* prompt, int n, int max_new, const int3
         }
         return emitted;
     } catch (const std::exception& ex) {
-        if (dp) dp->valid = false;
+        fail_request(dp);
         set_err(err, errlen, ex.what());
+        return -1;
+    } catch (...) {  // Codex r6 #1: nothing crosses the C ABI, whatever was thrown
+        fail_request(dp);
+        set_err(err, errlen, "a value that is not a std::exception was thrown");
         return -1;
     }
 }
@@ -751,12 +1266,14 @@ int cdense_stream_ex(void* e, const int32_t* prompt, int n, int max_new, const i
             const float lp = want_lp ? carthage::raw_logprobs(lg.data(), V, cur, top_logprobs, top_ids, top_lps) : 0.f;
             ++emitted;
             if (!cb(cur, lp, top_ids.data(), top_lps.data(), (int)top_ids.size(), user)) { finish = 2; break; }
+            if (cb_throws_int) throw 1;  // TEST ONLY (capi_cb_throw_int)
             st.add_generated(cur);
             if (emitted >= max_new) break;
             if (d.eng.seq_len(0) + 1 > d.eng.max_len()) { finish = 3; break; }
             d.eng.decode_logits(0, cur, lg);
         }
         if (t1 < 0) t1 = now_ms();
+        publish(d, prompt, n);
         commit(d, prompt, n);  // every finish: rows [0, n) are the prompt's prefill, decode rows sit above (G340)
         if (stats) {
             stats[0] = t1 - t0; stats[1] = now_ms() - t1; stats[2] = finish; stats[3] = emitted; stats[4] = k; stats[5] = n;
@@ -764,8 +1281,12 @@ int cdense_stream_ex(void* e, const int32_t* prompt, int n, int max_new, const i
         }
         return emitted;
     } catch (const std::exception& ex) {
-        if (dp) dp->valid = false;
+        fail_request(dp);
         set_err(err, errlen, ex.what());
+        return -1;
+    } catch (...) {  // Codex r6 #1: nothing crosses the C ABI, whatever was thrown
+        fail_request(dp);
+        set_err(err, errlen, "a value that is not a std::exception was thrown");
         return -1;
     }
 }
@@ -829,11 +1350,16 @@ int cdense_debug_generate(void* e, const int32_t* prompt, int n, int steps, int3
             tokens[i] = carthage::argmax_greedy(lg.data(), (int)lg.size());
             lg = d.eng.step({{0, {tokens[i]}}});
         }
+        publish(d, prompt, n);
         commit(d, prompt, n);
         return k;
     } catch (const std::exception& ex) {
-        if (dp) dp->valid = false;
+        fail_request(dp);
         set_err(err, errlen, ex.what());
+        return -1;
+    } catch (...) {  // Codex r6 #1: nothing crosses the C ABI, whatever was thrown
+        fail_request(dp);
+        set_err(err, errlen, "a value that is not a std::exception was thrown");
         return -1;
     }
 }

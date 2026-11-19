@@ -5524,7 +5524,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "spec = greedy && d.draft && d.draft_k > 0 (capi_dense.cpp:408); per pass K = min(draft_k, max_new - emitted - 1, max_len - L - 1) and K > 0 (capi_dense.cpp:496-497); draft_k in 0..8 (capi_dense.cpp:215); with lookup on as well (N5 G157c) a pass drafts with the draft model only when lookup found no draft (capi_dense.cpp:446-494 runs first)",
-   "launcher": "native/capi_dense.cpp:275 cdense_set_draft",
+   "launcher": "native/capi_dense.cpp:608 cdense_set_draft",
    "launcher_predicate": "throws: k outside 0..8, draft vocab != target vocab, no draft loaded (capi_dense.cpp:215-222)",
    "kernel": "draft Engine(draft_path, 1 slot, target max_len, max_rows 512) decode_greedy K times (graph S = 1) -> target verify_greedy(K + 1 rows)",
    "knob": {
@@ -5613,7 +5613,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "d.dpr: dk = LCP(dprev, prompt) -> rollback(dk) else reset; prefill prompt[dk:] (capi_dense.cpp:420-430)",
-   "launcher": "native/capi_dense.cpp:305 cdense_set_draft_reuse",
+   "launcher": "native/capi_dense.cpp:639 cdense_set_draft_reuse",
    "launcher_predicate": "n/a",
    "kernel": "draft prefill of the new suffix only",
    "knob": {
@@ -5647,7 +5647,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 1,
    "engine_predicate": "look = greedy && lk_set != 0 && (!spec || d.lookup_k != 0), lk_set = lookup_k != 0 ? lookup_k : (pred.empty() ? 0 : -16) (capi_dense.cpp:414-417): an X5 prediction alone does not turn lookup on beside a draft model; want = min(lk_cur, room, 15) (capi_dense.cpp:449); adaptive lk_cur: start min(4, |k|), x2 on full acceptance, acc + 1 on rejection (capi_dense.cpp:419, 484); no draft found -> the draft model when one is on (spec.dense.draft_model), else plain decode (spec.dense.plain)",
-   "launcher": "native/capi_dense.cpp:328 cdense_set_lookup",
+   "launcher": "native/capi_dense.cpp:662 cdense_set_lookup",
    "launcher_predicate": "throws: k outside -16..16, ngram outside 0..8 (capi_dense.cpp:267)",
    "kernel": "verify_greedy([cur] + up to 15 drafts): graph when <= 7 drafts, eager for 8..15",
    "knob": {
@@ -5693,7 +5693,7 @@
    "site": "native/capi_dense.cpp",
    "priority": 2,
    "engine_predicate": "a non-empty prediction for this greedy plain request turns lookup on at -16 when lookup is off (capi_dense.cpp:409); pctx = prompt + prediction (capi_dense.cpp:414); prediction wins ties and fills in when the context has no match (capi_dense.cpp:472-496); server sets it only for temperature <= 0 plain requests (server_main.cpp:223)",
-   "launcher": "native/capi_dense.cpp:349 cdense_set_prediction",
+   "launcher": "native/capi_dense.cpp:683 cdense_set_prediction",
    "launcher_predicate": "throws on n > max_len or out-of-range ids (capi_dense.cpp:286-289); cleared by cdense_stream_ex (capi_dense.cpp:554)",
    "kernel": "verify_greedy([cur] + <= 15 drafts) (eager above 8 rows)",
    "knob": {
@@ -5764,7 +5764,7 @@
    ],
    "site": "native/capi_dense.cpp",
    "priority": 1,
-   "engine_predicate": "k = reuse_k(): 0 unless align && valid && prefill_chunk() == FRESH_CHUNK; k = largest multiple of align <= LCP(prev, p), k < n, whose pieces [k, n) cut at absolute 512 boundaries keep every row's GEMM / GEMV class (capi_dense.cpp:85-103); server --reuse 0|64|512, 64 only with a validation record else 512 (server_main.cpp:1880)",
+   "engine_predicate": "the family split first: Engine::recurrent() (a Gated DeltaNet layer) takes other.q35.reuse_snapshot (prepare_recurrent), every other family this rule: k = reuse_k(): 0 unless align && valid && prefill_chunk() == FRESH_CHUNK; k = largest multiple of align <= LCP(prev, p), k < n, whose pieces [k, n) cut at absolute 512 boundaries keep every row's GEMM / GEMV class; server --reuse 0|64|512, 64 only with a validation record else 512",
    "launcher": "native/capi_dense.cpp prepare",
    "launcher_predicate": "k == 0 -> reset + fresh prefill (capi_dense.cpp:121-123)",
    "kernel": "rollback(k) + prefill_kv of absolute pieces + final prefill / prefill_greedy piece (capi_dense.cpp:125-133)",
@@ -5791,6 +5791,10 @@
     {
      "file": "native/capi_dense.cpp",
      "text": "rollback"
+    },
+    {
+     "file": "native/capi_dense.cpp",
+     "text": "if (d.eng.recurrent()) return prepare_recurrent(d, p, n, k_out, greedy, tok);"
     }
    ]
   },
@@ -5802,9 +5806,9 @@
    ],
    "site": "native/capi_dense.cpp",
    "priority": 2,
-   "engine_predicate": "Engine::recurrent(): the model has a Gated DeltaNet layer (dn_layers_ != 0). cdense_set_reuse(align != 0) returns -2 and leaves align at 0, so reuse_k() is 0 for every request; cdense_warm, cdense_set_lookup(k != 0), cdense_set_draft(a path or k > 0) and cdense_set_prediction(n > 0) throw by name (refuse_recurrent)",
+   "engine_predicate": "Engine::recurrent(): the model has a Gated DeltaNet layer (dn_layers_ != 0). cdense_warm, cdense_set_lookup(k != 0), cdense_set_draft(a path or k > 0) and cdense_set_prediction(n > 0) throw by name (refuse_recurrent): each rolls back rows a decode or verify pass wrote, which needs a state copy per pass (stage 6 D8, not built). Prefix reuse is other.q35.reuse_snapshot since stage 6 P3; with reuse off (cdense_set_reuse(0), the C ABI's default) every request resets and prefills from 0",
    "launcher": "native/capi_dense.cpp prepare",
-   "launcher_predicate": "k == 0 -> Engine::reset (lens_ = 0 and dn_zero: S and the conv window of every DeltaNet layer zeroed) + a fresh prefill; no call reaches Engine::rollback with 0 < n < len",
+   "launcher_predicate": "reuse off, or reuse on and no snapshot (a counted miss) -> Engine::reset (lens_ = 0 and dn_zero) + a fresh prefill; no call reaches Engine::rollback with 0 < n < len without a state",
    "kernel": "cudaMemsetAsync x 2 per DeltaNet layer (dn_zero), then the fresh prefill's kernels",
    "knob": {
     "env": null,
@@ -5813,13 +5817,13 @@
    "fallback": "chunking.dense.prefill_chunk",
    "numerics": "byte_identical",
    "numerics_vs": "chunking.dense.prefill_chunk (fresh prefill)",
-   "numerics_evidence": "tests/test_q35_serving_state.py: a request after the same prompt, another prompt, a shared prefix, a callback stop and a stopped prefill equals a fresh engine's by tokens and by the bytes of 17 steps' logits; with the reset keeping S or the conv window (CARTHAGE_TEST_FAULT=dn_keep_state / dn_keep_window) each differs",
+   "numerics_evidence": "tests/test_q35_serving_state.py: a request after the same prompt, another prompt, a shared prefix, a callback stop and a stopped prefill equals a fresh engine's by tokens and by the bytes of 17 steps' logits, with reuse off and on (on: also the full state digest); with the reset keeping S or the conv window (CARTHAGE_TEST_FAULT=dn_keep_state / dn_keep_window) each differs",
    "shipped": {
     "qwen3-0.6b": "not_taken",
     "qwen2.5-1.5b": "not_taken",
     "qwen2.5-3b": "not_taken"
    },
-   "notes": "N35 P10: no snapshot of the recurrent state in stage 4, so every request on qwen3_5_moe pays a full prefill; the server's --reuse / --warm fail at load by name (server_main.cpp), --reuse 0 serves. No kernel, launch, sync or device allocation is added. Engine::rollback's own refusal stays as the backstop.",
+   "notes": "N35 P10: no snapshot of the recurrent state in stage 4; stage 6 P3 replaced the prefix-reuse refusal with other.q35.reuse_snapshot and keeps the warm and the three speculations refused (the server refuses an explicit --warm by name and turns its default off). No kernel, launch, sync or device allocation is added. Engine::rollback's own refusal stays as the backstop.",
    "domain": "control",
    "anchors": [
     {
@@ -5828,7 +5832,7 @@
     },
     {
      "file": "native/capi_dense.cpp",
-     "text": "if (align != 0 && d.eng.recurrent()) return -2;"
+     "text": "refuse_recurrent(d.eng, \"warm\");"
     },
     {
      "file": "native/engine.h",
@@ -5837,6 +5841,57 @@
     {
      "file": "native/engine_forward.cu",
      "text": "void Engine::dn_zero(int slot) {"
+    }
+   ]
+  },
+  {
+   "id": "other.q35.reuse_snapshot",
+   "op": "other",
+   "phases": [
+    "prefill"
+   ],
+   "site": "native/capi_dense.cpp (snap_k, prepare_recurrent, publish, fail_request, cdense_set_reuse); native/snapshot_store.cpp (the host store)",
+   "priority": 1,
+   "engine_predicate": "Engine::recurrent() and reuse on (cdense_set_reuse(64 | 512): the snapshot grid R = Engine::grid_rows() = 512 whatever the value) and valid and prefill_chunk() == FRESH_CHUNK: k = the deepest mR <= n - 1 whose store entry has the same SnapshotKey and the prompt's own ids [0, mR), id for id (snap_k); k > 0 -> restore, else a counted miss (reuse_miss)",
+   "launcher": "native/capi_dense.cpp prepare_recurrent",
+   "launcher_predicate": "every entry past k dropped first (the slot is rewritten from k); k > 0: Engine::rollback(0, k, entry) (state_load: one async copy per DeltaNet buffer, one sync; then the K / V length) and prefill of [k, n) cut at absolute multiples of R; k == 0: Engine::reset + a fresh prefill of chunk prefill_chunk() (512); the grid snapshots the prefill crosses (xfer.q35.snapshot) are published at the request's end only (publish: slot, generation, K / V epoch, position in (k, n], ids checked); a stop publishes nothing, a failure empties the store",
+   "kernel": "cudaMemcpyAsync H2D x 2 per DeltaNet layer (state_load), then the cold prefill's kernels on [k, n)",
+   "knob": {
+    "env": "server --reuse",
+    "default": "on for a recurrent family (snapshot512), N35 stage 6 P3"
+   },
+   "fallback": "chunking.dense.prefill_chunk",
+   "numerics": "byte_identical",
+   "numerics_vs": "chunking.dense.prefill_chunk",
+   "numerics_evidence": "tests/test_q35_reuse.py: restore + replay equals a cold engine by tokens, every step's logits and the full state digest for a second turn, a diverging turn, a compaction, a prompt below the first snapshot, a restore from each grid position, a 20-turn conversation replayed twice, two conversations alternating and interrupted switching, under eviction; each gate's mutant fails it",
+   "shipped": {
+    "qwen3-0.6b": "not_taken",
+    "qwen2.5-1.5b": "not_taken",
+    "qwen2.5-3b": "not_taken",
+    "qwen2.5-7b-bpts": "n/a"
+   },
+   "notes": "N35 stage 6 P3 (plan 2026-11-18_kat_stage6_snapshots_reuse_cancel.md P3, D2, D4, review rounds 1 to 4). The store holds bytes and keys only: one whole cudaMallocHost buffer of state_bytes() per entry (KAT 65,863,680 B [calc]), a byte ledger capped at entry x min(max_len / R + 1, (MemAvailable - MemAvailable / 4) / entry), LRU eviction that never takes a pinned entry (cdense_snapshot_pin), SnapshotKey v1 (model stand-in digest, binary sha256, R, g, batch threshold, row class, layout, KV format, device, CARTHAGE_* knobs). VRAM 0. Per restore [calc]: 60 copies, 1 sync, 65.9 MB on KAT; a warm turn prefills n - mR rows instead of n.",
+   "domain": "control",
+   "anchors": [
+    {
+     "file": "native/capi_dense.cpp",
+     "text": "int snap_k(Dense& d, const int32_t* p, int n, const carthage::SnapshotStore::Entry** hit) {"
+    },
+    {
+     "file": "native/capi_dense.cpp",
+     "text": "d.eng.rollback(0, k, src);"
+    },
+    {
+     "file": "native/capi_dense.cpp",
+     "text": "if (d.store && !keep_stale) d.store->drop_above(k);"
+    },
+    {
+     "file": "native/capi_dense.cpp",
+     "text": "void publish(Dense& d, const int32_t* p, int n) {"
+    },
+    {
+     "file": "native/snapshot_store.cpp",
+     "text": "void* SnapshotStore::take_buffer(bool* fresh) {"
     }
    ]
   },
@@ -5888,7 +5943,7 @@
    "site": "native/server_main.cpp",
    "priority": 1,
    "engine_predicate": "plain = top_lp < 0 && no logit bias && repetition_penalty == 1 && presence == 0 && frequency == 0 && (greedy || (top_k == 0 && min_p == 0)) (server_main.cpp:837-839); !plain -> cdense_stream_ex (server_main.cpp:238)",
-   "launcher": "native/capi_dense.cpp:707 cdense_stream_ex",
+   "launcher": "native/capi_dense.cpp:1222 cdense_stream_ex",
    "launcher_predicate": "n/a",
    "kernel": "prepare(..., greedy = false) (full prefill logits) then decode_logits every step, host sampling; never lookup / prediction / draft (capi_dense.cpp:554, 580-597)",
    "knob": {

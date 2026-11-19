@@ -33,7 +33,11 @@ class _CSampling(ctypes.Structure):  # native/capi_dense.cpp CSampling
 _lib = None
 _LOAD_LOCK = threading.Lock()  # concurrent first constructors: one loads, the others wait for the configured library
 FINISH = {0: "length", 1: "stop", 2: "callback", 3: "context"}
-ABI_VERSION = 15
+ABI_VERSION = 16
+# N35 stage 6 P3: cdense_reuse_stats' fields, in order
+REUSE_STATS = ("restores", "reuse_miss", "rows_prefilled", "last_k", "last_rows", "last_chunk", "published", "entries",
+               "ledger_bytes", "cap_bytes", "evicted", "refused", "invalidated", "entry_bytes", "grid", "restore_us",
+               "ledger_peak", "held_peak", "discarded", "slot_bytes")
 
 
 def _load(model=None):
@@ -75,6 +79,22 @@ def _load_lib():
         lib.cdense_device_cc.argtypes = []
         lib.cdense_set_reuse.restype = ctypes.c_int
         lib.cdense_set_reuse.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+        lib.cdense_reuse_grid.restype = ctypes.c_int
+        lib.cdense_reuse_grid.argtypes = [ctypes.c_void_p]
+        lib.cdense_reuse_stats.restype = ctypes.c_int
+        lib.cdense_reuse_stats.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_longlong), ctypes.c_int]
+        lib.cdense_snapshot_list.restype = ctypes.c_int
+        lib.cdense_snapshot_list.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_int),
+                                             ctypes.POINTER(ctypes.c_ulonglong), ctypes.POINTER(ctypes.c_longlong),
+                                             ctypes.POINTER(ctypes.c_ulonglong), ctypes.c_int, ctypes.c_char_p,
+                                             ctypes.c_int]
+        lib.cdense_state_digest.restype = ctypes.c_int
+        lib.cdense_state_digest.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulonglong), ctypes.c_char_p,
+                                            ctypes.c_int]
+        lib.cdense_set_snapshot_cap.restype = ctypes.c_longlong
+        lib.cdense_set_snapshot_cap.argtypes = [ctypes.c_void_p, ctypes.c_longlong]
+        lib.cdense_snapshot_pin.restype = ctypes.c_int
+        lib.cdense_snapshot_pin.argtypes = [ctypes.c_void_p, ctypes.c_int]
         lib.cdense_set_stop.restype = ctypes.c_int
         lib.cdense_set_stop.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int]
         lib.cdense_warm.restype = ctypes.c_int
@@ -346,13 +366,62 @@ class NativeDense:
 
     def set_reuse(self, align: int, unsafe_tail: bool = False) -> None:
         """EC1 v1 prompt reuse, RAW: 0 off (default, = v0), 64 or 512 - no build / GPU lock (tests, validation).
-        unsafe_tail is the TEST-ONLY mutant. Serving uses set_reuse_locked()."""
-        rc = self._call("cdense_set_reuse", int(align), 1 if unsafe_tail else 0)
-        if rc == -2:  # N35 P10 (native/capi_dense.cpp refuse_recurrent)
-            raise ValueError(f"reuse alignment {align}: prefix reuse is off for a family with recurrent state "
-                             "(Gated DeltaNet): no partial rollback without a snapshot, every request prefills from 0")
-        if rc != 0:
+        unsafe_tail is the TEST-ONLY mutant. Serving uses set_reuse_locked(). On a family with recurrent state any
+        nonzero value turns on reuse on the snapshot grid (N35 stage 6 P3, reuse_grid())."""
+        if self._call("cdense_set_reuse", int(align), 1 if unsafe_tail else 0) != 0:
             raise ValueError(f"unsupported reuse alignment {align}")
+
+    def reuse_grid(self) -> int:
+        """N35 stage 6 P3: the rows of the reuse grid (R on a recurrent family, else the alignment; 0: off)."""
+        return int(self._call("cdense_reuse_grid"))
+
+    def reuse_stats(self) -> Dict[str, int]:
+        """N35 stage 6 P3: the recurrent reuse counters (REUSE_STATS), cumulative since creation."""
+        out = (ctypes.c_longlong * len(REUSE_STATS))()
+        if self._call("cdense_reuse_stats", out, len(REUSE_STATS)) < len(REUSE_STATS):
+            raise RuntimeError("reuse_stats failed")
+        return dict(zip(REUSE_STATS, map(int, out), strict=True))
+
+    def snapshot_list(self) -> List[Tuple[int, str, int, str]]:
+        """N35 stage 6 P3: the snapshot store's entries in position order: (position, FNV-1a 64 of the state bytes,
+        the state's non-finite floats, FNV-1a 64 of the prefix ids as int32)."""
+        err = ctypes.create_string_buffer(512)
+        with self._session():  # one session across both calls: no other call can change the store between them
+            fn = self._lib.cdense_snapshot_list
+            n = fn(self._h, None, None, None, None, 0, err, 512)
+            if n < 0:
+                raise RuntimeError(f"native dense engine: snapshot_list: {err.value.decode()}")
+            pos, fnv = (ctypes.c_int * max(1, n))(), (ctypes.c_ulonglong * max(1, n))()
+            bad, idh = (ctypes.c_longlong * max(1, n))(), (ctypes.c_ulonglong * max(1, n))()
+            if fn(self._h, pos, fnv, bad, idh, n, err, 512) != n:
+                raise RuntimeError(f"native dense engine: snapshot_list: {err.value.decode()}")
+        return [(int(pos[i]), f"{fnv[i]:016x}", int(bad[i]), f"{idh[i]:016x}") for i in range(n)]
+
+    def state_digest(self) -> str:
+        """N35 stage 6 P3 (N5 G608 d): the slot's full state digest (the committed K / V rows, every DeltaNet layer's
+        S and conv window), Engine::kv_digest as hex."""
+        out = ctypes.c_ulonglong()
+        err = ctypes.create_string_buffer(512)
+        if self._call("cdense_state_digest", ctypes.byref(out), err, 512) != 0:
+            raise RuntimeError(f"native dense engine: {err.value.decode()}")
+        return f"{out.value:016x}"
+
+    def set_snapshot_cap(self, cap_bytes: int) -> int:
+        """N35 stage 6 P3: the snapshot store's cap below the derived one, in bytes (< 0: the derived cap alone). A cap
+        below the pinned snapshots' bytes is refused (ValueError), the cap unchanged."""
+        rc = int(self._call("cdense_set_snapshot_cap", int(cap_bytes)))
+        if rc == -2:
+            raise ValueError(f"snapshot cap {cap_bytes} B is below the pinned snapshots' bytes: refused, the pins kept")
+        return rc
+
+    def set_snapshot_cap_entries(self, entries: int) -> int:
+        """The same cap in whole entries, each as the ledger charges it (state + ids + key; tests)."""
+        return self.set_snapshot_cap(int(entries) * self.reuse_stats()["slot_bytes"])
+
+    def snapshot_pin(self, rows: int) -> None:
+        """N35 stage 6 P3: pin the snapshot at the deepest grid position at or below rows (the frozen prefix)."""
+        if self._call("cdense_snapshot_pin", int(rows)) != 0:
+            raise RuntimeError("snapshot_pin failed")
 
     def set_stop_after(self, groups: int) -> None:
         """TEST ONLY (N5 G410): the next prefills stop after this many groups of pieces (-1: off), as a cancel would."""

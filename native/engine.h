@@ -178,6 +178,12 @@ class Engine {
     // a slot's generation (moves on reset / rollback to 0) and K / V epoch (also on any rollback below the length)
     uint64_t slot_generation(int slot) const { check_slot(slot); return gen_[slot]; }
     uint64_t kv_epoch(int slot) const { check_slot(slot); return kv_epoch_[slot]; }
+    // N35 stage 6 P3: the fields of a snapshot's key (native/snapshot_store.h SnapshotKey) the engine decides: the
+    // grid R (the largest pass), g (pieces per batched group) and the batch threshold (rows from which a prompt pass
+    // takes the batched MoE path)
+    int grid_rows() const { return max_rows_; }
+    int prefill_group() const { return std::max<int>(1, (int)pc_.size()); }
+    int batch_min_rows() const { return moe_batch_min_; }
     // tests only (tests/test_q35_snapshots.py, carthage-native snapshots): the compute stream, to queue work ahead of a
     // load and to query that a failed load returned with nothing outstanding
     cudaStream_t debug_stream() const { return st_; }

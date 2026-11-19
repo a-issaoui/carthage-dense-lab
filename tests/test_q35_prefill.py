@@ -572,11 +572,13 @@ def test_the_batched_expert_path_is_reassociation_against_its_sub_chunks(model, 
 
 
 def serve(model: Path, ops: Sequence[list], **env: str) -> List[Dict[str, Any]]:
-    """tests/q35_serving_child.py at max_len LONG: one engine in its own process through the C ABI."""
+    """tests/q35_serving_child.py at max_len LONG: one engine in its own process through the C ABI. Each result keeps
+    its outputs and the full state digest (stage 6 P3, G608 d); the engine's cumulative reuse counters are dropped (a
+    second request's differ from a fresh engine's first by construction)."""
     p = subprocess.run([sys.executable, str(CHILD), str(model), str(LONG), json.dumps(ops)], capture_output=True,
                        text=True, timeout=600, env=environment(**env))
     assert p.returncode == 0, p.stdout[-1000:] + p.stderr[-2000:]
-    return json.loads(p.stdout.strip().splitlines()[-1])
+    return [{k: v for k, v in r.items() if k != "stats"} for r in json.loads(p.stdout.strip().splitlines()[-1])]
 
 
 EXTEND = {"R-1": R - 1, "R+1": R + 1, "threshold-1": THRESHOLD - 1, "threshold+1": THRESHOLD + 1, "odd": R + 89}
@@ -587,9 +589,9 @@ DECODED = 5
 def test_prefill_decode_then_extend_is_the_one_shot_prefill(tiny, at):
     """A request of `at` rows decodes 5 tokens; the next request is those rows, the 5 tokens and new rows up to
     SPLIT_N + 5. It is prefilled from row 0 (reused rows 0: no snapshot before stage 6 P1, so every row is
-    replayed) and equals a fresh engine's one-shot prefill of the same rows, token for token and in every step's
-    logits; the session's runs of the same lines are those passes (tokens and logits digest; the C ABI has no state
-    digest, so the session's states are compared among themselves). The same extension continued in place on the decode-written state (the session's C line) gives another
+    replayed; this engine runs with reuse off) and equals a fresh engine's one-shot prefill of the same rows, token for
+    token, in every step's logits and in the C ABI's full state digest (stage 6 P3, G608 d); the session's runs of the
+    same lines are those passes (tokens and logits digest). The same extension continued in place on the decode-written state (the session's C line) gives another
     state wherever the decoded rows would have run in a batched pass: what rule 1 forbids is visible."""
     ids = ids_of(tiny, SPLIT_N)
     first = serve(tiny, [["gen", ids[:at], DECODED]])[0]
