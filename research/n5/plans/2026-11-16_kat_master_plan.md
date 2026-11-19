@@ -118,8 +118,7 @@ tracks (2 rounds), stage 5 (2), stage 6 (4, the last two from an outside review:
    Both are reassociations: Level B pooled delta-NLL <= 0.05 nats on the five tasks, plus TTFT A/B.
 6. **AS1 at head_dim 256** (G613): built and reviewed, byte-identical, x0.845 per launch; ships after stage 6 P2
    (same files) with a KAT A/B in the next KAT queue. Expected about +3% tok/s at 24,576 [estimate].
-7. **Stage 7 E2E-2 on native KAT** against llama.cpp's 26/32 (mean 23.6 over eight rows, G477) under the same 600 s
-   budget per task; reported both as tasks solved and as completion within budget. With it, Track 1's four matched
+7. **Stage 7 E2E-2 on native KAT** against llama.cpp's 26/32 (mean 23.6 over eight rows, G477) under the reference rows' own budget (375 s per task, research/n5/gpu_queue_n34a.sh; measured 2026-11-19: 20/32 twice, G627); reported both as tasks solved and as completion within budget. With it, Track 1's four matched
    rows in the frozen order B1, S1, S2, B2 (after T1.5's dry row on KAT on tasks outside the 32, then T1.3 freeze).
 8. **Decode speed levers, after stage 7 or in its gaps:**
    a. prompt-lookup speculation (copy-from-context drafting): one verify pass loads each expert once for several
@@ -128,6 +127,23 @@ tracks (2 rounds), stage 5 (2), stage 6 (4, the last two from an outside review:
    b. int8 K/V cache: halves K/V VRAM so long context keeps more expert blocks (+4.8 ms at 24k): precision gate;
    c. long-context decode attention beyond AS1: the byte-identical score-precompute split (no gate) or DT1-class
       warps per head (gated): 11.7 -> about 4 ms at 24k [estimate].
+8b. **Context 32k, then 64k (user, 2026-11-19 13:21; G626).** KAT keeps a growing K/V cache on 10 of its 40 layers only:
+   20,480 B per token [calc = 480 MiB measured at 24,576]. After the weights about 1.7 GiB of VRAM is left for the K/V
+   cache and the expert cache together, so:
+   a. **32k (max_len 32,768):** K/V 640 MiB, about 100 fewer expert blocks; predicted decode about 18-20 tok/s at 32k
+      and cold prefill about 3.5 min [estimate, the recalibrated cost model]; restores and replays as at 24k. Gate:
+      the default fit admits it (expert_fit.h), the reuse tests at 32k, and a KAT queue measuring decode and TTFT at
+      24k and 32k with a warm-turn conversation to 32k. Ships as the server default if decode at 24k does not drop by
+      more than the noise floor and Claude Code sessions in the stage 7 transcripts reach past 24k; otherwise a flag.
+   b. **64k (max_len 65,536) with an int8 K/V cache:** K/V 1.25 GiB in fp16 would leave almost no expert cache, so 64k
+      needs int8 K/V (640 MiB at 64k): a precision change through the Level B gate, plus an int8 decode and prefill
+      attention path at head_dim 256. Predicted decode about 15 tok/s at 64k, cold prefill about 12 min [estimate].
+      Snapshot RAM at 64k: 128 grid points x 65.9 MB = 8.4 GB, so the snapshot interval becomes a choice (k x R,
+      G619 d) within the RAM cap (G620 a). Built only if the stage 7 transcripts show sessions near 32k.
+   c. **128k and 256k (the model's native 262,144) are not practical on this 4 GB GPU:** the K/V cache (2.5 / 5 GiB
+      in fp16) does not fit, streaming it from host RAM gives about 1-2 tok/s, and a cold prefill takes from 45 min to
+      hours [estimate]. Nothing in the engine is fixed at 24k, so a larger GPU raises the limit with the same code
+      (portable-for-new-hardware rule). YaRN beyond 256k is out of scope.
 9. **Quality (judged by tasks solved, not nats):** the six failing E2E-2 tasks (G532) are the targets: the search loop
    (Track 1, G558), the lessons file through MCP search (G533), the repeat-turn breaker (G532). Track 2 (G559):
    T2.2-T2.4 with its own frozen comparison rules (tracks plan section 11). Model ablation (G562) only as its own
@@ -140,7 +156,8 @@ tracks (2 rounds), stage 5 (2), stage 6 (4, the last two from an outside review:
 - 11-19: E3.2 reviewed and committed; E3.3; one KAT queue: P3's reuse measurements + AS1 A/B.
 - 11-20: E3.4; E3.5 a and b in parallel worktrees, one gate queue; T1.5 dry row, T1.3 freeze.
 - 11-21: E3.7, the native baseline and Track 1 rows overnight (each E2E-2 row about 1.3 h [measured on llama.cpp]).
-- 11-22: E3.8 a-c by measured payoff; Track 2 T2.2-T2.4.
+- 11-22: E3.8 a-c by measured payoff and E3.8b a (32k); Track 2 T2.2-T2.4; E3.8b b (64k) only if the stage 7
+  transcripts call for it.
 - 11-23: E3.9 remainder; the full suite starts on the exact tree.
 - 11-24: PR, merge, handoff.
 If a day slips, E3.8 and the ablation go first; E3.2, E3.7 and the close-out never slip.

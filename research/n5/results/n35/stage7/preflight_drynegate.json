@@ -1,0 +1,546 @@
+{
+ "format": "carthage-e2e1/1",
+ "engine": "kat",
+ "claude_version": "2.1.322 (Claude Code)",
+ "suite": "e2e2",
+ "suite_sha256": "dry-ba67395ac3286efd2e6649fb63ba53cee3e7ca858b6ef1a153610f15c7fa804f",
+ "variant": [
+  "run",
+  "short",
+  "terse"
+ ],
+ "sandbox": "bwrap, own network namespace",
+ "score": {
+  "tasks": 1,
+  "passed": 1,
+  "completion_rate": 1.0,
+  "completion_ci95": [
+   0.207,
+   1.0
+  ],
+  "timeouts": 0,
+  "skipped": 0,
+  "wall_s": 21.5,
+  "successful_tasks_per_hour": 167.44,
+  "turns": 4,
+  "output_tokens": 220,
+  "prompt_tokens": 5731
+ },
+ "peak_vram_mib": 3584,
+ "task_timeout_s": 375.0,
+ "model_file": "kat-dev.cbin",
+ "model_bytes": 18772584960,
+ "model_sha256": "4c4535b47e43ed104d4d18dd113df0d803014d08c6fb6fbea267437473b8d3b5",
+ "model_digest": {
+  "sha256": "4c4535b47e43ed104d4d18dd113df0d803014d08c6fb6fbea267437473b8d3b5",
+  "of": "the .cbin blob",
+  "header_sha256": "7259955a57b0d96792065aa52bebcdd3346295a7de5b0334b8ec781b2756f4f1",
+  "verified": true,
+  "cache_key": [
+   "path",
+   "size",
+   "mtime_ns",
+   "ctime_ns",
+   "inode"
+  ],
+  "source": "cache: the converter's blob_sha256, verified against the blob by an earlier row"
+ },
+ "thinking": "off",
+ "system_prompt_sha256": "2674b52c3b2458c40c55a2f3b039f73003896c1ed0edd7b9b0c68c7661ded9fc",
+ "pinned_date": "2026-11-14",
+ "server_cmd": [
+  "setpriv",
+  "--pdeathsig",
+  "TERM",
+  "<repo-root>/build/carthage-server",
+  "--model-dir",
+  "/models/carthage-archive/models/KAT-Coder-V2.5-Dev",
+  "--api-key-file",
+  "<work>/key",
+  "--port",
+  "48691",
+  "--model-id",
+  "kat-coder-v2.5-dev",
+  "--model-alias",
+  "carthage",
+  "--rate-per-minute",
+  "0",
+  "--max-tokens-cap",
+  "4096",
+  "--cbin",
+  "/models/carthage-archive/cbin-kat-dev/kat-dev.cbin",
+  "--max-len",
+  "24576",
+  "--reuse",
+  "512",
+  "--no-warm",
+  "--messages-greedy",
+  "--thinking",
+  "off"
+ ],
+ "server_binary": "carthage-server",
+ "server_sha256": "02a43bbb7756c221690df3c91ea68675e8a7dcca716fc120bface7cd43c99e11",
+ "server_startup": {
+  "decision": "serving",
+  "stage": "post-load",
+  "reason": null,
+  "plan": null,
+  "preset": null,
+  "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a",
+  "cap_mib": 3600.0,
+  "cap_source": "VRAM_KILL_MB",
+  "slots": 1,
+  "max_len": 24576,
+  "lo_cache_mb": null,
+  "stream_layers": null,
+  "batch_piece": null,
+  "device_before_load_mib": 71.8,
+  "device_after_load_mib": 3583.8,
+  "engine_measured_mib": 3512.0,
+  "engine_predicted_mib": null,
+  "margin_mib": null,
+  "reserve_mib": 16.0,
+  "draft_tau": null,
+  "lookup": null,
+  "draft": null,
+  "draft_k": 0,
+  "spec_policy": null,
+  "reuse": "snapshot512",
+  "warm": false,
+  "warm_delay_ms": null,
+  "expert_cache_blocks": 1345,
+  "kv_mode": "elastic",
+  "kv_cap": 1024,
+  "thinking": "off"
+ },
+ "server_load_s": 52.2,
+ "server_shutdown": {
+  "kv_mode": "elastic",
+  "kv_cap": 2048,
+  "expert_cache_blocks": 1333,
+  "kv_growths": 1,
+  "kv_shrinks": 0,
+  "kv_evicted_blocks": 12
+ },
+ "server_rejection_lines": [],
+ "server_stderr_tail": [
+  "carthage: cudaMalloc granularity 2097152 B (measured)",
+  "carthage: grid snapshots: 6 x 65863680 B = 395182080 B (376.9 MiB) pinned host staging, 0 device bytes",
+  "carthage: cancel checkpoint: 65863680 B (62.8 MiB) pinned host, 0 device bytes",
+  "carthage: GEMV W4 512 x 2048 (group 128): rule 7.14 us (cached)",
+  "carthage: GEMV W4 2048 x 4096 (group 128): rule 27.86 us (cached)",
+  "carthage: GEMV W4 4096 x 2048 (group 128): rule 29.83 us (cached)",
+  "carthage: GEMV W4 248320 x 2048 (group 128): rule 1474.21 us (cached)",
+  "carthage: GEMV W8 512 x 2048 (group 128): rule 9.18 us (cached)",
+  "carthage: GEMV W4 512 x 2048 (group 128), 5-7 rows: rule 14.74 us (cached)",
+  "carthage: GEMV W4 2048 x 4096 (group 128), 5-7 rows: rule 43.72 us (cached)",
+  "carthage: GEMV W4 4096 x 2048 (group 128), 5-7 rows: rule 40.02 us (cached)",
+  "carthage: GEMV W4 248320 x 2048 (group 128), 5-7 rows: rule 1949.92 us (cached)",
+  "carthage: GEMV W8 512 x 2048 (group 128), 5-7 rows: rule 15.83 us (cached)",
+  "NE1: 1345 expert blocks (2143.6 MiB) resident over 6 layers",
+  "KV: elastic in steps of 1024 positions, 1345 expert blocks at 1024 positions, 1057 at 24576",
+  "carthage-server: reuse {\"reuse\": \"snapshot512\", \"warm\": false, \"warm_delay_ms\": null, \"grid\": 512, \"store_cap_bytes\": 3232175436, \"disk_prefix\": false}",
+  "carthage-server: startup {\"decision\": \"serving\", \"stage\": \"post-load\", \"reason\": null, \"plan\": null, \"preset\": null, \"gpu_uuid\": \"GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a\", \"cap_mib\": 3600.0, \"cap_source\": \"VRAM_KILL_MB\", \"slots\": 1, \"max_len\": 24576, \"lo_cache_mb\": null, \"stream_layers\": null, \"batch_piece\": null, \"device_before_load_mib\": 71.8, \"device_after_load_mib\": 3583.8, \"engine_measured_mib\": 3512.0, \"engine_predicted_mib\": null, \"margin_mib\": null, \"reserve_mib\": 16.0, \"draft_tau\": null, \"lookup\": null, \"draft\": null, \"draft_k\": 0, \"spec_policy\": null, \"reuse\": \"snapshot512\", \"warm\": false, \"warm_delay_ms\": null, \"expert_cache_blocks\": 1345, \"kv_mode\": \"elastic\", \"kv_cap\": 1024, \"thinking\": \"off\"}",
+  "carthage-server: serving kat-coder-v2.5-dev on 127.0.0.1:48691 (native engine)",
+  "carthage: GEMV PF W4 grid 16: depth 1 taken (blocks per SM: needed 2, plain 4, PF 3)",
+  "carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)",
+  "carthage: GEMV PF W4 grid 7760: depth 1 declined (blocks per SM: needed 555, plain 4, PF 3)",
+  "HG1: this GPU reports a kernel run-time limit; the HG1 spin is bounded by one layer's CPU-expert time (CARTHAGE_HG1=0 turns it off)",
+  "carthage: GEMV PF W4 grid 128: depth 1 declined (blocks per SM: needed 10, plain 4, PF 3)",
+  "carthage-server: shutdown {\"kv_mode\": \"elastic\", \"kv_cap\": 2048, \"expert_cache_blocks\": 1333, \"kv_growths\": 1, \"kv_shrinks\": 0, \"kv_evicted_blocks\": 12}"
+ ],
+ "claude_flags": [
+  "claude",
+  "-p",
+  "<prompt>",
+  "--bare",
+  "--tools",
+  "Bash,Read,Edit",
+  "--output-format",
+  "json",
+  "--permission-mode",
+  "acceptEdits",
+  "--allowedTools",
+  "Read",
+  "Edit",
+  "Bash(ls:*)",
+  "Bash(cat:*)",
+  "Bash(head:*)",
+  "Bash(find:*)",
+  "Bash(grep:*)",
+  "Bash(tree:*)",
+  "Bash(git status:*)",
+  "Bash(git diff:*)",
+  "Bash(git ls-files:*)",
+  "Bash(python3 -m unittest:*)",
+  "Bash(python -m unittest:*)",
+  "Bash(pytest:*)",
+  "Bash(python3 -m pytest:*)",
+  "Bash(python -m pytest:*)",
+  "Bash(python3:*)",
+  "Bash(python:*)",
+  "--system-prompt-snapshot",
+  "on",
+  "--no-session-persistence",
+  "--append-system-prompt",
+  "Do not trace code by hand or narrate your reasoning in prose: act with tools. Keep text between tool calls to one short sentence and the final answer to two sentences."
+ ],
+ "claude_env": {
+  "HOME": "<work>/home",
+  "CLAUDE_CONFIG_DIR": "<work>/home/.claude",
+  "TMPDIR": "<work>/home/tmp",
+  "ANTHROPIC_BASE_URL": "http://127.0.0.1:36473",
+  "ANTHROPIC_AUTH_TOKEN": "e2e1-dummy-loopback-key",
+  "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+  "DISABLE_TELEMETRY": "1",
+  "DISABLE_ERROR_REPORTING": "1",
+  "DISABLE_AUTOUPDATER": "1",
+  "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "35748",
+  "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS": "13377",
+  "BASH_MAX_OUTPUT_LENGTH": "13377",
+  "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+  "ANTHROPIC_MODEL": "carthage",
+  "ANTHROPIC_SMALL_FAST_MODEL": "carthage"
+ },
+ "proxy_requests": [
+  {
+   "task": "drynegate",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "drynegate",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "drynegate",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "drynegate",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  }
+ ],
+ "proxy_failures": [],
+ "tasks": [
+  {
+   "name": "drynegate",
+   "prompt": "dryrun_opposite() in drynegate_mod.py gives its argument back unchanged. Make it follow its docstring.",
+   "success": true,
+   "why": "hidden tests: 2 of 2 ran, 0 not passed",
+   "timeout": false,
+   "wall_s": 21.5,
+   "rc": 0,
+   "claude": {
+    "result": "Changed `return x` to `return -x` so the function negates its argument as the docstring specifies.",
+    "num_turns": 5,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 21164,
+    "duration_api_ms": 20761,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 2659,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 3072,
+     "output_tokens": 220,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "find /tmp/w -name \"drynegate_mod.py\" -type f",
+        "description": "Find drynegate_mod.py"
+       }
+      },
+      {
+       "name": "Bash",
+       "input": {
+        "command": "ls /tmp/w",
+        "description": "List files in working directory"
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 1248,
+     "reused_metric_delta": 0,
+     "rejected": {},
+     "ttft_server_s": 5.131,
+     "usage_start": {
+      "input_tokens": 1248,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 5.152,
+     "getter_ok": true,
+     "output_tokens": 102,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 29.25,
+     "wall_s": 8.605,
+     "task": "drynegate"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 3,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "drynegate_mod.py"
+       },
+       {
+        "is_error": false,
+        "content": "/tmp/w/drynegate_mod.py"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Read",
+       "input": {
+        "file_path": "/tmp/w/drynegate_mod.py"
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 1386,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 2.594,
+     "usage_start": {
+      "input_tokens": 362,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 2.598,
+     "getter_ok": true,
+     "output_tokens": 32,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 34.49,
+     "wall_s": 3.496,
+     "task": "drynegate"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 5,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "1\t\"\"\"Sign helpers of the dry-run set.\"\"\"\n2\t\n3\t\n4\tdef dryrun_opposite(x):\n5\t    \"\"\"The number of the same size and the other sign; zero stays zero.\"\"\"\n6\t    return x\n7\t"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Edit",
+       "input": {
+        "file_path": "/tmp/w/drynegate_mod.py",
+        "old_string": "    return x",
+        "new_string": "    return -x"
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 1486,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 2.758,
+     "usage_start": {
+      "input_tokens": 462,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 2.762,
+     "getter_ok": true,
+     "output_tokens": 62,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 32.92,
+     "wall_s": 4.615,
+     "task": "drynegate"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 7,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "The file /tmp/w/drynegate_mod.py has been updated successfully. (file state is current in your context \u2014 no need to Read it back)"
+       }
+      ]
+     },
+     "tool_uses": [],
+     "text": "Changed `return x` to `return -x` so the function negates its argument as the docstring specifies.",
+     "text_sha256": "3cc5bf11d3a75924670f7490f3998c6eae299ad83271c446e319a420af9d01ea",
+     "errors": [],
+     "prompt_tokens": 1611,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 3.111,
+     "usage_start": {
+      "input_tokens": 587,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 3.116,
+     "getter_ok": true,
+     "output_tokens": 24,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 27.52,
+     "wall_s": 3.951,
+     "task": "drynegate"
+    }
+   ]
+  }
+ ],
+ "summary": [
+  {
+   "task": "drynegate",
+   "success": true,
+   "why": "hidden tests: 2 of 2 ran, 0 not passed",
+   "timeout": false,
+   "wall_s": 21.5,
+   "turns": 4,
+   "claude_num_turns": 5,
+   "tool_calls": 4,
+   "tool_names": [
+    "Bash",
+    "Bash",
+    "Read",
+    "Edit"
+   ],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    5.152,
+    2.598,
+    2.762,
+    3.116
+   ],
+   "ttft_server_s": [
+    5.131,
+    2.594,
+    2.758,
+    3.111
+   ],
+   "decode_tok_s": [
+    29.25,
+    34.49,
+    32.92,
+    27.52
+   ],
+   "prompt_tokens": [
+    1248,
+    1386,
+    1486,
+    1611
+   ],
+   "cache_read": [
+    0,
+    1024,
+    1024,
+    1024
+   ],
+   "output_tokens": [
+    102,
+    32,
+    62,
+    24
+   ],
+   "stop_reasons": [
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "end_turn"
+   ],
+   "getter_ok": true
+  }
+ ]
+}

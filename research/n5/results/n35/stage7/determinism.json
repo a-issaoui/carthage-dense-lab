@@ -1,0 +1,55 @@
+{
+ "rule": "requests compared after dropping metadata (client device/session ids) and tool_use/message ids; outputs = streamed text and tool-call JSON",
+ "identical_inputs": 222,
+ "different_output_on_identical_input": 0,
+ "first_input_divergence": {
+  "config": {
+   "turn": 1,
+   "cause": "ls -la timestamps"
+  },
+  "inventory": {
+   "turn": 1,
+   "cause": "tool-result order or content"
+  },
+  "flatten": {
+   "turn": 3,
+   "cause": "tool-result order or content"
+  },
+  "duration": {
+   "turn": 4,
+   "cause": "ls -la timestamps"
+  },
+  "grep": {
+   "turn": 1,
+   "cause": "tool-result order or content"
+  },
+  "movefn": {
+   "turn": 1,
+   "cause": "tool-result order or content"
+  },
+  "validate": {
+   "turn": 1,
+   "cause": "ls -la timestamps"
+  },
+  "version": {
+   "turn": 1,
+   "cause": "unittest timing"
+  },
+  "undo": {
+   "turn": 4,
+   "cause": "ls -la timestamps"
+  },
+  "logstats": {
+   "turn": 1,
+   "cause": "tool-result order or content"
+  },
+  "extract": {
+   "turn": 2,
+   "cause": "tool-result order or content"
+  },
+  "defaults": {
+   "turn": 1,
+   "cause": "ls -la timestamps"
+  }
+ }
+}
