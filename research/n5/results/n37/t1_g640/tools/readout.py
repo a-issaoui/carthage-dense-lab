@@ -16,7 +16,7 @@ for path in sys.argv[2:]:
     for t in d["tasks"]:
         r, tok = ref[t["name"]], [u.get("output_tokens") or 0 for u in t["turns"]]
         a, b = calls(t), calls(r)
-        same = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+        same = next((i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), min(len(a), len(b)))
         mt = [(i, u.get("output_tokens")) for i, u in enumerate(t["turns"]) if u.get("stop_reason") == "max_tokens"]
         print(f"  {t['name']:11} {'PASS' if t['success'] else 'FAIL'} {'timeout' if t.get('timeout') else '':7} "
               f"{t['wall_s']:6.1f}s turns {len(a):2} (ref {len(b):2}, {'PASS' if r['success'] else 'FAIL'} {r['wall_s']:.0f}s) "
