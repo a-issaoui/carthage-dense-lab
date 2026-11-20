@@ -812,6 +812,9 @@ class Servers:
             # servers count repeats (--repeat-turn count) unless a test sets the flag; the default, end (N5 G645), is
             # tested on its own (test_g532_off_and_count_change_nothing_and_end_is_the_default)
             repeat = () if "--repeat-turn" in extra else ("--repeat-turn", "count")
+            # canned replies here repeat by construction (LONG): these servers run without the reply-repeat stop
+            # unless a test sets the flag (N5 G640; tested in tests/test_server_reply_repeat.py)
+            repeat += () if "--reply-repeat" in extra else ("--reply-repeat", "off")
             p = subprocess.Popen([*PDEATH, str(SERVER), "--model-dir", str(model), "--fake-engine", reply, "--max-len",
                                   str(max_len), "--api-key-file", str(self.keyfile), "--port", str(port), "--model-id",
                                   MODEL_ID, "--model-alias", ALIAS, "--rate-per-minute", "0", *repeat, *extra],

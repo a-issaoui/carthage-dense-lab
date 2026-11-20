@@ -181,7 +181,9 @@ def test_loop_on_the_fake_engine(tmp_path):
     (tmp_path / "script.json").write_text(json.dumps(script))
     p = subprocess.Popen([*PDEATH, str(SERVER), "--model-dir", str(QWEN25), "--fake-engine", CALL, "--max-len", "4096",
                           "--api-key-file", str(key), "--port", str(port), "--model-id", "qwen2.5", "--model-alias",
-                          base["model"], "--rate-per-minute", "0", "--reuse", "512"],
+                          base["model"], "--rate-per-minute", "0", "--reuse", "512",
+                          # one canned call answers every turn: counted, not ended (the default since N5 G645)
+                          "--repeat-turn", "count"],
                          stdout=subprocess.DEVNULL, stderr=(tmp_path / "server.log").open("w"))
     try:
         url = f"http://127.0.0.1:{port}"

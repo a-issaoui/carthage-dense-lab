@@ -154,6 +154,6 @@ def test_e_an_answer_cut_by_a_stream_overflow_is_not_a_completed_answer(tmp_path
     stream = {"unread": True, "model": "qwen3", "messages": [{"role": "user", "content": "Hi"}], "stream": True,
               "max_tokens": 12000, "logprobs": True, "top_logprobs": 20}
     out, metrics, _ = serve(tmp_path, [reply] * 3, [big, stream, big],
-                            args=("--max-len", "16384", "--max-tokens-cap", "16384"))
+                            args=("--max-len", "16384", "--max-tokens-cap", "16384", "--reply-repeat", "off"))  # the digits repeat (G640)
     assert len(out) == 2 and out[0]["text"] == out[1]["text"] and len(out[0]["text"]) == 12000, len(out)
     assert counted(metrics) == 1, metrics

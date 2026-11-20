@@ -230,5 +230,6 @@ def test_g621_thinking_off_renders_the_disabled_prompt_on_the_gpu_server(recurre
     su_req, n_req = counted(recurrent, tmp_path)
     su_off, n_off = counted(recurrent, tmp_path, "--thinking", "off")
     assert (su_req["decision"], su_req["thinking"]) == ("serving", "request"), su_req
+    assert su_req["reply_repeat"] == "stop:4:256:2048", su_req  # N5 G640: the default, named in the startup line
     assert (su_off["decision"], su_off["thinking"]) == ("serving", "off"), su_off
     assert n_off == n_req + 4, (n_req, n_off)

@@ -1,0 +1,103 @@
+$ make lint  (env {}) rc=2
+ruff check
+F811 Redefinition of unused `serve` from line 16
+  --> tests/test_server_reply_repeat.py:26:12
+   |
+26 | def capped(serve, reply: str, n: int) -> list[dict[str, Any]]:
+   |            ^^^^^ `serve` redefined here
+27 |     """The blocks and stop reason of the same reply on a server without the rule, cut at n tokens by max_tokens."""
+28 |     status, ev, raw = sse(serve(reply, 16384), dict(body("bare"), max_tokens=n))
+   |
+  ::: tests/test_server_reply_repeat.py:16:35
+   |
+14 | import test_server_repeat_turn as rt
+15 | from test_server_messages import (KEY, QWEN25, _run_server, body, check_sequence, ids, metric, post,
+16 |                                   serve, sse, stop_of, usage_of)  # noqa: F401 (serve: the fixture)
+   |                                   ----- previous definition of `serve` here
+17 |
+18 | STOP = ("--reply-repeat", "stop")
+   |
+help: Remove definition: `serve`
+
+F811 Redefinition of unused `serve` from line 16
+  --> tests/test_server_reply_repeat.py:34:78
+   |
+33 | @pytest.mark.parametrize("reply", [INTRO + BLOCK * 9, CALL_HEAD + BLOCK * 9], ids=["text", "open_tool_call"])
+34 | def test_a_reply_that_repeats_is_served_as_one_that_reached_max_tokens_there(serve, reply):
+   |                                                                              ^^^^^ `serve` redefined here
+35 |     url = serve(reply, 16384, *STOP)
+36 |     before = metric(url, METRIC)
+   |
+  ::: tests/test_server_reply_repeat.py:16:35
+   |
+14 | import test_server_repeat_turn as rt
+15 | from test_server_messages import (KEY, QWEN25, _run_server, body, check_sequence, ids, metric, post,
+16 |                                   serve, sse, stop_of, usage_of)  # noqa: F401 (serve: the fixture)
+   |                                   ----- previous definition of `serve` here
+17 |
+18 | STOP = ("--reply-repeat", "stop")
+   |
+help: Remove definition: `serve`
+
+F811 Redefinition of unused `serve` from line 16
+  --> tests/test_server_reply_repeat.py:53:69
+   |
+51 | @pytest.mark.parametrize("reply", [INTRO + BLOCK * 3 + "Done.", (INTRO + BLOCK) * 3, "x" * 200 + " end"],
+52 |                          ids=["three_copies", "a_call_written_three_times", "a_short_run"])
+53 | def test_a_reply_below_the_rule_is_the_reply_of_a_server_without_it(serve, reply):
+   |                                                                     ^^^^^ `serve` redefined here
+54 |     on, off = serve(reply, 16384, *STOP), serve(reply, 16384)
+55 |     got = [sse(u, body("bare")) for u in (on, off)]
+   |
+  ::: tests/test_server_reply_repeat.py:16:35
+   |
+14 | import test_server_repeat_turn as rt
+15 | from test_server_messages import (KEY, QWEN25, _run_server, body, check_sequence, ids, metric, post,
+16 |                                   serve, sse, stop_of, usage_of)  # noqa: F401 (serve: the fixture)
+   |                                   ----- previous definition of `serve` here
+17 |
+18 | STOP = ("--reply-repeat", "stop")
+   |
+help: Remove definition: `serve`
+
+F811 Redefinition of unused `serve` from line 16
+  --> tests/test_server_reply_repeat.py:62:73
+   |
+62 | def test_off_serves_the_whole_reply_and_keeps_the_metric_family_at_zero(serve):
+   |                                                                         ^^^^^ `serve` redefined here
+63 |     reply = INTRO + BLOCK * 9
+64 |     url = serve(reply, 16384)
+   |
+  ::: tests/test_server_reply_repeat.py:16:35
+   |
+14 | import test_server_repeat_turn as rt
+15 | from test_server_messages import (KEY, QWEN25, _run_server, body, check_sequence, ids, metric, post,
+16 |                                   serve, sse, stop_of, usage_of)  # noqa: F401 (serve: the fixture)
+   |                                   ----- previous definition of `serve` here
+17 |
+18 | STOP = ("--reply-repeat", "stop")
+   |
+help: Remove definition: `serve`
+
+F811 Redefinition of unused `serve` from line 16
+  --> tests/test_server_reply_repeat.py:72:41
+   |
+72 | def test_the_three_bounds_are_the_flags(serve):
+   |                                         ^^^^^ `serve` redefined here
+73 |     reply = "abcdefgh" * 3 + "ABCDEFGHI" * 4  # period 8 three times, then period 9 four times
+74 |     cases = {("2", "10", "8"): "abcdefgh" * 2, ("4", "36", "9"): reply, ("4", "37", "9"): None, ("4", "36", "8"): None,
+   |
+  ::: tests/test_server_reply_repeat.py:16:35
+   |
+14 | import test_server_repeat_turn as rt
+15 | from test_server_messages import (KEY, QWEN25, _run_server, body, check_sequence, ids, metric, post,
+16 |                                   serve, sse, stop_of, usage_of)  # noqa: F401 (serve: the fixture)
+   |                                   ----- previous definition of `serve` here
+17 |
+18 | STOP = ("--reply-repeat", "stop")
+   |
+help: Remove definition: `serve`
+
+Found 5 errors.
+make: *** [Makefile:444: lint-py] Error 1
+

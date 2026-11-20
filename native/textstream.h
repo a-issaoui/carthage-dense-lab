@@ -104,4 +104,37 @@ class StopMatcher {
     std::string pending_, matched_;
 };
 
+// N5 G640: a reply that repeats itself. Fed the reply's bytes as they are produced; fires when the text ends with at
+// least `copies` whole consecutive copies of its last p bytes, for some period p in 1..period, and those copies cover
+// at least `bytes` bytes. One running match length per period: run_[p] counts the trailing positions i with
+// text[i] == text[i - p], so the text ends with run_[p] / p + 1 copies of its last p bytes. `period` compares per byte.
+// It fires on a byte; bytes fed after it are not looked at (a caller that feeds whole tokens serves the whole token).
+class RepeatTail {
+  public:
+    RepeatTail(size_t copies, size_t bytes, size_t period) : copies_(copies), bytes_(bytes), run_(period + 1, 0) {}
+    // true once the rule has fired (it stays fired); period() and count() then describe the repeat that fired it
+    bool feed(const std::string& text) {
+        for (const char ch : text) {
+            if (fired_) break;
+            text_.push_back(ch);
+            const size_t n = text_.size() - 1;
+            for (size_t p = 1; p < run_.size() && p <= n; ++p) {
+                run_[p] = text_[n] == text_[n - p] ? run_[p] + 1 : 0;
+                const size_t m = run_[p] / p + 1;
+                if (!fired_ && m >= copies_ && m * p >= bytes_) { fired_ = true; period_ = p; count_ = m; }
+            }
+        }
+        return fired_;
+    }
+    size_t period() const { return period_; }
+    size_t count() const { return count_; }
+    size_t size() const { return text_.size(); }  // the bytes taken (up to and including the one that fired)
+
+  private:
+    size_t copies_, bytes_, period_ = 0, count_ = 0;
+    bool fired_ = false;
+    std::vector<size_t> run_;
+    std::string text_;
+};
+
 }  // namespace carthage::text

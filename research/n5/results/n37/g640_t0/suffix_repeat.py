@@ -1,4 +1,5 @@
-import json,sys,re,collections
+import json
+import sys
 def reply(fr):
     out=''.join((f[2].get('delta') or {}).get('text','') or (f[2].get('delta') or {}).get('partial_json','') or '' for f in fr if f[1]=='content_block_delta')
     stop=next(((f[2].get('delta') or {}).get('stop_reason') for f in fr if f[1]=='message_delta'),None)

@@ -1,0 +1,120 @@
+{
+ "name": "g640-reply-repeat",
+ "status": "fail",
+ "stages": [
+  {
+   "stage": "build",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "-j12",
+      "all",
+      "build/test_reply_repeat"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 0.45361328125,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "-j12",
+      "all",
+      "build/test_reply_repeat"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "make: 'build/test_reply_repeat' is up to date.\n"
+    }
+   ],
+   "load_after": 0.45361328125
+  },
+  {
+   "stage": "lint",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 0.45361328125,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "ss,undefined -fno-sanitize-recover=all -Wall -Wextra -Wshadow=local -Werror -std=c++17 -fopenmp -o build/asan/test_tokenizer native/test_tokenizer.cpp  # -fopenmp: sampling.h parallelises its exp terms\nmkdir -p build/asan\ng++ -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Wshadow=local -Werror -std=c++17 -fopenmp -o build/asan/test_cbin_header native/test_cbin_header.cpp  # -fopenmp: sampling.h parallelises its exp terms\nmkdir -p build/asan\ng++ -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra -Wshadow=local -Werror -std=c++17 -o build/asan/test_snapshot_store native/test_snapshot_store.cpp native/snapshot_store.cpp\nfor t in build/asan/test_sampling build/asan/test_json build/asan/test_tokenizer build/asan/test_cbin_header build/asan/test_snapshot_store; do ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $t > $t.log 2>&1 \\\n\t|| { cat $t.log; echo \"FAIL $t under ASan/UBSan\"; exit 1; }; echo \"ok $t under ASan/UBSan\"; done\nok build/asan/test_sampling under ASan/UBSan\nok build/asan/test_json under ASan/UBSan\nok build/asan/test_tokenizer under ASan/UBSan\nok build/asan/test_cbin_header under ASan/UBSan\nok build/asan/test_snapshot_store under ASan/UBSan\n37393 warnings generated.\n32238 warnings generated.\n29894 warnings generated.\n30079 warnings generated.\n59498 warnings generated.\n29676 warnings generated.\n30494 warnings generated.\n23191 warnings generated.\n26744 warnings generated.\n59977 warnings generated.\n30479 warnings generated.\n60000 warnings generated.\n22055 warnings generated.\n15191 warnings generated.\n14018 warnings generated.\n14081 warnings generated.\n30752 warnings generated.\n14979 warnings generated.\n11092 warnings generated.\n17777 warnings generated.\n19821 warnings generated.\n22981 warnings generated.\n23078 warnings generated.\n18027 warnings generated.\n13767 warnings generated.\n23202 warnings generated.\n38514 warnings generated.\n"
+    }
+   ],
+   "load_after": 1.68310546875
+  },
+  {
+   "stage": "tests",
+   "commands": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_reply_repeat.py",
+      "tests/test_server_reply_repeat.py",
+      "tests/test_server_repeat_turn.py",
+      "tests/test_server_messages.py",
+      "tests/test_messages_loop.py",
+      "tests/test_server_native.py",
+      "tests/test_server_recurrent_reuse.py",
+      "tests/test_knobs.py",
+      "tests/test_fixes_register.py",
+      "tests/test_tier1.py"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 1.68310546875,
+   "status": "fail",
+   "log": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_reply_repeat.py",
+      "tests/test_server_reply_repeat.py",
+      "tests/test_server_repeat_turn.py",
+      "tests/test_server_messages.py",
+      "tests/test_messages_loop.py",
+      "tests/test_server_native.py",
+      "tests/test_server_recurrent_reuse.py",
+      "tests/test_knobs.py",
+      "tests/test_fixes_register.py",
+      "tests/test_tier1.py"
+     ],
+     "env": {},
+     "rc": 1,
+     "output": " \"script.json\"),\n                                \"--out\", str(out)]) == 0\n                outs.append(json.loads(out.read_text()))\n        finally:\n            p.terminate()\n            p.wait(10)\n        turns = outs[0][\"turns\"]\n>       assert len(turns) == 3 and all(t[\"tools\"] == [\"Read\"] and t[\"stop_reason\"] == \"tool_use\" for t in turns)\nE       AssertionError: assert (2 == 3)\nE        +  where 2 = len([{'gap_ms': 0, 'k': 0, 'n': 1071, 'output_tokens': 22, ...}, {'gap_ms': 10, 'k': 1024, 'n': 1113, 'output_tokens': 22, ...}])\n\ntests/test_messages_loop.py:206: AssertionError\n----------------------------- Captured stdout call -----------------------------\n2 turns, TTFT total 0.0 s (server), wall 0.0142 s\n2 turns, TTFT total 0.0 s (server), wall 0.0139 s\n____________________ test_rows_have_their_tables_cell_count ____________________\n\n    def test_rows_have_their_tables_cell_count():\n        \"\"\"N5 E34: a note put in its own cell shifts the row's tier, gates and size; each row matches its table's header.\"\"\"\n        lines, bad, header = FIXES.read_text().splitlines(), [], None\n        for i, line in enumerate(lines):\n            if line.startswith(\"|\") and i + 1 < len(lines) and re.match(r\"^\\|\\s*:?-{3,}\", lines[i + 1]):\n                header = cells(line)\n            elif (m := ROW.match(line)) and cells(line) != header:\n                bad.append(f\"{m.group(1)}: {cells(line)} cells, header {header}\")\n>       assert not bad, bad\nE       AssertionError: ['G640: 6 cells, header 5']\nE       assert not ['G640: 6 cells, header 5']\n\ntests/test_fixes_register.py:53: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_server_repeat_turn.py::test_e_an_answer_cut_by_a_stream_overflow_is_not_a_completed_answer\nFAILED tests/test_messages_loop.py::test_loop_on_the_fake_engine - AssertionE...\nFAILED tests/test_fixes_register.py::test_rows_have_their_tables_cell_count\n3 failed, 481 passed, 1 skipped in 282.71s (0:04:42)\n"
+    }
+   ],
+   "load_after": 0.84130859375
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/g640-reply-repeat.json",
+  "spec_sha256": "696b465c59395d655177255b718f971a41be44f3c1d0bc0e1568849c598601d9",
+  "head": "00afe3eab14351d9169667f836d14ef030fda158",
+  "dirty": true,
+  "untracked": 8,
+  "gpu_before": "NVIDIA GeForce GTX 1650, 47, 300 MHz, 405 MHz, 0 %"
+ }
+}

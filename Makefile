@@ -133,6 +133,11 @@ build/test_sampling: native/test_sampling.cpp native/sampling.h
 	mkdir -p build
 	$(CXX) -O2 $(HOST_WARN) -fopenmp -std=c++17 -o $@ native/test_sampling.cpp  # -fopenmp: the parallel exp path is the one tested
 
+# N5 G640: the reply-repeat rule of native/textstream.h (host only; tests/test_reply_repeat.py)
+build/test_reply_repeat: native/test_reply_repeat.cpp native/textstream.h
+	mkdir -p build
+	$(CXX) -O2 $(HOST_WARN) -std=c++17 -o $@ native/test_reply_repeat.cpp
+
 # N5 G196: the DT1F schedule rule (host only; tests/test_dt1_rule.py checks it against tools/dt1_rule.py)
 build/test_dt1_rule: native/test_dt1_rule.cpp native/dt1_rule.h
 	mkdir -p build
@@ -368,7 +373,7 @@ head-pruning: build/lh1b_bench build/lh1b_proto
 
 format-benchmarks: build/bench_w3c build/bench_w3a_real build/test_hb_ref
 
-tests: build/test_sampling build/test_json build/test_cbin_header build/test_snapshot_store build/test_expert_fit build/cbin_header build/test_dt1_rule build/test_kv_layout build/test_dt1_g208 build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref build/test_q35_f32 \
+tests: build/test_sampling build/test_json build/test_cbin_header build/test_snapshot_store build/test_expert_fit build/cbin_header build/test_dt1_rule build/test_reply_repeat build/test_kv_layout build/test_dt1_g208 build/test_tokenizer build/tokenize build/chat_template build/test_gemv_ref build/test_nq1_ref build/test_kv1_ref build/test_u06d_ref build/test_q35_f32 \
 	build/test_prefill_flash build/test_prefill_attn build/test_ger_ref build/test_draftvocab build/test_kv8_ref build/test_as1_ref build/test_o18b_ref build/test_dt1_ref build/test_trw1_ref build/test_hb_ref build/bench_w3c build/bench_w3a_real \
 	build/test_qgemm_eq build/test_rebuild_w4
 

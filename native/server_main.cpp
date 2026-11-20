@@ -54,6 +54,11 @@
 //   request's own history, no counter is kept between requests; nudge appends one reminder as user text
 //   after the last tool result when the request's last N tool turns are the same calls
 //   with the same results by token ids (carthage_repeat_nudge_total). The startup line names it ("repeat_turn").
+//   A reply that repeats itself (N5 G640, --reply-repeat off|stop, default stop): once its bytes end with at least
+//   --reply-repeat-copies (4) whole consecutive copies of their last p bytes, p up to --reply-repeat-period (2048),
+//   covering at least --reply-repeat-bytes (256), generation stops and the reply is served as one that reached
+//   max_tokens there (finish "length"; nothing cut, closed or added); carthage_reply_repeat_stopped_total, one stderr
+//   line, "reply_repeat" in the startup line. The values are measured (research/n5/results/n37/g640_t0).
 //   --ping-s N (default 10, 1..290): /v1/messages streams write a ping after N s without an event (N5 G409)
 //   --messages-greedy: /v1/messages decodes greedily whatever temperature / top_p / top_k it asks (counted; N5 G417)
 //   --thinking on|off|request (N5 G621 c; default request: the body's `thinking` field): off / on set the chat
@@ -525,6 +530,13 @@ struct Config {
     // 7 stage 7 loop tasks: end solved 5 in 856 s, count 3 in 1,666 s, nudge 4 in 1,454 s; end fired on no task that
     // was not looping)
     enum class Repeat { off, count, end, nudge } repeat = Repeat::end;
+    // N5 G640, --reply-repeat: a reply whose bytes end with rr_copies whole copies of their last p bytes (p up to
+    // rr_period) covering rr_bytes stops as one that reached max_tokens. Measured on 3,111 recorded replies
+    // (research/n5/results/n37/g640_t0): every reply that ran to the cap repeated 8 to 49 times and fires, no reply the
+    // model ended does (at most 3 copies of a block, or 4 and more covering 18 bytes); 4 copies separate them for any
+    // rr_bytes in 19..1,076, and the longest block recorded is 1,384 bytes
+    bool reply_repeat = true;
+    int rr_copies = 4, rr_bytes = 256, rr_period = 2048;
     // --repeat-turn-after N (every mode but off; count only parses it): nudge, the reminder once the last N tool turns
     // are identical; end, the turn ends once N answers in a row are identical, the new one included (2: the first
     // repeat ends, what the measured end arm ran). 2 is the lowest value that still lets one retry through (N = 1
@@ -562,6 +574,7 @@ struct Metrics {
     bool snap_on = false;
     long long snap[Backend::REUSE_STATS] = {};
     long repeat_turn = 0, repeat_ended = 0, repeat_nudged = 0;
+    long reply_repeat_stopped = 0;  // N5 G640
     void request(const std::string& path, int status) {
         static const std::set<std::string> routes = {"/v1/chat/completions", "/v1/completions", "/v1/messages",
                                                      "/v1/messages/count_tokens", "/v1/models", "/healthz", "/metrics"};
@@ -634,6 +647,9 @@ struct Metrics {
         o << "# HELP carthage_repeat_nudge_total /v1/messages prompts given the repeat reminder (--repeat-turn nudge)\n"
              "# TYPE carthage_repeat_nudge_total counter\ncarthage_repeat_nudge_total "
           << repeat_nudged << ".0\n";
+        o << "# HELP carthage_reply_repeat_stopped_total replies stopped because they repeated themselves "
+             "(--reply-repeat stop, N5 G640)\n# TYPE carthage_reply_repeat_stopped_total counter\n"
+             "carthage_reply_repeat_stopped_total " << reply_repeat_stopped << ".0\n";
         o << "# HELP carthage_lookup_passes_total lookup verify passes by drafted and accepted tokens\n"
           << "# TYPE carthage_lookup_passes_total counter\n";
         for (int i = 0; i < 240; ++i)
@@ -1223,8 +1239,11 @@ struct Server {
     Choice generate(Job& job, int index) {
         carthage::text::Detokenizer detok;
         carthage::text::StopMatcher stopper(job.stops);
+        static const bool rr_ignored = test_fault("reply_repeat_ignored");
+        carthage::text::RepeatTail tail((size_t)cfg.rr_copies, (size_t)cfg.rr_bytes,
+                                        cfg.reply_repeat ? (size_t)cfg.rr_period : 0);
         Choice c;
-        bool stopped = false;
+        bool stopped = false, repeated = false;
         size_t out_bytes = 0, sent = 0;
         std::vector<size_t> ends;
         std::vector<size_t> id_ends;  // the first choice's ids: each one's byte end in the raw output (G532)
@@ -1259,10 +1278,14 @@ struct Server {
                 c.lps.emplace_back(t, lp, top);
                 ends.push_back((ends.empty() ? 0 : ends.back()) + (tok.special(t) ? 0 : tok.bytes(t).size()));
             }
-            auto [out, hit] = stopper.feed(detok.add(tok.special(t) ? "" : tok.bytes(t)));
+            const std::string piece = detok.add(tok.special(t) ? "" : tok.bytes(t));
+            auto [out, hit] = stopper.feed(piece);
             emit(out, false);
             if (hit) { stopped = true; return false; }
-            return !(c.overflow || job.cancel);
+            // N5 G640: the reply repeats itself; the run ends here as at max_tokens (finish 2 -> "length" below)
+            if (c.overflow || job.cancel) return false;  // not a repeat stop, even on the token that completes the rule
+            if (cfg.reply_repeat && tail.feed(piece) && !rr_ignored) { repeated = true; return false; }
+            return true;
         };
         struct Stop {  // N5 G410: the engine reads job.cancel between prefill groups during this run only
             Backend& b;
@@ -1297,8 +1320,13 @@ struct Server {
         if (stopped) c.stop_string = stopper.matched();
         c.warmable = !stopped && !c.overflow && (finish == 0 || finish == 1 || finish == 3);
         c.finish = stopped || finish == 1 ? "stop" : "length";
+        if (repeated)
+            std::fprintf(stderr, "carthage-server: reply repeat: %zu bytes repeated %zu times at byte %zu of the reply; "
+                         "it stops as at max_tokens (N5 G640, --reply-repeat stop)\n", tail.period(), tail.count(),
+                         tail.size());
         {
             std::lock_guard<std::mutex> g(metrics.mu);
+            if (repeated) ++metrics.reply_repeat_stopped;
             metrics.tokens += n;
             if (index == 0) metrics.prompt += (long)job.ids.size();  // the prompt once per request, not per choice
             if (metrics.reused >= 0) metrics.reused += eng->last_reused();
@@ -2246,7 +2274,7 @@ std::string header_fnv(const std::string& path, long long* bytes) {
 // device memory before / after load with the engine's measured and predicted allocation, and the decision (with the
 // refusal reason and the stage it happened at: plan / cap / pre-load / post-load)
 struct Startup {
-    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse, thinking = "request", repeat = "count";
+    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse, thinking = "request", repeat = "count", reply_repeat = "off";
     double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1, tau = -1;
     int slots = 1, max_len = 0, stream = -1, piece = -1, lookup_k = 0, lookup_ngram = 0, draft_k = 0, warm_ms = -1;
     long long expert_blocks = -1;  // N5 G360: the MoE expert cache the load fitted under the cap (-1: not asked)
@@ -2260,7 +2288,8 @@ struct Startup {
                      "\"device_after_load_mib\": %s, \"engine_measured_mib\": %s, \"engine_predicted_mib\": %s, "
                      "\"margin_mib\": %s, \"reserve_mib\": %s, \"draft_tau\": %s, \"lookup\": %s, \"draft\": %s, "
                      "\"draft_k\": %d, \"spec_policy\": %s, \"reuse\": %s, \"warm\": %s, \"warm_delay_ms\": %s, "
-                     "\"expert_cache_blocks\": %s, \"kv_mode\": \"%s\", \"kv_cap\": %lld, \"thinking\": \"%s\", \"repeat_turn\": \"%s\"}\n",
+                     "\"expert_cache_blocks\": %s, \"kv_mode\": \"%s\", \"kv_cap\": %lld, \"thinking\": \"%s\", \"repeat_turn\": \"%s\", "
+                     "\"reply_repeat\": \"%s\"}\n",
                      decision, stage.c_str(), str(why).c_str(), str(plan).c_str(), str(preset).c_str(), str(gpu).c_str(),
                      cap == 0 ? "0" : num(cap).c_str(), str(cap_src).c_str(), slots, max_len, num(lo).c_str(),
                      stream < 0 ? "null" : std::to_string(stream).c_str(), piece < 0 ? "null" : std::to_string(piece).c_str(),
@@ -2271,7 +2300,7 @@ struct Startup {
                      str(draft).c_str(), draft_k, str(spec).c_str(), str(reuse).c_str(), warm_ms < 0 ? "false" : "true",
                      warm_ms < 0 ? "null" : std::to_string(warm_ms).c_str(),
                      expert_blocks < 0 ? "null" : std::to_string(expert_blocks).c_str(), kv_cap < 0 ? "fixed" : "elastic",
-                     kv_cap < 0 ? (long long)max_len : kv_cap, thinking.c_str(), repeat.c_str());
+                     kv_cap < 0 ? (long long)max_len : kv_cap, thinking.c_str(), repeat.c_str(), reply_repeat.c_str());
     }
     [[noreturn]] void refuse(const std::string& why) const {
         print("refused", why);
@@ -2455,6 +2484,11 @@ constexpr Option OPTIONS[] = {
                                              "becomes an end of turn once N in a row are identical), or nudge (a reminder "
                                              "after N identical tool turns, appended to the prompt's tail)"},
     {"--repeat-turn-after", "N", "the N of --repeat-turn end and nudge (default 2, at least 2; not with off)"},
+    {"--reply-repeat", "off|stop", "a reply that repeats itself (N5 G640): stop it as one that reached max_tokens "
+                                   "(default), or off (the server without the rule)"},
+    {"--reply-repeat-copies", "K", "whole consecutive copies of the reply's last bytes that stop it (default 4, at least 2)"},
+    {"--reply-repeat-bytes", "C", "the bytes those copies cover at least (default 256, at least K)"},
+    {"--reply-repeat-period", "P", "the longest repeated block looked for, in bytes (default 2048, 1..65536)"},
     {"--thinking", "on|off|request", "the chat template's thinking switch (enable_thinking) for every request: "
                                      "forced on, forced off, or the request's own field (default request); "
                                      "on / off refuse /v1/completions (a raw prompt bypasses the switch)"},
@@ -2559,6 +2593,14 @@ int main(int argc, char** argv) {
             else usage(("--repeat-turn " + v + ": must be off, count, end or nudge").c_str());
         }
         else if (a == "--repeat-turn-after") cfg.repeat_after = (int)num(i, 2, 1 << 20);
+        else if (a == "--reply-repeat") {
+            const std::string v = str(i);
+            if (v != "off" && v != "stop") usage(("--reply-repeat " + v + ": must be off or stop").c_str());
+            cfg.reply_repeat = v == "stop";
+        }
+        else if (a == "--reply-repeat-copies") cfg.rr_copies = (int)num(i, 2, 1 << 20);
+        else if (a == "--reply-repeat-bytes") cfg.rr_bytes = (int)num(i, 1, 1 << 30);
+        else if (a == "--reply-repeat-period") cfg.rr_period = (int)num(i, 1, 65536);
         else if (a == "--lookup") lookup_k = (int)num(i, -16, 16);
         else if (a == "--lookup-ngram") lookup_ngram = (int)num(i, 0, 8);
         else if (a == "--spec-policy") spec_policy = str(i);
@@ -2590,6 +2632,9 @@ int main(int argc, char** argv) {
         usage("--lookup is for the dense engine (the 7B speculates with its own planes: --bpts-k)");
     if (given.count("--repeat-turn-after") && cfg.repeat == Config::Repeat::off)  // never a silently ignored flag
         usage("--repeat-turn-after is not for --repeat-turn off");
+    for (const char* f : {"--reply-repeat-copies", "--reply-repeat-bytes", "--reply-repeat-period"})
+        if (given.count(f) && !cfg.reply_repeat) usage((std::string(f) + " is not for --reply-repeat off").c_str());
+    if (cfg.rr_bytes < cfg.rr_copies) usage("--reply-repeat-bytes: at least --reply-repeat-copies (one byte per copy)");
     if (!key_file.empty() && insecure) usage("--api-key-file and --insecure-local exclude each other");
     if (key_file.empty() && !insecure) usage("an API key is required: --api-key-file FILE (or --insecure-local on a loopback address)");
     std::string bind_host = cfg.host;
@@ -2636,6 +2681,9 @@ int main(int argc, char** argv) {
     // measured one exceeds by more than its margin (after load: the VRAM model no longer mirrors this build).
     Startup su;
     su.thinking = cfg.thinking < 0 ? "request" : cfg.thinking ? "on" : "off";  // N5 G621 c
+    if (cfg.reply_repeat)
+        su.reply_repeat = "stop:" + std::to_string(cfg.rr_copies) + ":" + std::to_string(cfg.rr_bytes) + ":" +
+                          std::to_string(cfg.rr_period);
     su.repeat = cfg.repeat == Config::Repeat::nudge || given.count("--repeat-turn-after")
                     ? repeat_name(cfg.repeat) + (":" + std::to_string(cfg.repeat_after)) : repeat_name(cfg.repeat);
     // N5 G117: the 7B's draft tau is the measured 0.4 (TAU30 x1.048, exact: it only shortens drafts; docs/HWTUNE.md),

@@ -1,0 +1,74 @@
+{
+ "name": "g640-reply-repeat",
+ "status": "fail",
+ "stages": [
+  {
+   "stage": "build",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "-j12",
+      "all",
+      "build/test_reply_repeat"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 2.32373046875,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "-j12",
+      "all",
+      "build/test_reply_repeat"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "e.cpp native/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu \\\n\tkernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu kernels/carthage_decode_tiled.cu kernels/carthage_moe.cu kernels/carthage_mla.cu kernels/carthage_deltanet.cu kernels/carthage_ne1.cu build/cpu_moe_pic.o -lgomp -L/usr/local/cuda-13.2/lib64/stubs -lcuda\n/usr/local/cuda-13.2/bin/nvcc -O3 -lineinfo -std=c++17 -Xcompiler -Wall,-Wextra,-Wshadow=local,-Werror --Werror all-warnings -gencode arch=compute_75,code=sm_75 -shared -Xcompiler -fPIC,-fopenmp -o build/libcarthage_bpts.so native/capi_bpts.cpp native/engine_bpts.cu native/bpts.cu native/ops.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu kernels/carthage_decode_tiled.cu kernels/carthage_moe.cu kernels/carthage_mla.cu kernels/carthage_deltanet.cu build/cpu_residual_pic.o -lgomp\n/usr/local/cuda-13.2/bin/nvcc -O3 -lineinfo -std=c++17 -Xcompiler -Wall,-Wextra,-Wshadow=local,-Werror --Werror all-warnings -gencode arch=compute_75,code=sm_75 -Xcompiler -fopenmp -o build/carthage-native native/carthage_native.cpp native/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu \\\n\tkernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu kernels/carthage_decode_tiled.cu kernels/carthage_moe.cu kernels/carthage_mla.cu kernels/carthage_deltanet.cu kernels/carthage_ne1.cu build/cpu_moe_pic.o -lgomp -L/usr/local/cuda-13.2/lib64/stubs -lcuda\npython3 tools/src_stamp.py commit build/libcarthage_bpts.so\npython3 tools/src_stamp.py commit build/carthage-bpts\npython3 tools/src_stamp.py commit build/carthage-native\npython3 tools/src_stamp.py commit build/libcarthage_dense.so\n"
+    }
+   ],
+   "load_after": 3.5400390625
+  },
+  {
+   "stage": "lint",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 3.5400390625,
+   "status": "fail",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {},
+     "rc": 2,
+     "output": "erve: the fixture)\n   |                                   ----- previous definition of `serve` here\n17 |\n18 | STOP = (\"--reply-repeat\", \"stop\")\n   |\nhelp: Remove definition: `serve`\n\nF811 Redefinition of unused `serve` from line 16\n  --> tests/test_server_reply_repeat.py:62:73\n   |\n62 | def test_off_serves_the_whole_reply_and_keeps_the_metric_family_at_zero(serve):\n   |                                                                         ^^^^^ `serve` redefined here\n63 |     reply = INTRO + BLOCK * 9\n64 |     url = serve(reply, 16384)\n   |\n  ::: tests/test_server_reply_repeat.py:16:35\n   |\n14 | import test_server_repeat_turn as rt\n15 | from test_server_messages import (KEY, QWEN25, _run_server, body, check_sequence, ids, metric, post,\n16 |                                   serve, sse, stop_of, usage_of)  # noqa: F401 (serve: the fixture)\n   |                                   ----- previous definition of `serve` here\n17 |\n18 | STOP = (\"--reply-repeat\", \"stop\")\n   |\nhelp: Remove definition: `serve`\n\nF811 Redefinition of unused `serve` from line 16\n  --> tests/test_server_reply_repeat.py:72:41\n   |\n72 | def test_the_three_bounds_are_the_flags(serve):\n   |                                         ^^^^^ `serve` redefined here\n73 |     reply = \"abcdefgh\" * 3 + \"ABCDEFGHI\" * 4  # period 8 three times, then period 9 four times\n74 |     cases = {(\"2\", \"10\", \"8\"): \"abcdefgh\" * 2, (\"4\", \"36\", \"9\"): reply, (\"4\", \"37\", \"9\"): None, (\"4\", \"36\", \"8\"): None,\n   |\n  ::: tests/test_server_reply_repeat.py:16:35\n   |\n14 | import test_server_repeat_turn as rt\n15 | from test_server_messages import (KEY, QWEN25, _run_server, body, check_sequence, ids, metric, post,\n16 |                                   serve, sse, stop_of, usage_of)  # noqa: F401 (serve: the fixture)\n   |                                   ----- previous definition of `serve` here\n17 |\n18 | STOP = (\"--reply-repeat\", \"stop\")\n   |\nhelp: Remove definition: `serve`\n\nFound 5 errors.\nmake: *** [Makefile:444: lint-py] Error 1\n"
+    }
+   ],
+   "load_after": 3.5400390625
+  },
+  {
+   "stage": "tests",
+   "status": "skipped"
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/g640-reply-repeat.json",
+  "spec_sha256": "696b465c59395d655177255b718f971a41be44f3c1d0bc0e1568849c598601d9",
+  "head": "00afe3eab14351d9169667f836d14ef030fda158",
+  "dirty": true,
+  "untracked": 4,
+  "gpu_before": "NVIDIA GeForce GTX 1650, 49, 300 MHz, 405 MHz, 0 %"
+ }
+}

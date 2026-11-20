@@ -1,0 +1,106 @@
+$ python3 -m pytest -q tests/test_reply_repeat.py tests/test_server_reply_repeat.py tests/test_server_repeat_turn.py tests/test_server_messages.py tests/test_messages_loop.py tests/test_server_native.py tests/test_server_recurrent_reuse.py tests/test_knobs.py tests/test_fixes_register.py tests/test_tier1.py  (env {}) rc=1
+.......................................F................................ [ 14%]
+........................................................................ [ 29%]
+........................................................................ [ 44%]
+..............................................s......................... [ 59%]
+....................................................F................... [ 74%]
+........................................................................ [ 89%]
+....................F................................                    [100%]
+=================================== FAILURES ===================================
+_____ test_e_an_answer_cut_by_a_stream_overflow_is_not_a_completed_answer ______
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8608/test_e_an_answer_cut_by_a_stre0')
+
+    def test_e_an_answer_cut_by_a_stream_overflow_is_not_a_completed_answer(tmp_path):
+        """A full reply, then the same reply streamed to a client that never reads (the stream buffer overflows and the
+        answer stops part way), then the full reply again: the third repeats the first (1); recorded as an answer, the
+        overflowed part would hide it (0)."""
+        reply = [15 + i % 10 for i in range(12000)]  # the digits, one token each
+        big = {"prompt": "Hi", "max_tokens": 12000}
+        stream = {"unread": True, "model": "qwen3", "messages": [{"role": "user", "content": "Hi"}], "stream": True,
+                  "max_tokens": 12000, "logprobs": True, "top_logprobs": 20}
+        out, metrics, _ = serve(tmp_path, [reply] * 3, [big, stream, big],
+                                args=("--max-len", "16384", "--max-tokens-cap", "16384"))
+>       assert len(out) == 2 and out[0]["text"] == out[1]["text"] and len(out[0]["text"]) == 12000, len(out)
+E       AssertionError: 2
+E       assert (2 == 2 and '012345678901...7890123456789' == '012345678901...7890123456789'
+E        +  where 2 = len([{'finish_reason': 'length', 'index': 0, 'logprobs': None, 'text': '01234567890123456789012345678901234567890123456789...45678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789'}])
+E         
+E         Skipping 249 identical leading characters in diff, use -v to show == 12000)
+E           90123456789 and 260
+E        +  and   260 = len('012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456...2345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789')
+
+tests/test_server_repeat_turn.py:158: AssertionError
+_________________________ test_loop_on_the_fake_engine _________________________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8608/test_loop_on_the_fake_engine0')
+
+    def test_loop_on_the_fake_engine(tmp_path):
+        """End to end on the fake engine: a bare Claude Code request, a tool call each turn, the canned results sent back
+        with the server's ids, two runs equal."""
+        if not SERVER.exists() or not QWEN25.exists():
+            pytest.skip("build/carthage-server or the Qwen2.5 tokenizer is missing")
+        key = tmp_path / "key"
+        key.write_text(KEY + "\n")
+        os.chmod(key, 0o600)
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        base = {k: v for k, v in json.loads(FIX.read_text().splitlines()[0])["body"].items() if k != "messages"}
+        base["max_tokens"] = 64
+        script = {"base": base, "max_turns": 3, "gaps_ms": [10], "tool_results": {"Read": ["one", "two " * 40]},
+                  "cost_model": [0.0, 1.0, 0.0], "tasks": [{"name": "t", "user": ["Read a.txt"]}]}
+        (tmp_path / "script.json").write_text(json.dumps(script))
+        p = subprocess.Popen([*PDEATH, str(SERVER), "--model-dir", str(QWEN25), "--fake-engine", CALL, "--max-len", "4096",
+                              "--api-key-file", str(key), "--port", str(port), "--model-id", "qwen2.5", "--model-alias",
+                              base["model"], "--rate-per-minute", "0", "--reuse", "512"],
+                             stdout=subprocess.DEVNULL, stderr=(tmp_path / "server.log").open("w"))
+        try:
+            url = f"http://127.0.0.1:{port}"
+            c = ml.Client(url, KEY)
+            for _ in range(100):
+                try:
+                    c.metric("carthage_ttft_seconds_sum")
+                    break
+                except OSError:
+                    assert p.poll() is None, (tmp_path / "server.log").read_text()
+                    time.sleep(0.1)
+            outs = []
+            for i in range(2):
+                out = tmp_path / f"run{i}.json"
+                assert ml.main(["--url", url, "--key-file", str(key), "--script", str(tmp_path / "script.json"),
+                                "--out", str(out)]) == 0
+                outs.append(json.loads(out.read_text()))
+        finally:
+            p.terminate()
+            p.wait(10)
+        turns = outs[0]["turns"]
+>       assert len(turns) == 3 and all(t["tools"] == ["Read"] and t["stop_reason"] == "tool_use" for t in turns)
+E       AssertionError: assert (2 == 3)
+E        +  where 2 = len([{'gap_ms': 0, 'k': 0, 'n': 1071, 'output_tokens': 22, ...}, {'gap_ms': 10, 'k': 1024, 'n': 1113, 'output_tokens': 22, ...}])
+
+tests/test_messages_loop.py:206: AssertionError
+----------------------------- Captured stdout call -----------------------------
+2 turns, TTFT total 0.0 s (server), wall 0.0142 s
+2 turns, TTFT total 0.0 s (server), wall 0.0139 s
+____________________ test_rows_have_their_tables_cell_count ____________________
+
+    def test_rows_have_their_tables_cell_count():
+        """N5 E34: a note put in its own cell shifts the row's tier, gates and size; each row matches its table's header."""
+        lines, bad, header = FIXES.read_text().splitlines(), [], None
+        for i, line in enumerate(lines):
+            if line.startswith("|") and i + 1 < len(lines) and re.match(r"^\|\s*:?-{3,}", lines[i + 1]):
+                header = cells(line)
+            elif (m := ROW.match(line)) and cells(line) != header:
+                bad.append(f"{m.group(1)}: {cells(line)} cells, header {header}")
+>       assert not bad, bad
+E       AssertionError: ['G640: 6 cells, header 5']
+E       assert not ['G640: 6 cells, header 5']
+
+tests/test_fixes_register.py:53: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_server_repeat_turn.py::test_e_an_answer_cut_by_a_stream_overflow_is_not_a_completed_answer
+FAILED tests/test_messages_loop.py::test_loop_on_the_fake_engine - AssertionE...
+FAILED tests/test_fixes_register.py::test_rows_have_their_tables_cell_count
+3 failed, 481 passed, 1 skipped in 282.71s (0:04:42)
+
