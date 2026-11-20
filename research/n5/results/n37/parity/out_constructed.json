@@ -1,0 +1,109 @@
+{
+ "same": {
+  "native tokenizer == tokenizers on our text": 6,
+  "A text identical": 6,
+  "A tokens identical": 6,
+  "B text identical": 1,
+  "B tokens identical": 1,
+  "Bstr text identical": 1,
+  "Bstr tokens identical": 1
+ },
+ "rows": [
+  {
+   "name": "c1 two user text blocks, 3 system blocks, non-ASCII schema",
+   "tokens_ours": 434,
+   "A": {
+    "tokens_ref": 434,
+    "n_diffs": 0
+   },
+   "B": {
+    "tokens_ref": 465,
+    "n_diffs": 4
+   },
+   "Bstr": {
+    "tokens_ref": 466,
+    "n_diffs": 3
+   }
+  },
+  {
+   "name": "c2 text+2 parallel calls, list result, is_error, trailing text block",
+   "tokens_ours": 587,
+   "A": {
+    "tokens_ref": 587,
+    "n_diffs": 0
+   },
+   "B": {
+    "tokens_ref": 616,
+    "n_diffs": 6
+   },
+   "Bstr": {
+    "tokens_ref": 617,
+    "n_diffs": 5
+   }
+  },
+  {
+   "name": "c3 history with thinking block + new user turn",
+   "tokens_ours": 600,
+   "A": {
+    "tokens_ref": 600,
+    "n_diffs": 0
+   },
+   "B": {
+    "tokens_ref": 629,
+    "n_diffs": 6
+   },
+   "Bstr": {
+    "tokens_ref": 630,
+    "n_diffs": 5
+   }
+  },
+  {
+   "name": "c4 empty-argument call, padded result",
+   "tokens_ours": 467,
+   "A": {
+    "tokens_ref": 467,
+    "n_diffs": 0
+   },
+   "B": {
+    "tokens_ref": 498,
+    "n_diffs": 4
+   },
+   "Bstr": {
+    "tokens_ref": 499,
+    "n_diffs": 3
+   }
+  },
+  {
+   "name": "c5 text / empty result / text in one user message",
+   "tokens_ours": 472,
+   "A": {
+    "tokens_ref": 472,
+    "n_diffs": 0
+   },
+   "B": {
+    "tokens_ref": 498,
+    "n_diffs": 6
+   },
+   "Bstr": {
+    "tokens_ref": 500,
+    "n_diffs": 5
+   }
+  },
+  {
+   "name": "c6 no tools, string system",
+   "tokens_ours": 21,
+   "A": {
+    "tokens_ref": 21,
+    "n_diffs": 0
+   },
+   "B": {
+    "tokens_ref": 21,
+    "n_diffs": 0
+   },
+   "Bstr": {
+    "tokens_ref": 21,
+    "n_diffs": 0
+   }
+  }
+ ]
+}

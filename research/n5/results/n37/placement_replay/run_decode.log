@@ -1,0 +1,123 @@
+[    1.9s] split {'test_tasks': ['unique', 'slugify', 'undo'], 'train_tasks': ['median', 'grep', 'validate', 'rename', 'roman', 'weekdays', 'movefn'], 'validation_inside_train': ['weekdays', 'movefn'], 'test_tokens_scored': 4447, 'stream': 'decode', 'stream_tokens': 4447, 'train_output_tokens': 8078}
+[   41.5s] readme_stream_full_session_scored_on_output {'lru': 0.4595, 'belady': 0.7114, 'adaptive': 0.4363} {'hits_total': 620831, 'uploads_total': 13507, 'equal_to_repo_replay': True}
+[   57.1s] decode_only_stream {'lru': 0.4578, 'belady': 0.7093, 'adaptive': 0.4415} {'hits_total': 628288, 'uploads_total': 13890, 'equal_to_repo_replay': True}
+[   73.6s] val {'rows': 'output', 'form': 'mean', 'm': 10.0, 'val_top8_precision_mean': 0.333, 'k1': np.float64(0.3778), 'k2': np.float64(0.3606), 'k4': np.float64(0.3421), 'k8': np.float64(0.3114), 'xt': np.float64(0.2729)}
+[   86.6s] val {'rows': 'output', 'form': 'mean', 'm': 50.0, 'val_top8_precision_mean': 0.3164, 'k1': np.float64(0.3573), 'k2': np.float64(0.3418), 'k4': np.float64(0.3242), 'k8': np.float64(0.2968), 'xt': np.float64(0.262)}
+[   98.3s] val {'rows': 'output', 'form': 'mean', 'm': 200.0, 'val_top8_precision_mean': 0.2794, 'k1': np.float64(0.3127), 'k2': np.float64(0.2994), 'k4': np.float64(0.2847), 'k8': np.float64(0.2639), 'xt': np.float64(0.2364)}
+[  109.3s] val {'rows': 'output', 'form': 'nb', 'm': 10.0, 'val_top8_precision_mean': 0.3594, 'k1': np.float64(0.4229), 'k2': np.float64(0.3984), 'k4': np.float64(0.3699), 'k8': np.float64(0.3205), 'xt': np.float64(0.2852)}
+[  119.8s] val {'rows': 'output', 'form': 'nb', 'm': 50.0, 'val_top8_precision_mean': 0.3644, 'k1': np.float64(0.4276), 'k2': np.float64(0.403), 'k4': np.float64(0.3746), 'k8': np.float64(0.3248), 'xt': np.float64(0.2918)}
+[  130.7s] val {'rows': 'output', 'form': 'nb', 'm': 200.0, 'val_top8_precision_mean': 0.373, 'k1': np.float64(0.4344), 'k2': np.float64(0.4102), 'k4': np.float64(0.3826), 'k8': np.float64(0.3344), 'xt': np.float64(0.3032)}
+[  141.9s] val {'rows': 'all', 'form': 'mean', 'm': 10.0, 'val_top8_precision_mean': 0.3311, 'k1': np.float64(0.3792), 'k2': np.float64(0.3593), 'k4': np.float64(0.3387), 'k8': np.float64(0.3073), 'xt': np.float64(0.2709)}
+[  153.5s] val {'rows': 'all', 'form': 'mean', 'm': 50.0, 'val_top8_precision_mean': 0.322, 'k1': np.float64(0.3681), 'k2': np.float64(0.3492), 'k4': np.float64(0.3291), 'k8': np.float64(0.2993), 'xt': np.float64(0.2642)}
+[  165.5s] val {'rows': 'all', 'form': 'mean', 'm': 200.0, 'val_top8_precision_mean': 0.297, 'k1': np.float64(0.3372), 'k2': np.float64(0.3205), 'k4': np.float64(0.303), 'k8': np.float64(0.2779), 'xt': np.float64(0.2466)}
+[  177.7s] val {'rows': 'all', 'form': 'nb', 'm': 10.0, 'val_top8_precision_mean': 0.3573, 'k1': np.float64(0.4229), 'k2': np.float64(0.3968), 'k4': np.float64(0.3665), 'k8': np.float64(0.3154), 'xt': np.float64(0.2849)}
+[  189.2s] val {'rows': 'all', 'form': 'nb', 'm': 50.0, 'val_top8_precision_mean': 0.3629, 'k1': np.float64(0.4286), 'k2': np.float64(0.4019), 'k4': np.float64(0.3722), 'k8': np.float64(0.3211), 'xt': np.float64(0.2907)}
+[  200.5s] val {'rows': 'all', 'form': 'nb', 'm': 200.0, 'val_top8_precision_mean': 0.3701, 'k1': np.float64(0.4349), 'k2': np.float64(0.4082), 'k4': np.float64(0.3793), 'k8': np.float64(0.3284), 'xt': np.float64(0.2995)}
+[  209.7s] calibration k1 p range 0.0003 0.4996
+[  217.5s] calibration k2 p range 0.0003 0.4698
+[  225.8s] calibration k4 p range 0.0004 0.426
+[  233.2s] calibration k8 p range 0.0004 0.382
+[  243.8s] calibration xt p range 0.0008 0.3411
+[  376.1s] test k1 {'transitions': 39, 'm8': {'precision': np.float64(0.4179), 'recall': np.float64(0.4179), 'freq_precision': np.float64(0.154), 'freq_recall': np.float64(0.154), 'lift': np.float64(2.71)}, 'm16': {'precision': np.float64(0.2906), 'recall': np.float64(0.5811), 'freq_precision': np.float64(0.1257), 'freq_recall': np.float64(0.2514), 'lift': np.float64(2.31)}, 'm32': {'precision': np.float64(0.1822), 'recall': np.float64(0.7288), 'freq_precision': np.float64(0.0973), 'freq_recall': np.float64(0.3892), 'lift': np.float64(1.87)}}
+[  376.1s] test k2 {'transitions': 38, 'm8': {'precision': np.float64(0.3937), 'recall': np.float64(0.3937), 'freq_precision': np.float64(0.1554), 'freq_recall': np.float64(0.1554), 'lift': np.float64(2.53)}, 'm16': {'precision': np.float64(0.2756), 'recall': np.float64(0.5511), 'freq_precision': np.float64(0.1264), 'freq_recall': np.float64(0.2527), 'lift': np.float64(2.18)}, 'm32': {'precision': np.float64(0.1757), 'recall': np.float64(0.7027), 'freq_precision': np.float64(0.0976), 'freq_recall': np.float64(0.3903), 'lift': np.float64(1.8)}}
+[  376.1s] test k4 {'transitions': 36, 'm8': {'precision': np.float64(0.3672), 'recall': np.float64(0.3672), 'freq_precision': np.float64(0.1593), 'freq_recall': np.float64(0.1593), 'lift': np.float64(2.3)}, 'm16': {'precision': np.float64(0.2604), 'recall': np.float64(0.5208), 'freq_precision': np.float64(0.1289), 'freq_recall': np.float64(0.2579), 'lift': np.float64(2.02)}, 'm32': {'precision': np.float64(0.1689), 'recall': np.float64(0.6757), 'freq_precision': np.float64(0.0993), 'freq_recall': np.float64(0.3973), 'lift': np.float64(1.7)}}
+[  376.1s] test k8 {'transitions': 32, 'm8': {'precision': np.float64(0.3234), 'recall': np.float64(0.3234), 'freq_precision': np.float64(0.1629), 'freq_recall': np.float64(0.1629), 'lift': np.float64(1.98)}, 'm16': {'precision': np.float64(0.2339), 'recall': np.float64(0.4678), 'freq_precision': np.float64(0.1323), 'freq_recall': np.float64(0.2647), 'lift': np.float64(1.77)}, 'm32': {'precision': np.float64(0.1558), 'recall': np.float64(0.6232), 'freq_precision': np.float64(0.1016), 'freq_recall': np.float64(0.4063), 'lift': np.float64(1.53)}}
+[  376.1s] test xt {'transitions': 40, 'm8': {'precision': np.float64(0.286), 'recall': np.float64(0.286), 'freq_precision': np.float64(0.1534), 'freq_recall': np.float64(0.1534), 'lift': np.float64(1.86)}, 'm16': {'precision': np.float64(0.208), 'recall': np.float64(0.4161), 'freq_precision': np.float64(0.1253), 'freq_recall': np.float64(0.2505), 'lift': np.float64(1.66)}, 'm32': {'precision': np.float64(0.1406), 'recall': np.float64(0.5626), 'freq_precision': np.float64(0.097), 'freq_recall': np.float64(0.3879), 'lift': np.float64(1.45)}, 'prev_token_set_recall': 0.2634}
+[  391.5s] theta lru 0.1 {'hit': 0.3442, 'uploads_per_token': 16.0}
+[  396.9s] theta lru 0.2 {'hit': 0.3442, 'uploads_per_token': 16.0}
+[  402.3s] theta lru 0.3 {'hit': 0.3445, 'uploads_per_token': 15.97}
+[  410.1s] theta lru 0.45 {'hit': 0.2921, 'uploads_per_token': 9.36}
+[  416.0s] theta stale 0.1 {'hit': 0.3454, 'uploads_per_token': 16.0}
+[  422.2s] theta stale 0.2 {'hit': 0.3454, 'uploads_per_token': 16.0}
+[  429.6s] theta stale 0.3 {'hit': 0.3457, 'uploads_per_token': 15.97}
+[  440.0s] theta stale 0.45 {'hit': 0.2924, 'uploads_per_token': 9.36}
+[  446.6s] theta freq 0.1 {'hit': 0.3849, 'uploads_per_token': 16.0}
+[  453.1s] theta freq 0.2 {'hit': 0.3849, 'uploads_per_token': 16.0}
+[  458.6s] theta freq 0.3 {'hit': 0.3892, 'uploads_per_token': 15.99}
+[  466.1s] theta freq 0.45 {'hit': 0.3309, 'uploads_per_token': 9.95}
+[  471.4s] theta hybrid 0.1 {'hit': 0.401, 'uploads_per_token': 16.0}
+[  476.8s] theta hybrid 0.2 {'hit': 0.401, 'uploads_per_token': 16.0}
+[  482.2s] theta hybrid 0.3 {'hit': 0.4065, 'uploads_per_token': 16.0}
+[  490.2s] theta hybrid 0.45 {'hit': 0.4397, 'uploads_per_token': 13.04}
+[  613.1s] adaptive_m3_scheduled 3 0.4123 ups 2.64 late 0.0 wasted 0.079 {'free': 32.3, 'dram': 32.0}
+[  618.5s] adaptive_m3_scheduled 8 0.4368 ups 3.08 late 0.0 wasted 0.088 {'free': 33.1, 'dram': 32.7}
+[  623.9s] adaptive_m3_scheduled 16 0.4402 ups 3.1 late 0.0 wasted 0.089 {'free': 33.2, 'dram': 32.9}
+[  630.0s] adaptive_m3_scheduled 32 0.4412 ups 3.12 late 0.0 wasted 0.086 {'free': 33.2, 'dram': 32.9}
+[  632.7s] adaptive_m1_scheduled 3 0.3492 ups 3.0 late 0.0 wasted 0.213 {'free': 30.4, 'dram': 30.1}
+[  637.8s] adaptive_m1_scheduled 8 0.4437 ups 5.3 late 0.0 wasted 0.251 {'free': 33.3, 'dram': 32.7}
+[  643.7s] adaptive_m1_scheduled 16 0.4499 ups 5.67 late 0.0 wasted 0.264 {'free': 33.5, 'dram': 32.9}
+[  649.8s] adaptive_m1_scheduled 32 0.4518 ups 5.74 late 0.0 wasted 0.27 {'free': 33.6, 'dram': 33.0}
+[  653.1s] belady_budget_reactive 3 0.3279 ups 3.0 late 0.0 wasted 0.022 {'free': 29.8, 'dram': 29.5}
+[  658.2s] belady_budget_reactive 8 0.4825 ups 8.0 late 0.0 wasted 0.0 {'free': 34.7, 'dram': 33.8}
+[  664.5s] belady_budget_reactive 16 0.5647 ups 15.99 late 0.0 wasted 0.007 {'free': 38.0, 'dram': 35.9}
+[  674.0s] belady_budget_reactive 32 0.6536 ups 31.62 late 0.0 wasted 0.049 {'free': 42.4, 'dram': 37.6}
+[  677.3s] belady_budget_prefetch 3 0.2831 ups 3.0 late 0.0 wasted 0.0 {'free': 28.6, 'dram': 28.4}
+[  681.8s] belady_budget_prefetch 8 0.3844 ups 8.0 late 0.0 wasted 0.0 {'free': 31.4, 'dram': 30.7}
+[  688.6s] belady_budget_prefetch 16 0.5005 ups 16.0 late 0.0 wasted 0.0 {'free': 35.4, 'dram': 33.5}
+[  701.0s] belady_budget_prefetch 32 0.6528 ups 32.0 late 0.0 wasted 0.0 {'free': 42.4, 'dram': 37.5}
+[  704.3s] oracle_future_freq_w64 3 0.5099 ups 3.0 late 0.0 wasted 0.0 {'free': 35.7, 'dram': 35.4}
+[  711.7s] oracle_future_freq_w64 8 0.5559 ups 7.99 late 0.0 wasted 0.0 {'free': 37.6, 'dram': 36.6}
+[  720.2s] oracle_future_freq_w64 16 0.5121 ups 14.88 late 0.0 wasted 0.033 {'free': 35.8, 'dram': 34.1}
+[  731.8s] oracle_future_freq_w64 32 0.4907 ups 16.77 late 0.0 wasted 0.133 {'free': 35.0, 'dram': 33.1}
+[  738.3s] oracle_future_freq_w256 3 0.4644 ups 3.0 late 0.0 wasted 0.003 {'free': 34.0, 'dram': 33.7}
+[  747.1s] oracle_future_freq_w256 8 0.4491 ups 5.14 late 0.0 wasted 0.109 {'free': 33.5, 'dram': 32.9}
+[  757.3s] oracle_future_freq_w256 16 0.4485 ups 5.35 late 0.0 wasted 0.128 {'free': 33.5, 'dram': 32.9}
+[  770.7s] oracle_future_freq_w256 32 0.4484 ups 5.44 late 0.0 wasted 0.136 {'free': 33.5, 'dram': 32.9}
+[  774.7s] lru_budget_recent 3 0.2094 ups 3.0 late 0.0 wasted 0.225 {'free': 26.9, 'dram': 26.6}
+[  779.3s] lru_budget_recent 8 0.2753 ups 8.0 late 0.0 wasted 0.288 {'free': 28.4, 'dram': 27.8}
+[  787.4s] lru_budget_recent 16 0.3252 ups 16.0 late 0.0 wasted 0.341 {'free': 29.7, 'dram': 28.4}
+[  799.9s] lru_budget_recent 32 0.3866 ups 32.0 late 0.0 wasted 0.424 {'free': 31.5, 'dram': 28.7}
+[  805.7s] leaststale_adaptive_m3 3 0.393 ups 1.77 late 0.0 wasted 0.04 {'free': 31.7, 'dram': 31.5}
+[  813.2s] leaststale_adaptive_m3 8 0.4113 ups 1.81 late 0.0 wasted 0.038 {'free': 32.2, 'dram': 32.1}
+[  821.5s] leaststale_adaptive_m3 16 0.4138 ups 1.8 late 0.0 wasted 0.037 {'free': 32.3, 'dram': 32.1}
+[  829.6s] leaststale_adaptive_m3 32 0.4155 ups 1.81 late 0.0 wasted 0.029 {'free': 32.4, 'dram': 32.2}
+[  834.8s] leaststale_adaptive_m1 3 0.3841 ups 2.21 late 0.0 wasted 0.056 {'free': 31.4, 'dram': 31.2}
+[  841.9s] leaststale_adaptive_m1 8 0.4119 ups 2.22 late 0.0 wasted 0.049 {'free': 32.3, 'dram': 32.0}
+[  849.7s] leaststale_adaptive_m1 16 0.4154 ups 2.24 late 0.0 wasted 0.05 {'free': 32.4, 'dram': 32.1}
+[  857.6s] leaststale_adaptive_m1 32 0.4168 ups 2.28 late 0.0 wasted 0.056 {'free': 32.4, 'dram': 32.2}
+[  860.2s] leaststale_freq_upload 3 0.432 ups 3.0 late 0.0 wasted 0.054 {'free': 32.9, 'dram': 32.6}
+[  864.2s] leaststale_freq_upload 8 0.4587 ups 8.0 late 0.0 wasted 0.122 {'free': 33.8, 'dram': 33.0}
+[  870.6s] leaststale_freq_upload 16 0.4797 ups 16.0 late 0.0 wasted 0.203 {'free': 34.6, 'dram': 32.8}
+[  882.2s] leaststale_freq_upload 32 0.4981 ups 32.0 late 0.0 wasted 0.323 {'free': 35.3, 'dram': 31.8}
+[  887.8s] hybrid_adaptive_plus_pred_both 3 0.3246 ups 3.0 late 0.0 wasted 0.38 {'free': 29.7, 'dram': 29.4}
+[  896.6s] hybrid_adaptive_plus_pred_both 8 0.4344 ups 7.69 late 0.0 wasted 0.447 {'free': 33.0, 'dram': 32.2}
+[  908.0s] hybrid_adaptive_plus_pred_both 16 0.4529 ups 13.34 late 0.0 wasted 0.526 {'free': 33.6, 'dram': 32.2}
+[  922.9s] hybrid_adaptive_plus_pred_both 32 0.4655 ups 22.14 late 0.0 wasted 0.582 {'free': 34.1, 'dram': 31.8}
+[  927.2s] pred_both_lru 3 0.2537 ups 3.0 late 0.0 wasted 0.231 {'free': 27.9, 'dram': 27.7}
+[  933.0s] pred_both_lru 8 0.3152 ups 8.0 late 0.0 wasted 0.259 {'free': 29.4, 'dram': 28.8}
+[  940.9s] pred_both_lru 16 0.352 ups 15.95 late 0.0 wasted 0.3 {'free': 30.4, 'dram': 29.1}
+[  952.8s] pred_both_lru 32 0.3928 ups 31.34 late 0.0 wasted 0.361 {'free': 31.7, 'dram': 28.9}
+[  956.5s] pred_xl_lru 3 0.2678 ups 3.0 late 0.0 wasted 0.226 {'free': 28.2, 'dram': 28.0}
+[  961.8s] pred_xl_lru 8 0.3377 ups 7.98 late 0.0 wasted 0.239 {'free': 30.0, 'dram': 29.4}
+[  969.5s] pred_xl_lru 16 0.37 ups 15.66 late 0.0 wasted 0.284 {'free': 31.0, 'dram': 29.6}
+[  981.3s] pred_xl_lru 32 0.4069 ups 29.27 late 0.0 wasted 0.34 {'free': 32.1, 'dram': 29.4}
+[  984.4s] pred_xt_lru 3 0.2298 ups 2.97 late 0.0 wasted 0.228 {'free': 27.3, 'dram': 27.1}
+[  989.1s] pred_xt_lru 8 0.2538 ups 7.45 late 0.0 wasted 0.267 {'free': 27.9, 'dram': 27.3}
+[  995.5s] pred_xt_lru 16 0.2735 ups 13.49 late 0.0 wasted 0.302 {'free': 28.4, 'dram': 27.3}
+[ 1004.4s] pred_xt_lru 32 0.3015 ups 22.48 late 0.0 wasted 0.355 {'free': 29.1, 'dram': 27.3}
+[ 1007.9s] pred_both_stale 3 0.2537 ups 3.0 late 0.0 wasted 0.232 {'free': 27.9, 'dram': 27.7}
+[ 1012.8s] pred_both_stale 8 0.3158 ups 8.0 late 0.0 wasted 0.259 {'free': 29.4, 'dram': 28.8}
+[ 1020.0s] pred_both_stale 16 0.3532 ups 15.95 late 0.0 wasted 0.301 {'free': 30.5, 'dram': 29.1}
+[ 1031.2s] pred_both_stale 32 0.394 ups 31.35 late 0.0 wasted 0.363 {'free': 31.7, 'dram': 28.9}
+[ 1034.4s] pred_xl_stale 3 0.2676 ups 3.0 late 0.0 wasted 0.226 {'free': 28.2, 'dram': 28.0}
+[ 1039.1s] pred_xl_stale 8 0.3388 ups 7.98 late 0.0 wasted 0.24 {'free': 30.1, 'dram': 29.4}
+[ 1046.2s] pred_xl_stale 16 0.3703 ups 15.66 late 0.0 wasted 0.286 {'free': 31.0, 'dram': 29.6}
+[ 1057.3s] pred_xl_stale 32 0.4084 ups 29.29 late 0.0 wasted 0.342 {'free': 32.1, 'dram': 29.5}
+[ 1060.0s] pred_xt_stale 3 0.2293 ups 2.97 late 0.0 wasted 0.23 {'free': 27.3, 'dram': 27.1}
+[ 1064.5s] pred_xt_stale 8 0.2539 ups 7.45 late 0.0 wasted 0.269 {'free': 27.9, 'dram': 27.3}
+[ 1071.2s] pred_xt_stale 16 0.274 ups 13.48 late 0.0 wasted 0.303 {'free': 28.4, 'dram': 27.4}
+[ 1081.0s] pred_xt_stale 32 0.302 ups 22.47 late 0.0 wasted 0.357 {'free': 29.1, 'dram': 27.4}
+[ 1084.3s] pred_both_freq 3 0.2754 ups 3.0 late 0.0 wasted 0.585 {'free': 28.4, 'dram': 28.2}
+[ 1088.8s] pred_both_freq 8 0.358 ups 8.0 late 0.0 wasted 0.574 {'free': 30.6, 'dram': 29.9}
+[ 1095.2s] pred_both_freq 16 0.4083 ups 15.97 late 0.0 wasted 0.579 {'free': 32.1, 'dram': 30.6}
+[ 1104.9s] pred_both_freq 32 0.4456 ups 31.61 late 0.0 wasted 0.592 {'free': 33.4, 'dram': 30.3}
+[ 1107.8s] pred_xl_freq 3 0.2916 ups 3.0 late 0.0 wasted 0.565 {'free': 28.8, 'dram': 28.6}
+[ 1112.2s] pred_xl_freq 8 0.3816 ups 7.98 late 0.0 wasted 0.532 {'free': 31.3, 'dram': 30.6}
+[ 1118.4s] pred_xl_freq 16 0.4168 ups 15.72 late 0.0 wasted 0.551 {'free': 32.4, 'dram': 30.9}
+[ 1127.9s] pred_xl_freq 32 0.4488 ups 29.72 late 0.0 wasted 0.566 {'free': 33.5, 'dram': 30.6}
+[ 1130.3s] pred_xt_freq 3 0.2357 ups 3.0 late 0.0 wasted 0.65 {'free': 27.4, 'dram': 27.2}
+[ 1133.9s] pred_xt_freq 8 0.2845 ups 7.82 late 0.0 wasted 0.686 {'free': 28.6, 'dram': 28.0}
+[ 1139.3s] pred_xt_freq 16 0.321 ups 14.85 late 0.0 wasted 0.694 {'free': 29.6, 'dram': 28.4}
+[ 1147.7s] pred_xt_freq 32 0.3568 ups 26.71 late 0.0 wasted 0.698 {'free': 30.6, 'dram': 28.4}
+[ 1152.1s] adaptive unpaced real delay 0.4415 3.12
+[ 1152.1s] done
