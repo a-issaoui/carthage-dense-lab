@@ -18,7 +18,10 @@ per case:
   {"op": "family", "template": T}              -> {"family": "hermes" | "xml" | "none"}
   {"op": "parse", "family": F, "tools": [Anthropic tools], "tool_choice": "auto" | "none", "chunks": [str],
    "finish": "eos" | "length"}               -> {"blocks": [text | tool_use], "stop_reason", "rejected": [reason],
-                                                 "text_deltas": [str, in emission order]}
+                                                 "text_deltas": [str, in emission order], "cut": str | null}
+render, parse and reply take an optional "truncated_call": "note" | "end" | "raw" (the server's --truncated-call, end:
+its reply mode once --truncated-call-notes is reached; absent: raw); render also returns "cut_notes" (the notes this
+mapping wrote) and "cut_run" (the marked replies at the history's tail); reply also returns "cut".
 """
 import itertools
 import json
@@ -217,6 +220,12 @@ def seam(cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
     assert p.returncode == 0, p.stderr
     out = json.loads(p.stdout)
     assert len(out) == len(cases)
+    # --truncated-call, the invariant, on every parse case of this file: a reply the length limit ended is cut
+    # exactly where Parser::terminal_cut says its bytes end inside a call, whatever the mode, tool_choice and the
+    # calls before; a reply the model ended is never cut
+    for c, o in zip(cases, out, strict=True):
+        if c.get("op") == "parse":
+            assert o["cut"] == (o["terminal_cut"] if c["finish"] == "length" else None), (c, o)
     return out
 
 
@@ -2247,7 +2256,8 @@ def _after(history: list[dict[str, Any]], **kw: Any) -> dict[str, Any]:
 @pytest.mark.parametrize("streamed", [False, True])
 def test_g532_a_reply_cut_inside_a_tool_call_is_compared_as_the_blocks_the_client_was_sent(tmp_path, streamed):
     """Codex round 5, #1: the comparison uses exactly the blocks the client was sent (the choice's own finish mode,
-    the writer's). A reply cut by max_tokens inside a tool call is served as its raw text; sent back and cut again
+    the writer's). A reply cut by max_tokens inside a tool call is served as text (the mark of --truncated-call
+    note, the same for the same cut bytes); sent back and cut again
     at the same place it is a repeat, counted, and served the same."""
     with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "count", "--reuse", "512") as s:
         first = _cut_ask(s, _bare(messages=_user({"type": "text", "text": "Fix ring.py."}), max_tokens=CUT), streamed)
@@ -2849,6 +2859,817 @@ def test_g695a_values_refused_by_name():
         assert r.returncode == 2 and "--dup-calls" in r.stderr and "drop or keep" in r.stderr, (bad, r.stderr)
     out = _run_server("--help").stdout
     assert re.search(HELP_LINE.format(re.escape("--dup-calls")), out, re.MULTILINE), out
+
+
+# ---------------------------------------------------------------- truncated tool-call recovery (--truncated-call)
+# research/n5/plans/2026-11-20_truncated_call_recovery.md. A reply the length limit ends inside a tool call never
+# serves that call under note (the default), as a call or as text. Alone, the reply's text ends with one mark; after
+# complete calls, those are served and the text block before them ends with the mark of that shape. The request that
+# returns a marked reply gets the note of its shape at the end of the user message that follows. After
+# --truncated-call-notes marked replies in a row, a reply that is cut again is its text and one sentence, end_turn
+# (the seam's "truncated_call": "end"). raw is the server before the rule, an explicit flag value only. Mutant
+# (CARTHAGE_TEST_FAULT): truncated_call_unbounded (the bound is never applied). Fault: truncated_dir_short_write (the
+# diagnosis file's write stops after its first byte). Detection never depends on the mode or on tool_choice: raw and
+# tool_choice none record the same cut (the counter, the file), only what is served differs. A cut reply is served
+# by this rule alone: --repeat-turn end never rewrites it (the bound ends a run of them).
+#
+# The bound's transitions (k = am::cut_run of the request, N = --truncated-call-notes), one test each:
+#   T1  any k, the reply is not cut           -> served as generated, the next k is 0
+#   T2  k < N, a call cut alone               -> text + mark, max_tokens, the next k is k + 1
+#   T3  k < N, complete calls then a cut one  -> text + mark, the calls, tool_use, the next k is k + 1
+#   T4  k >= N, a call cut alone              -> text + CUT_END, end_turn, the next k is 0
+#   T5  k >= N, complete calls then a cut one -> text + CUT_END, no call, end_turn, the next k is 0
+#   T6  no assistant message                  -> k is 0
+#   T7  user messages and tool results        -> never change k
+CUT_NOTE = ("<system-reminder>Your previous tool call was cut off before it was complete, because the reply reached its "
+            "length limit. It was not executed: nothing ran and nothing changed. Send the call again, shorter. Put long "
+            "code or long text in a file with the file-writing tool, then run or use that file.</system-reminder>")
+CUT_NOTE_AFTER = ("<system-reminder>The last tool call of your previous reply was cut off before it was complete, because "
+                  "the reply reached its length limit. Only that unfinished call was not executed. The calls before it in "
+                  "that reply ran: their results are above, do not run them again. Send the unfinished call again, "
+                  "shorter. Put long code or long text in a file with the file-writing tool, then run or use that "
+                  "file.</system-reminder>")
+CUT_END = ("The tool call could not be completed: the reply reached its length limit inside the call again, so no tool "
+           "call of this reply was run and the turn ends here.")
+CUT_METRIC = "carthage_truncated_calls_total"
+CUT_LOG = "cut by the length limit"
+RESUME = "Output token limit hit. Resume directly."
+
+
+def cut_ref(raw: str) -> str:
+    """native/anthropic_map.h cut_ref: the FNV-1a 32 of the cut call's bytes, 8 hex digits."""
+    h = 2166136261
+    for ch in raw.encode():
+        h = ((h ^ ch) * 16777619) & 0xFFFFFFFF
+    return f"{h:08x}"
+
+
+def cut_mark(raw: str, after: bool = False) -> str:
+    """The mark as native/anthropic_map.h cut_mark writes it; after: the reply's complete calls are served with it."""
+    head = ("[carthage: one more tool call, after the calls of this reply, was cut off after " if after
+            else "[carthage: the tool call was cut off after ")
+    return f"{head}{len(raw.encode())} bytes, before it was complete, and was not run; ref {cut_ref(raw)}]"
+
+
+H_CUT = '<tool_call>\n{"name": "Bash", "arguments": {"command": "python3 -c \\"print(1'
+H_QUOTE = '<tool_call>\n{"name": "Bash", "arguments": {"command": "echo \'see <tool_call> he'  # a tag inside an argument
+X_CUT = "<tool_call>\n<function=Read>\n<parameter=file_path>\na"
+X_SECOND = "<tool_call>\n<function=Read>\n<parameter=file_path>\nb.t"
+X_BARE_CUT = X_CUT[len("<tool_call>\n"):]
+READ_IN, BASH_IN = ("Read", {"file_path": "a.txt"}), ("Bash", {"command": "ls -la"})
+# name -> (family, model output, finish, text served under note, tool_use (name, input) served under note, its
+# stop_reason, the cut call or None, the text served under end or None when the reply is not cut)
+CUT_PARSE: dict[str, tuple[str, str, str, str, list[tuple[str, dict]], str, str | None, str | None]] = {
+    "alone": ("hermes", H_CUT, "length", cut_mark(H_CUT), [], "max_tokens", H_CUT, CUT_END),
+    "after_text": ("hermes", "Running it.\n\n" + H_CUT, "length", "Running it.\n\n" + cut_mark(H_CUT), [], "max_tokens",
+                   H_CUT, "Running it.\n\n" + CUT_END),
+    "quoted_tag": ("hermes", "Running it.\n" + H_QUOTE, "length", "Running it.\n\n" + cut_mark(H_QUOTE), [], "max_tokens",
+                   H_QUOTE, "Running it.\n\n" + CUT_END),
+    "after_a_call": ("hermes", READ + "\n" + H_CUT, "length", cut_mark(H_CUT, True), [READ_IN], "tool_use", H_CUT, CUT_END),
+    "after_text_and_a_call": ("hermes", "Reading.\n" + READ + "\n" + H_CUT, "length",
+                              "Reading.\n\n" + cut_mark(H_CUT, True), [READ_IN], "tool_use", H_CUT, "Reading.\n\n" + CUT_END),
+    "after_two_calls": ("hermes", READ + "\n" + BASH + "\n" + H_CUT, "length", cut_mark(H_CUT, True), [READ_IN, BASH_IN],
+                        "tool_use", H_CUT, CUT_END),
+    "opener_after_a_call": ("hermes", READ + "\n<tool_ca", "length", cut_mark("<tool_ca", True), [READ_IN], "tool_use",
+                            "<tool_ca", CUT_END),
+    "xml_alone": ("xml", X_CUT, "length", cut_mark(X_CUT), [], "max_tokens", X_CUT, CUT_END),
+    "xml_bare": ("xml", X_BARE_CUT, "length", cut_mark(X_BARE_CUT), [], "max_tokens", X_BARE_CUT, CUT_END),
+    "xml_after_text": ("xml", "Reading.\n" + X_CUT, "length", "Reading.\n\n" + cut_mark(X_CUT), [], "max_tokens", X_CUT,
+                       "Reading.\n\n" + CUT_END),
+    "xml_after_a_call": ("xml", XREAD + "\n" + X_SECOND, "length", cut_mark(X_SECOND, True), [READ_IN], "tool_use",
+                         X_SECOND, CUT_END),
+    # the limit inside the opener itself (at least 2 of its characters): a cut call
+    "partial_opener": ("hermes", "Sure.\n<tool", "length", "Sure.\n\n" + cut_mark("<tool"), [], "max_tokens", "<tool",
+                       "Sure.\n\n" + CUT_END),
+    "xml_partial_function": ("xml", "Sure.\n<functi", "length", "Sure.\n\n" + cut_mark("<functi"), [], "max_tokens",
+                             "<functi", "Sure.\n\n" + CUT_END),
+    # T1, not a cut: the model ended the turn itself, the limit fell on text or on a lone "<", or the call is whole
+    "eos_inside_a_call": ("hermes", H_CUT, "eos", H_CUT, [], "end_turn", None, None),
+    "eos_partial_opener": ("hermes", "Sure.\n<tool", "eos", "Sure.\n<tool", [], "end_turn", None, None),
+    "text_at_the_limit": ("hermes", "Hello wor", "length", "Hello wor", [], "max_tokens", None, None),
+    "lone_bracket_at_the_limit": ("hermes", "if a <", "length", "if a <", [], "max_tokens", None, None),
+    "whole_call_at_the_limit": ("hermes", READ, "length", "", [READ_IN], "tool_use", None, None),
+}
+# every cut reply is one under raw too (Codex code round 1, #4: opener_after_a_call was text_after_call there, and
+# was not recorded)
+CUT_RAW = [n for n, c in CUT_PARSE.items() if c[6] is not None]
+
+
+def _cut_parse(family: str, chunks: list[str], finish: str, mode: str | None) -> dict[str, Any]:
+    case = {"op": "parse", "family": family, "tools": PTOOLS, "tool_choice": "auto", "chunks": chunks, "finish": finish}
+    return seam([dict(case, truncated_call=mode) if mode else case])[0]
+
+
+def _unnamed(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{k: v for k, v in b.items() if k != "id"} for b in blocks]
+
+
+@pytest.mark.parametrize("name", list(CUT_PARSE))
+@pytest.mark.parametrize("step", [0, 1, 7])
+def test_truncated_a_cut_call_is_never_a_block_and_never_text(name, step):
+    """The parser under note (T2, T3) and end (T4, T5), the whole reply in one piece and in chunks of 1 and 7
+    characters (a stream): the cut call is no tool_use and no text delta carries a byte of it. note: alone, the text
+    ends with the mark; after complete calls, those are served and the text ends with the mark of that shape. end:
+    the text and CUT_END, no call, end_turn. T1: a reply that does not end inside a call at the length limit is served
+    as under raw, block for block, in both modes."""
+    family, text, finish, want_text, calls, stop, cut, end_text = CUT_PARSE[name]
+    chunks = [text] if not step else [text[i:i + step] for i in range(0, len(text), step)]
+    raw = _cut_parse(family, chunks, finish, None)
+    for mode in ("note", "end"):
+        got = _cut_parse(family, chunks, finish, mode)
+        uses = [(b["name"], b["input"]) for b in got["blocks"] if b["type"] == "tool_use"]
+        served = "".join(b["text"] for b in got["blocks"] if b["type"] == "text")
+        assert served == "".join(got["text_deltas"]) and got["cut"] == cut, (mode, got)
+        if cut is None:
+            assert _unnamed(got["blocks"]) == _unnamed(raw["blocks"]) and uses == calls and served == want_text
+            assert (got["stop_reason"], got["rejected"], got["text_deltas"]) == \
+                   (raw["stop_reason"], raw["rejected"], raw["text_deltas"]) and got["stop_reason"] == stop
+            continue
+        assert got["rejected"] == ["unterminated"] and all("<" not in d for d in got["text_deltas"]), (mode, got)
+        if mode == "note":
+            assert (served, uses, got["stop_reason"]) == (want_text, calls, stop), got
+            assert [b["type"] for b in got["blocks"]] == ["text"] + ["tool_use"] * len(calls)
+        else:
+            assert (served, uses, got["stop_reason"]) == (end_text, [], "end_turn"), got
+            assert [b["type"] for b in got["blocks"]] == ["text"]
+
+
+@pytest.mark.parametrize("name", CUT_RAW)
+def test_truncated_raw_serves_the_cut_call_as_its_text_and_still_records_it(name):
+    """raw (the seam's default, the server's explicit --truncated-call raw): the whole reply is text, as before the
+    rule; the cut call is still reported for the counter and the diagnosis file."""
+    family, text, finish, _, _, _, cut, _ = CUT_PARSE[name]
+    for mode in (None, "raw"):
+        got = _cut_parse(family, [text], finish, mode)
+        assert [b["type"] for b in got["blocks"]] == ["text"] and got["blocks"][0]["text"] == text, got
+        assert (got["stop_reason"], got["rejected"], got["cut"]) == ("max_tokens", ["unterminated"], cut), got
+
+
+@pytest.mark.parametrize("family, whole, part", [("hermes", READ, H_CUT), ("xml", XREAD, X_CUT)])
+def test_truncated_tool_choice_none_never_serves_a_cut_call_as_text(family, whole, part):
+    """Codex code round 1, #1: under tool_choice none every whole call is the text it was written as, and a call
+    the length limit cut is a cut call all the same: no byte of it is served under note or end, it is recorded under
+    every mode, and the mark is the one of a call cut alone (no call of the reply runs). Whole calls before it stay
+    text. Without a cut, and when the model ended the turn itself, the reason is tool_choice_none as before."""
+    def parse(text: str, finish: str, mode: str | None) -> dict[str, Any]:
+        case = {"op": "parse", "family": family, "tools": PTOOLS, "tool_choice": "none", "chunks": [text], "finish": finish}
+        return seam([dict(case, truncated_call=mode) if mode else case])[0]
+
+    def served(g: dict[str, Any]) -> str:
+        assert all(b["type"] == "text" for b in g["blocks"]), g
+        return "".join(b["text"] for b in g["blocks"])
+
+    for before in ("", whole + "\n"):
+        text = before + part
+        lead = before.rstrip() + "\n\n" if before else ""
+        note, end, raw = (parse(text, "length", m) for m in ("note", "end", "raw"))
+        assert (served(note), note["stop_reason"]) == (lead + cut_mark(part), "max_tokens"), note
+        assert (served(end), end["stop_reason"]) == (lead + CUT_END, "end_turn"), end
+        assert (served(raw), raw["stop_reason"]) == (text, "max_tokens"), raw
+        for g in (note, end, raw):
+            assert (g["cut"], g["rejected"]) == (part, ["unterminated"]), g
+        eos = parse(text, "eos", "note")
+        assert (served(eos), eos["cut"], eos["rejected"]) == (text, None, ["tool_choice_none"]), eos
+    for text in (whole, whole + "\n" + whole, whole + "\nDone."):
+        for mode in ("note", "raw"):
+            g = parse(text, "length", mode)
+            assert (served(g), g["cut"], g["rejected"]) == (text, None, ["tool_choice_none"]), (mode, g)
+    one = parse(whole + "\n<tool_ca", "length", "note")  # the limit inside the opener of one more call
+    assert (served(one), one["cut"]) == (whole + "\n\n" + cut_mark("<tool_ca"), "<tool_ca"), one
+
+
+# Codex code round 3, #1: a value that holds the text of every closing tag (never </function> then </tool_call> with
+# only whitespace between: that closes an XML call, plan issue 27), and a JSON string that holds the close tag
+X_TAGS = xcall("Read", [("file_path", "a </tool_call> b </function> c </parameter> d")])
+H_TAGS = call("Read", {"file_path": "a </tool_call> b"})
+H_OPENER = call("Read", {"file_path": "a <tool_call> b"})  # plan issue 31: a whole opener inside a JSON string
+CUT_FORMATS = {"hermes": ("hermes", READ), "xml": ("xml", XREAD), "xml_bare": ("xml", XBARE),
+               "hermes_tags_in_a_string": ("hermes", H_TAGS), "xml_tags_in_a_value": ("xml", X_TAGS),
+               "hermes_opener_in_a_string": ("hermes", H_OPENER)}
+
+
+@pytest.mark.parametrize("fmt", list(CUT_FORMATS))
+def test_truncated_every_proper_prefix_of_a_valid_call_is_a_cut_call(fmt):
+    """The property, for each reply format the parser reads: every proper prefix of a valid call (2 characters or
+    more: a lone "<" is text) that the length limit ends is classified cut, whole: never a tool_use, never served as
+    text, in one piece and in chunks of 1 and 7; after a complete call that call alone is served. The full call is the
+    block it is under raw."""
+    family, whole = CUT_FORMATS[fmt]
+    first = READ if family == "hermes" else XREAD
+    base = {"op": "parse", "family": family, "tools": PTOOLS, "tool_choice": "auto", "finish": "length"}
+    cases, keys = [], []
+    for n in range(2, len(whole)):
+        p = whole[:n]
+        for step in (0, 1, 7):
+            chunks = [p] if not step else [p[i:i + step] for i in range(0, n, step)]
+            for mode in ("note", "end"):
+                cases.append(dict(base, chunks=chunks, truncated_call=mode))
+                keys.append((p, mode, False))
+        cases.append(dict(base, chunks=[first + "\n" + p], truncated_call="note"))
+        keys.append((p, "note", True))
+    for (p, mode, after), got in zip(keys, seam(cases), strict=True):
+        uses = [(b["name"], b["input"]) for b in got["blocks"] if b["type"] == "tool_use"]
+        text = "".join(b["text"] for b in got["blocks"] if b["type"] == "text")
+        assert got["cut"] == p and got["rejected"] == ["unterminated"], (p, mode, after, got)
+        assert all("<" not in d for d in got["text_deltas"]) and "".join(got["text_deltas"]) == text, (p, got)
+        if after:
+            assert (text, uses, got["stop_reason"]) == (cut_mark(p, True), [READ_IN], "tool_use"), (p, got)
+        elif mode == "note":
+            assert (text, uses, got["stop_reason"]) == (cut_mark(p), [], "max_tokens"), (p, got)
+        else:
+            assert (text, uses, got["stop_reason"]) == (CUT_END, [], "end_turn"), (p, got)
+    full = seam([dict(base, chunks=[whole], **({"truncated_call": m} if m else {})) for m in (None, "note", "end")])
+    assert _unnamed(full[1]["blocks"]) == _unnamed(full[2]["blocks"]) == _unnamed(full[0]["blocks"])
+    assert [b["type"] for b in full[0]["blocks"]] == ["tool_use"] and all(g["cut"] is None for g in full)
+    assert {g["stop_reason"] for g in full} == {"tool_use"}
+
+
+@pytest.mark.parametrize("family", ["hermes", "xml"])
+def test_truncated_prose_that_holds_a_whole_opener_is_text(family):
+    """Codex code round 3, #2: the reply is cut only when it ends inside the start of a call the parser would
+    accept structurally. Prose that quotes the tag (inside a sentence, at the start of a line and followed by prose)
+    and that the length limit ends is the text it was before the rule: the same reply under note and raw, whole, no
+    cut. A tag that ends the reply (nothing of a body after it, or whitespace) is a call cut at its first byte."""
+    base = {"op": "parse", "family": family, "tools": PTOOLS, "tool_choice": "auto", "finish": "length"}
+    for text in ("The literal <tool_call> token opens a tool call.", "Use it so:\n<tool_call> then the body follows, as",
+                 "First <tool_call> and again <tool_call> are tags, and so is </tool_", 'It looks like <tool_call>\n["name"',
+                 "It is <tool_call>\n<parameter=x> here"):
+        note, raw = seam([dict(base, chunks=[text], truncated_call="note"), dict(base, chunks=[text], truncated_call="raw")])
+        assert note == raw and note["cut"] is None and note["stop_reason"] == "max_tokens", (text, note)
+        assert [b["type"] for b in note["blocks"]] == ["text"] and note["blocks"][0]["text"] == text, (text, note)
+    for tail in ("<tool_call>", "<tool_call>\n \t"):
+        got = seam([dict(base, chunks=["Calling now.\n" + tail], truncated_call="note")])[0]
+        assert got["cut"] == tail and got["blocks"][0]["text"] == "Calling now.\n\n" + cut_mark(tail), got
+
+
+# name -> (family, tool_choice, what stands before the call the limit cuts: never a whole valid call that runs)
+CUT_BEHIND = {
+    "hermes_a_rejected_call": ("hermes", "auto", call("Nope", {"x": 1}) + "\n"),
+    "xml_a_rejected_call": ("xml", "auto", xcall("Nope", [("x", "1")]) + "\n"),
+    "hermes_a_call_and_prose": ("hermes", "auto", READ + "\nDone, next.\n"),
+    "hermes_none_a_call_and_prose": ("hermes", "none", READ + "\nDone, next.\n"),
+    "xml_none_a_call_and_prose": ("xml", "none", XREAD + "\nDone, next.\n"),
+    "hermes_none_two_calls": ("hermes", "none", READ + "\n" + BASH + "\n"),
+}
+
+
+@pytest.mark.parametrize("name", list(CUT_BEHIND))
+def test_truncated_every_prefix_of_a_call_is_a_cut_call_whatever_stands_before_it(name):
+    """The invariant (Codex code round 2, #1 and #2): for every reply the length limit ended, cut() is
+    terminal_cut(its bytes), whatever the calls before it are (rejected, text under tool_choice none, followed by
+    prose) and whatever the mode. Every prefix of a valid call of 2 characters or more, after each of these: it is
+    the cut call, whole, in no block under note and end; what stands before it is the text it is without the cut
+    (no call runs), then the mark of a call cut alone, or CUT_END. raw serves the reply's bytes and records the same
+    cut. One character (a lone "<") is no cut: the reply is its text under every mode."""
+    family, choice, before = CUT_BEHIND[name]
+    whole = READ if family == "hermes" else XREAD
+    base = {"op": "parse", "family": family, "tools": PTOOLS, "tool_choice": choice, "finish": "length"}
+    cases, keys = [], []
+    for n in range(1, len(whole)):
+        text = before + whole[:n]
+        for mode, step in (("note", 0), ("note", 7), ("end", 0), ("raw", 0)):
+            chunks = [text] if not step else [text[i:i + step] for i in range(0, len(text), step)]
+            cases.append(dict(base, chunks=chunks, truncated_call=mode))
+            keys.append((n, mode))
+    for (n, mode), got in zip(keys, seam(cases), strict=True):
+        p, text = whole[:n], before + whole[:n]
+        assert all(b["type"] == "text" for b in got["blocks"]), (n, mode, got)
+        served = "".join(b["text"] for b in got["blocks"])
+        assert served == "".join(got["text_deltas"]), (n, mode, got)
+        if n == 1:
+            assert (served, got["cut"]) == (text, None) and got["rejected"] != ["unterminated"], (mode, got)
+            continue
+        assert (got["cut"], got["rejected"]) == (p, ["unterminated"]), (n, mode, got)
+        if mode == "raw":
+            assert (served, got["stop_reason"]) == (text, "max_tokens"), (n, got)
+        elif mode == "note":
+            assert (served, got["stop_reason"]) == (before.rstrip() + "\n\n" + cut_mark(p), "max_tokens"), (n, got)
+        else:
+            assert (served, got["stop_reason"]) == (before.rstrip() + "\n\n" + CUT_END, "end_turn"), (n, got)
+
+
+CUT_STREAMS = {  # template -> a reply with a closed thinking block, text and one whole call (an accent in its argument)
+    "hermes": (HERMES_THINK, "Plan café.\n</think>\n\nCafé 思.\n",
+               call("Bash", {"command": "echo café > a.txt"}, raw='{"name": "Bash", "arguments": {"command": "echo café > a.txt"}}')),
+    "xml": (XML_THINK, "Plan café.\n</think>\n\nCafé 思.\n", xcall("Bash", [("command", "echo café > a.txt")])),
+}
+
+
+@pytest.mark.parametrize("fmt", list(CUT_STREAMS))
+def test_truncated_no_byte_of_a_call_opener_is_streamed_before_the_call_closes(fmt):
+    """The stream, through the server's whole reply path (the thinking split, then the parser), fed byte by byte: no
+    text delta ever holds a "<" of the call. The whole reply split at every byte offset (inside a UTF-8 character and
+    inside the opener included) and in chunks of 1 and 7 bytes gives the call as one block. The reply cut by the
+    length limit at every byte from the opener's second character on, fed whole, in chunks of 1 and 7 bytes and split
+    at every byte around the opener, gives the text and the mark only, every delta valid UTF-8."""
+    tmpl, lead, whole = CUT_STREAMS[fmt]
+    data = (lead + whole).encode()
+    at = len(lead.encode())  # the opener's first byte
+    opener_end = at + len("<tool_call>\n<function=" if fmt == "xml" else "<tool_call>\n{")
+    said = "Café 思."
+    cases, keys = [], []
+    splits = [[k] for k in range(1, len(data))] + [list(range(s, len(data), s)) for s in (1, 7)]
+    for cuts in splits:
+        cases.append(reply_op([lead + whole], tmpl, cuts=cuts, truncated_call="note"))
+        keys.append((0, cuts))
+    for drop in range(1, len(data) - at - 1):  # the reply ends 2 bytes or more into the call
+        n = len(data) - drop
+        for cuts in ([], list(range(1, n)), list(range(7, n, 7)), *([k] for k in range(max(at - 2, 1), min(opener_end + 2, n)))):
+            cases.append(reply_op([lead + whole], tmpl, finish="length", drop_tail=drop, cuts=cuts, truncated_call="note"))
+            keys.append((drop, cuts))
+    for (drop, cuts), got in zip(keys, seam(cases), strict=True):
+        where = (drop, cuts[:3], got)
+        assert got["invalid_deltas"] == 0, where
+        assert all("<" not in e[2] for e in got["events"] if e[0] == "delta"), where
+        if not drop:
+            assert shape(got["blocks"]) == [("thinking", "Plan café."), ("text", said),
+                                            ("tool_use", {"command": "echo café > a.txt"})], where
+            assert got["cut"] is None and got["stop_reason"] == "tool_use", where
+            continue
+        assert [b["type"] for b in got["blocks"]] == ["thinking", "text"] and got["stop_reason"] == "max_tokens", where
+        text = got["blocks"][1]["text"].lstrip()
+        assert text.startswith(said + "\n\n[carthage: the tool call was cut off after ") and text.endswith("]"), where
+        assert got["cut"] is not None and got["cut"].startswith("<tool_call>"[:min(len("<tool_call>"), len(data) - drop - at)])
+
+
+THINK_CUTS = {  # template -> an unclosed thinking block that ends inside a call: (the reasoning, the cut call)
+    "hermes": (HERMES_THINK, "I will list.", '<tool_call>\n{"name": "Bash", "arguments": {"command": "ls'),
+    "xml": (XML_THINK, "I will list.", "<tool_call>\n<function=Bash>\n<parameter=command>\nls"),
+}
+
+
+@pytest.mark.parametrize("fmt", list(THINK_CUTS))
+def test_truncated_a_call_cut_inside_an_unclosed_thinking_block(fmt):
+    """Handled: the length limit ends the reply inside a call the model wrote before closing its thinking block (the
+    tag and the start of its line, N5 G521's undecided call). Under note it is a cut call: the reasoning before it
+    is the thinking block and the text is the mark; under end, CUT_END. Under raw it is served as reasoning, as
+    before the rule, and recorded as the same cut (Codex code round 1, #3: the counter and the file); when the model
+    ended the turn itself it is reasoning and no cut.
+    Refused explicitly: a partial opener at the limit inside the block, a tag the reasoning quoted in prose (the
+    tag of a call begins a line; Codex code round 2, #3: a tag inside a sentence, followed by a call's line), and a
+    tag the block ends with (nothing of a call's line after it; round 1, #5) are reasoning under every mode: no
+    mark, no cut."""
+    tmpl, reason, cut = THINK_CUTS[fmt]
+    text = reason + "\n" + cut
+    note, end, raw, eos = seam([reply_op([text], tmpl, finish="length", truncated_call="note"),
+                                reply_op([text], tmpl, finish="length", truncated_call="end"),
+                                reply_op([text], tmpl, finish="length"),
+                                reply_op([text], tmpl, finish="eos", truncated_call="note")])
+    assert [(b["type"], b.get("thinking", b.get("text"))) for b in note["blocks"]] == \
+           [("thinking", reason), ("text", cut_mark(cut))], note
+    assert (note["cut"], note["stop_reason"], note["rejected"]) == (cut, "max_tokens", ["unterminated"]), note
+    assert [(b["type"], b.get("thinking", b.get("text"))) for b in end["blocks"]] == \
+           [("thinking", reason), ("text", CUT_END)] and end["stop_reason"] == "end_turn", end
+    for same in (raw, eos):
+        assert [b["type"] for b in same["blocks"]] == ["thinking"] and same["blocks"][0]["thinking"] == text, same
+    assert (raw["cut"], raw["rejected"], raw["stop_reason"]) == (cut, ["unterminated"], "max_tokens"), raw
+    assert (eos["cut"], eos["rejected"], eos["stop_reason"]) == (None, [], "end_turn"), eos
+    for prose in (reason + "\n<tool_ca", "The <tool_call> tag is quoted here, <tool_call>\nlike this, then I li",
+                  reason + " The tag is <tool_call>", reason + " The tag is <tool_call>\n", reason + "\n<tool_call> \n\t",
+                  'I am documenting <tool_call>\n{"name":', "I am documenting <tool_call>\n<function=Bash>\n<param",
+                  # Codex code round 4, #2: the tag and the first byte of a call's line, then bytes no call starts with
+                  reason + "\n<tool_call>\n{]", reason + "\n<tool_call>\n<function=Ba\nsh", reason + '\n<tool_call>\n{"a" 1'):
+        a, b, c = seam([reply_op([prose], tmpl, finish="length", truncated_call="note"), reply_op([prose], tmpl, finish="length"),
+                        reply_op([prose], tmpl, finish="length", truncated_call="end")])
+        assert a == c, (prose, a, c)
+        assert a == b and [x["type"] for x in a["blocks"]] == ["thinking"] and a["cut"] is None, (prose, a)
+        assert a["blocks"][0]["thinking"] == prose.rstrip() and a["stop_reason"] == "max_tokens", a
+        assert a["rejected"] == [], a
+
+
+def test_truncated_a_bare_call_inside_an_unclosed_thinking_block_is_reasoning_whole_or_cut():
+    """Codex code round 4, #1, outside the invariant: inside an unclosed thinking block the split reads a call only
+    from its <tool_call> tag (N5 G521). A complete bare <function= call there is reasoning, not a call, so a cut one
+    is not the start of a call the parser accepts: reasoning under every mode, no cut."""
+    reason = "I will read."
+    whole = reason + "\n" + XBARE
+    for text, finish in ((whole, "eos"), (whole, "length"), (reason + "\n<function=Read>\n<parameter=file_path>\na", "length")):
+        got = seam([reply_op([text], XML_THINK, finish=finish, truncated_call=m) if m else reply_op([text], XML_THINK, finish=finish)
+                    for m in ("note", "end", None)])
+        assert got[0] == got[1] == got[2], (text, finish, got)
+        assert [b["type"] for b in got[0]["blocks"]] == ["thinking"] and got[0]["cut"] is None, (text, finish, got[0])
+        assert got[0]["blocks"][0]["thinking"] == text.rstrip(), (text, got[0])
+
+
+def test_truncated_a_call_cut_inside_a_thinking_block_is_counted_and_kept_under_raw(serve, kat, tmp_path):
+    """Codex code round 1, #3, on the server: under --truncated-call raw the reply is one thinking block, as before
+    the rule, and the cut call is counted once and kept whole in its file."""
+    reply = "I will list.\n<tool_call>\n<function=Bash>\n<parameter=command>\n" + "ls -la /tmp/some/dir " * 200
+    keep = tmp_path / "cuts"
+    url = serve(reply, 4096, *kat.flags, "--truncated-call", "raw", "--truncated-call-dir", str(keep), model=kat.path)
+    m = post(url, kat_body(max_tokens=64, stream=False)).json()
+    assert [b["type"] for b in m["content"]] == ["thinking"] and m["stop_reason"] == "max_tokens", m
+    thought = m["content"][0]["thinking"]
+    assert "<function=Bash>" in thought and reply.startswith(thought), thought
+    files = list(keep.iterdir())
+    assert len(files) == 1 and files[0].read_text().rstrip() == thought[thought.index("<tool_call>"):], files
+    assert metric(url, CUT_METRIC + " ") == 1
+    assert metric(url, 'carthage_tool_call_rejected_total{reason="unterminated"} ') == 1
+
+
+def _cut_render(b: dict[str, Any], mode: str | None = "note") -> dict[str, Any]:
+    case = {"op": "render", "template": template(QWEN25), "body": b}
+    got = seam([dict(case, truncated_call=mode) if mode else case])[0]
+    assert "error" not in got, got
+    return got
+
+
+def _cut_history(*turns: Any, last: str = RESUME) -> dict[str, Any]:
+    """The task, then each turn: a string is a reply of that text (a cut reply's, when it ends with a mark), answered
+    by the client's resume text; (id, command) a completed Bash call and its result; (id, command, text) a reply of
+    that text and a completed Bash call (a call cut after complete calls, when the text ends with that mark)."""
+    ms: list[dict[str, Any]] = [{"role": "user", "content": [{"type": "text", "text": "Fix ring.py."}]}]
+    for t in turns:
+        if isinstance(t, str):
+            ms.append({"role": "assistant", "content": [{"type": "text", "text": t}]})
+            ms.append({"role": "user", "content": [{"type": "text", "text": last}]})
+        else:
+            use = {"type": "tool_use", "id": t[0], "name": "Bash", "input": {"command": t[1]}}
+            ms.append({"role": "assistant", "content": ([{"type": "text", "text": t[2]}] if len(t) > 2 else []) + [use]})
+            ms.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": t[0], "content": "ok"}]})
+    return _bare(messages=ms, max_tokens=256)
+
+
+def _with_note(b: dict[str, Any], at: int, note: str = CUT_NOTE) -> dict[str, Any]:
+    """b with the note as the last text block of user message `at`: the prompt the rule renders, built by hand (the
+    mapping joins it to a closing text with one newline, and makes it a user message after a closing tool result)."""
+    c = json.loads(json.dumps(b))
+    c["messages"][at]["content"].append({"type": "text", "text": note})
+    return c
+
+
+def test_truncated_the_rendered_prompt_is_exactly_this():
+    """Golden, Qwen2.5's template. A call cut alone: the note is the last line of the user message that follows the
+    cut reply. A call cut after complete calls: the note is one user turn right after the tool results of that reply,
+    before the generation prompt, so the role order is user (results), user (note), assistant."""
+    alone = _cut_history("Running it.\n\n" + cut_mark(H_CUT))
+    alone["system"] = "Be brief."
+    text = _cut_render(alone)["text"]  # the system turn also carries the tools section
+    assert text.startswith("<|im_start|>system\nBe brief.\n\n# Tools\n"), text[:200]
+    assert text[text.index("<|im_start|>user\n"):] == (
+        "<|im_start|>user\nFix ring.py.<|im_end|>\n"
+        "<|im_start|>assistant\nRunning it.\n\n" + cut_mark(H_CUT) + "<|im_end|>\n"
+        "<|im_start|>user\n" + RESUME + "\n" + CUT_NOTE + "<|im_end|>\n"
+        "<|im_start|>assistant\n")
+    after = _cut_history(("toolu_a", "ls", "Listing.\n\n" + cut_mark(H_CUT, True)))
+    got = _cut_render(after)
+    assert got["text"].endswith(
+        "<|im_start|>user\n<tool_response>\nok\n</tool_response><|im_end|>\n"
+        "<|im_start|>user\n" + CUT_NOTE_AFTER + "<|im_end|>\n"
+        "<|im_start|>assistant\n"), got["text"][-900:]
+    assert [m["role"] for m in got["context"]["messages"]][-4:] == ["user", "assistant", "tool", "user"], got["context"]
+    assert got["text"].count(CUT_NOTE_AFTER) == 1 and CUT_NOTE not in got["text"]
+
+
+def test_truncated_the_note_is_rendered_once_at_the_end_of_the_user_message_that_follows_the_cut_reply():
+    """The next request: the prompt is the one of the same history with the note as the last text of the user message
+    that follows the cut reply (after the client's own text and after every tool result), once. It stays there on
+    every later turn, so the prompt of a longer history starts with the prompt of the shorter one (prefix reuse). The
+    assistant message is rendered as the client returns it, mark included: the same bytes the warm rendered."""
+    mark = "Running it.\n\n" + cut_mark(H_CUT)
+    one = _cut_history(mark)
+    got = _cut_render(one)
+    assert got["text"] == _cut_render(_with_note(one, 2), None)["text"] and got["text"].count(CUT_NOTE) == 1
+    assert (got["cut_notes"], got["cut_run"]) == (1, 1) and mark in got["text"]
+    later = _cut_history(mark, ("toolu_a", "ls"), ("toolu_b", "pwd"))
+    more = _cut_render(later)
+    assert more["text"] == _cut_render(_with_note(later, 2), None)["text"] and more["text"].count(CUT_NOTE) == 1
+    assert (more["cut_notes"], more["cut_run"]) == (1, 0)
+    turn = got["text"][:got["text"].rindex("<|im_start|>assistant")]  # less the generation prompt
+    assert more["text"].startswith(turn) and turn.endswith(RESUME + "\n" + CUT_NOTE + "<|im_end|>\n"), turn[-400:]
+    two = _cut_history(mark, cut_mark("another call"))
+    both = _cut_render(two)
+    assert both["text"] == _cut_render(_with_note(_with_note(two, 4), 2), None)["text"]
+    assert (both["cut_notes"], both["cut_run"]) == (2, 2)
+    as_string = json.loads(json.dumps(one))
+    as_string["messages"][1]["content"] = mark  # an assistant message and a user message sent as strings
+    as_string["messages"][2]["content"] = RESUME
+    assert _cut_render(as_string)["text"] == got["text"]
+    # a call cut after complete calls: the other note, after the results; the client's text after them stays before it
+    m2 = "Listing.\n\n" + cut_mark(H_CUT, True)
+    after = _cut_history(("toolu_a", "ls", m2))
+    got2 = _cut_render(after)
+    assert got2["text"] == _cut_render(_with_note(after, 2, CUT_NOTE_AFTER), None)["text"]
+    assert (got2["cut_notes"], got2["cut_run"]) == (1, 1) and got2["text"].count(CUT_NOTE_AFTER) == 1
+    said = json.loads(json.dumps(after))
+    said["messages"][2]["content"].append({"type": "text", "text": "Go on."})
+    got3 = _cut_render(said)
+    assert got3["text"] == _cut_render(_with_note(said, 2, CUT_NOTE_AFTER), None)["text"]
+    assert "Go on.\n" + CUT_NOTE_AFTER + "<|im_end|>" in got3["text"]
+    for b in (one, later, two, after):  # raw: no note, whatever the history holds
+        r = _cut_render(b, "raw")
+        assert "cut off before it was complete" not in r["text"] and r["cut_notes"] == 0
+        assert r["text"] == _cut_render(b, None)["text"]
+        assert _cut_render(b, "end")["text"] == _cut_render(b)["text"]  # the reply mode does not change the prompt
+
+
+def test_truncated_only_this_servers_own_cut_reply_gets_a_note():
+    """T7 and the mark's exact shape. Not a cut reply: a user message or a tool result that holds a <tool_call> tag,
+    an unfinished call or a mark; an assistant message whose text goes on after the mark; the mark of a call cut
+    alone in a message that holds a tool call, and the mark of a call cut after calls in a message that holds none; a
+    mark that is not exactly the server's; a cut reply as raw served it. Each renders as under raw and counts
+    nothing."""
+    mark, mark2 = cut_mark(H_CUT), cut_mark(H_CUT, True)
+    user = _bare(messages=_user({"type": "text", "text": "Why did this fail?\n" + H_CUT + "\n" + mark + "\n" + mark2}))
+    result = _cut_history(("toolu_a", "cat log"))
+    result["messages"][2]["content"][0]["content"] = H_CUT + "\n" + mark
+    goes_on = _cut_history(mark + "\nI will send it again.")
+    with_call = _cut_history(("toolu_a", "ls", mark))
+    without_call = _cut_history(mark2)
+    raw_text = _cut_history("Running it.\n\n" + H_CUT)
+    ended = _cut_history("Running it.\n\n" + CUT_END)
+    wrong = [_cut_history(m) for m in (mark[:-1], mark.replace("ref ", "ref X"), mark.replace(" bytes", " tokens"),
+                                       mark[:-9] + "ABCDEF12]", mark + " ")]
+    for b in (user, result, goes_on, with_call, without_call, raw_text, ended, *wrong):
+        got = _cut_render(b)
+        assert got["text"] == _cut_render(b, None)["text"] and "cut off before it was complete" not in got["text"]
+        assert (got["cut_notes"], got["cut_run"]) == (0, 0), (b["messages"], got)
+
+
+def test_truncated_the_run_counts_marked_replies_at_the_tail_and_any_other_reply_ends_it():
+    """The bound's count, from the request's own history. T6: no assistant message, 0. Marked replies of either shape
+    in a row count (T2, T3). T1: a reply that is not marked ends the walk: complete calls, a text reply, a reply as
+    raw served it, the CUT_END reply (T4, T5). T7: the user's messages between them change nothing."""
+    a, b, c = (cut_mark(x) for x in ("one", "two", "three"))
+    a2, b2 = (cut_mark(x, True) for x in ("four", "five"))
+    assert _cut_render(_bare(messages=_user({"type": "text", "text": "Fix ring.py."})))["cut_run"] == 0
+    runs = {0: _cut_history(), 1: _cut_history(a), 2: _cut_history(a, b), 3: _cut_history(a, b, c)}
+    assert {k: _cut_render(v)["cut_run"] for k, v in runs.items()} == {0: 0, 1: 1, 2: 2, 3: 3}
+    assert _cut_render(_cut_history(("toolu_a", "ls", a2)))["cut_run"] == 1
+    assert _cut_render(_cut_history(a, ("toolu_a", "ls", a2), ("toolu_b", "pwd", b2)))["cut_run"] == 3
+    assert _cut_render(_cut_history(a, b, ("toolu_a", "ls")))["cut_run"] == 0
+    assert _cut_render(_cut_history(a, ("toolu_a", "ls"), b))["cut_run"] == 1
+    assert _cut_render(_cut_history(a, b, "I will write the file first."))["cut_run"] == 0
+    assert _cut_render(_cut_history(a, "Running it.\n\n" + H_CUT, b))["cut_run"] == 1
+    assert _cut_render(_cut_history(a, b, "Running it.\n\n" + CUT_END))["cut_run"] == 0
+    assert _cut_render(_cut_history(a, b, last="Why?\n" + c))["cut_run"] == 2
+
+
+CUT_TEXT = "Checking the buffer."
+CUT_ALONE, CUT_AFTER = CUT_TEXT + "\n" + H_CUT, CUT_TEXT + "\n" + LOOP_CALL + "\n" + H_CUT
+SERVED_MARK = [{"type": "text", "text": CUT_TEXT + "\n\n" + cut_mark(H_CUT)}]
+SERVED_AFTER = [{"type": "text", "text": CUT_TEXT + "\n\n" + cut_mark(H_CUT, True)},
+                {"type": "tool_use", "name": "Bash", "input": LOOP_CMD}]
+SERVED_END = [{"type": "text", "text": CUT_TEXT + "\n\n" + CUT_END}]
+CUT_REPLIES = {  # name -> (the reply up to the limit, the blocks served under note, stop_reason)
+    "alone": (H_CUT, [{"type": "text", "text": cut_mark(H_CUT)}], "max_tokens"),
+    "after_text": (CUT_ALONE, SERVED_MARK, "max_tokens"),
+    "after_a_call": (CUT_AFTER, SERVED_AFTER, "tool_use"),
+}
+
+
+def _cut_reply_ids(part: str) -> tuple[list[int], int]:
+    """A fake reply whose first n tokens are exactly `part`, and n: max_tokens=n ends it there with finish length."""
+    head = ids(QWEN25, part)
+    return head + ids(QWEN25, " and more text that is never served"), len(head)
+
+
+def _first(n: int) -> dict[str, Any]:
+    return _bare(messages=_user({"type": "text", "text": "Fix ring.py."}), max_tokens=n)
+
+
+def _both(s: "_Breaker", b: dict[str, Any]) -> tuple[list[dict[str, Any]], str, int]:
+    """The same request not streamed, then streamed (check_sequence: no partial tool_use block, contiguous indexes):
+    the same blocks, stop_reason and usage.output_tokens; returns them. The server holds one reply for each."""
+    j = s.ask(b)
+    blocks, stop, usage = s.stream(b)
+    assert (_plain(blocks), stop, usage["output_tokens"]) == (_plain(j["content"]), j["stop_reason"],
+                                                              j["usage"]["output_tokens"]), (j, blocks, usage)
+    return _plain(blocks), stop, usage["output_tokens"]
+
+
+@pytest.mark.parametrize("name", list(CUT_REPLIES))
+def test_truncated_reply_is_served_without_the_cut_call(tmp_path, name):
+    """The server, streamed and not (T2, T3): under note (no flag: the default) the cut call is in no block; under the
+    explicit raw the reply is its raw text, byte for byte. Both count the cut reply once per reply, with one stderr
+    line. usage.output_tokens is the tokens the model generated, the same streamed and not, under both."""
+    part, want, stop = CUT_REPLIES[name]
+    reply, n = _cut_reply_ids(part)
+    got = {}
+    for mode in ("note", "raw"):
+        d = tmp_path / mode
+        d.mkdir()
+        with _Breaker(d, [reply, reply], *(("--truncated-call", "raw") if mode == "raw" else ())) as s:
+            got[mode] = (*_both(s, _first(n)), s.metric(CUT_METRIC),
+                         s.metric('carthage_tool_call_rejected_total{reason="unterminated"}'))
+        log = s.log.read_text()
+        assert log.count(CUT_LOG) == 2 and f"(--truncated-call {mode})" in log, log
+        assert ("sent as text" in log) == (mode == "raw") and "not kept (no --truncated-call-dir)" in log, log
+        assert "python3 -c" not in log, log  # the generated call is in no log line
+    assert got["note"][:2] == (want, stop), got["note"]
+    assert "".join(b["text"] for b in got["raw"][0]) == part and all(b["type"] == "text" for b in got["raw"][0])
+    assert got["raw"][1] == "max_tokens" and got["note"][2] == got["raw"][2] == n, got
+    assert got["note"][3:] == got["raw"][3:] == (2, 2), got
+
+
+def test_truncated_a_text_reply_at_the_limit_and_a_whole_reply_are_the_same_under_note_and_raw(tmp_path):
+    """T1, byte_identical off the rule: a text reply that reaches max_tokens, a whole call and a call the model left
+    open at its own end of turn give the same blocks, stop_reason and output_tokens under note and raw, streamed and
+    not, and count nothing."""
+    text = ids(QWEN25, "The buffer keeps the last three values and drops the oldest one when it is full.")
+    cases = [(text, 6), (ids(QWEN25, CUT_TEXT + "\n" + LOOP_CALL), 256), (ids(QWEN25, H_CUT), 256)]
+    got: dict[str, list[Any]] = {}
+    for mode in ("note", "raw"):
+        d = tmp_path / mode
+        d.mkdir()
+        with _Breaker(d, [c[0] for c in cases for _ in range(2)], "--truncated-call", mode) as s:
+            got[mode] = [_both(s, _first(n)) for _, n in cases]
+            assert s.metric(CUT_METRIC) == 0 and CUT_LOG not in s.log.read_text()
+    assert got["note"] == got["raw"] and [g[1] for g in got["note"]] == ["max_tokens", "tool_use", "end_turn"], got
+    assert got["note"][0][2] == 6, got
+
+
+def test_truncated_the_whole_cut_call_is_kept_in_one_file_under_the_directory_flag(tmp_path):
+    """--truncated-call-dir: each cut call is one file there, whole, readable by the user only, named with the mark's
+    ref; the stderr line names the file and holds none of the call. The directory is created."""
+    reply, n = _cut_reply_ids(CUT_ALONE)
+    keep = tmp_path / "cuts"
+    with _Breaker(tmp_path, [reply, reply], "--truncated-call-dir", str(keep)) as s:
+        for _ in range(2):
+            assert s.ask(_first(n))["content"][0]["text"].endswith(cut_mark(H_CUT))
+    files = sorted(keep.iterdir())
+    log = s.log.read_text()
+    assert len(files) == 2 and all(re.fullmatch(rf"cut-\d+-[12]-{cut_ref(H_CUT)}\.txt", f.name) for f in files), files
+    for f in files:
+        assert f.read_text() == H_CUT and (f.stat().st_mode & 0o777) == 0o600 and f"kept in {f}" in log, (f, log)
+    assert "python3 -c" not in log and f"ref {cut_ref(H_CUT)}" in log, log
+
+
+def test_truncated_a_name_that_exists_in_the_directory_is_not_written_over(tmp_path):
+    """Codex code round 4, #4: a directory kept across restarts may hold the name a new cut would take (the same
+    pid, number and ref). The file there stays as it is and the cut is kept under the next number."""
+    reply, n = _cut_reply_ids(CUT_ALONE)
+    keep = tmp_path / "cuts"
+    with _Breaker(tmp_path, [reply, reply], "--truncated-call-dir", str(keep)) as s:
+        assert s.ask(_first(n))["content"][0]["text"].endswith(cut_mark(H_CUT))
+        first = next(keep.iterdir())
+        pid = first.name.split("-")[1]
+        old = keep / f"cut-{pid}-2-{cut_ref(H_CUT)}.txt"
+        old.write_text("an earlier process")
+        assert s.ask(_first(n))["content"][0]["text"].endswith(cut_mark(H_CUT))
+        assert s.metric(CUT_METRIC) == 2
+    new = keep / f"cut-{pid}-3-{cut_ref(H_CUT)}.txt"
+    assert sorted(keep.iterdir()) == sorted([first, old, new]), list(keep.iterdir())
+    assert old.read_text() == "an earlier process" and new.read_text() == H_CUT and (new.stat().st_mode & 0o777) == 0o600
+    assert f"kept in {new}" in s.log.read_text() and "NOT kept" not in s.log.read_text(), s.log.read_text()
+
+
+def test_truncated_a_file_that_cannot_be_written_whole_is_removed(tmp_path):
+    """Codex code round 1, #6: a write that stops short leaves no file under the whole call's name (the fault
+    truncated_dir_short_write stops it after one byte); the reply is served the same and the stderr line says the
+    call was not kept."""
+    reply, n = _cut_reply_ids(CUT_ALONE)
+    keep = tmp_path / "cuts"
+    with _Breaker(tmp_path, [reply], "--truncated-call-dir", str(keep), fault="truncated_dir_short_write") as s:
+        assert s.ask(_first(n))["content"][0]["text"].endswith(cut_mark(H_CUT))
+        assert s.metric(CUT_METRIC) == 1
+    assert keep.is_dir() and list(keep.iterdir()) == [], list(keep.iterdir())
+    assert f"NOT kept: the file could not be written in {keep}" in s.log.read_text(), s.log.read_text()
+
+
+def _returned(b: dict[str, Any], content: list[dict[str, Any]]) -> dict[str, Any]:
+    """The request the client sends after this reply: the reply, then a result for each of its calls, or the client's
+    resume text when it holds none."""
+    c = json.loads(json.dumps(b))
+    uses = [x for x in content if x["type"] == "tool_use"]
+    c["messages"].append({"role": "assistant", "content": content})
+    c["messages"].append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": u["id"], "content": "ok"}
+                                                       for u in uses] or [{"type": "text", "text": RESUME}]})
+    return c
+
+
+M1, M2, M3, M4 = cut_mark("one"), cut_mark("two"), cut_mark("three", True), cut_mark("four", True)
+# name -> (flags, the history's turns, the reply, the blocks served, stop_reason, the next request's run)
+CUT_BOUND: dict[str, tuple[tuple[str, ...], tuple[Any, ...], str, list[dict[str, Any]], str, int]] = {
+    "T6_T2_no_history_alone": ((), (), CUT_ALONE, SERVED_MARK, "max_tokens", 1),
+    "T3_no_history_after_calls": ((), (), CUT_AFTER, SERVED_AFTER, "tool_use", 1),
+    "T2_one_before": ((), (M1,), CUT_ALONE, SERVED_MARK, "max_tokens", 2),
+    "T3_one_before": ((), (("toolu_a", "ls", M3),), CUT_AFTER, SERVED_AFTER, "tool_use", 2),
+    "T4_two_before": ((), (M1, M2), CUT_ALONE, SERVED_END, "end_turn", 0),
+    "T4_two_before_of_both_shapes": ((), (M1, ("toolu_a", "ls", M3)), CUT_ALONE, SERVED_END, "end_turn", 0),
+    "T5_two_before": ((), (("toolu_a", "ls", M3), ("toolu_b", "pwd", M4)), CUT_AFTER, SERVED_END, "end_turn", 0),
+    "T1_reset_by_a_complete_call": ((), (M1, M2, ("toolu_a", "ls")), CUT_ALONE, SERVED_MARK, "max_tokens", 1),
+    "T1_reset_by_a_text_reply": ((), (M1, M2, "I will write the file first."), CUT_ALONE, SERVED_MARK, "max_tokens", 1),
+    "T4_then_reset_by_the_end_reply": ((), (M1, M2, CUT_TEXT + "\n\n" + CUT_END), CUT_AFTER, SERVED_AFTER, "tool_use", 1),
+    "T7_a_mark_in_the_users_text": ((), (M1,), CUT_ALONE, SERVED_MARK, "max_tokens", 2),
+    "T4_bound_1": (("--truncated-call-notes", "1"), (M1,), CUT_ALONE, SERVED_END, "end_turn", 0),
+    "T2_bound_3": (("--truncated-call-notes", "3"), (M1, M2), CUT_ALONE, SERVED_MARK, "max_tokens", 3),
+}
+
+
+@pytest.mark.parametrize("mutant", ["", "truncated_call_unbounded"])
+@pytest.mark.parametrize("name", list(CUT_BOUND))
+def test_truncated_the_bound_transitions(tmp_path, name, mutant):
+    """One row of the transition table each, on the server, streamed and not: the blocks served, the stop_reason, and
+    the run the next request's history has once the client returns this reply. At the bound the reply holds no call
+    and no markup: its text and CUT_END, end_turn, counted and logged as a cut. --truncated-call-notes N, default 2.
+    Histories hold different marks (identical cut replies are the repeat rule's, N5 G532), and --repeat-turn count
+    keeps that rule out. The mutant never applies the bound."""
+    flags, turns, part, want, stop, run = CUT_BOUND[name]
+    reply, n = _cut_reply_ids(part)
+    b = dict(_cut_history(*turns, last="Why?\n" + M2 if name.startswith("T7") else RESUME), max_tokens=n)
+    ended = stop == "end_turn"
+    if mutant and ended:
+        want, stop = (SERVED_AFTER, "tool_use") if part == CUT_AFTER else (SERVED_MARK, "max_tokens")
+        run = _cut_render(b)["cut_run"] + 1
+    with _Breaker(tmp_path, [reply, reply, reply], "--repeat-turn", "count", *flags, fault=mutant) as s:
+        j = s.ask(b)
+        assert _both(s, b)[:2] == (want, stop) == (_plain(j["content"]), j["stop_reason"]), (name, j)
+        assert s.metric(CUT_METRIC) == 3
+    assert ("the turn ends (--truncated-call-notes)" in s.log.read_text()) == (ended and not mutant), s.log.read_text()
+    assert all("<tool_call>" not in x.get("text", "") for x in j["content"]), j
+    assert _cut_render(_returned(b, j["content"]))["cut_run"] == run, (name, j)
+
+
+def test_truncated_tool_choice_none_gets_the_mark_and_the_bound(tmp_path):
+    """Codex code round 1, #1, on the server, streamed and not: with tool_choice none a cut call is served as the
+    mark below the bound and as CUT_END at it, never as its text, and counted each time."""
+    reply, n = _cut_reply_ids(CUT_ALONE)
+    none = {"tool_choice": {"type": "none"}}
+    with _Breaker(tmp_path, [reply] * 4, "--repeat-turn", "count") as s:
+        assert _both(s, dict(_first(n), **none))[:2] == (SERVED_MARK, "max_tokens")
+        assert _both(s, dict(_cut_history(M1, M2), max_tokens=n, **none))[:2] == (SERVED_END, "end_turn")
+        assert s.metric(CUT_METRIC) == 4
+    assert "the turn ends (--truncated-call-notes)" in s.log.read_text(), s.log.read_text()
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+@pytest.mark.parametrize("part, want, stop", [(CUT_ALONE, SERVED_MARK, "max_tokens"), (CUT_AFTER, SERVED_AFTER, "tool_use")],
+                         ids=["alone", "after_a_call"])
+def test_truncated_a_cut_reply_is_never_rewritten_by_repeat_turn_end(tmp_path, part, want, stop, streamed):
+    """Codex code round 1, #2: the precedence of this rule over --repeat-turn end (N5 G532 / G695). The same cut
+    reply three times: the second is a repeat at the end rule's threshold, and is served as the first was (its
+    complete call runs, the mark is the last text, the next request's run is 2 so it gets the note); the third is
+    ended by this rule's own bound (T4 / T5). The repeat is counted, the end rule ends nothing."""
+    reply, n = _cut_reply_ids(part)
+
+    def ask(b: dict[str, Any]) -> tuple[list[dict[str, Any]], str]:
+        if streamed:
+            return s.stream(b)[:2]
+        j = s.ask(b)
+        return j["content"], j["stop_reason"]
+
+    with _Breaker(tmp_path, [reply] * 3, "--repeat-turn", "end") as s:
+        b = _first(n)
+        for run in (1, 2):
+            content, got = ask(b)
+            assert (_plain(content), got) == (want, stop), (run, content, got)
+            b = _returned(b, content)
+            assert _cut_render(b)["cut_run"] == run, (run, b)
+        assert s.metric("carthage_repeat_turn_total") == 1
+        content, got = ask(b)
+        assert (_plain(content), got) == (SERVED_END, "end_turn"), (content, got)
+        assert s.metric("carthage_repeat_turn_ended_total") == 0 and s.metric(CUT_METRIC) == 3
+    assert "repeat turn ended" not in s.log.read_text(), s.log.read_text()
+
+
+def test_truncated_the_next_request_holds_the_note_once_and_later_turns_reuse_it(tmp_path):
+    """The round trip: the cut reply is sent back as the client returns it (its text block), with the client's resume
+    text after it. The prompt generated from is the hand-built one with the note (the same token count as that body
+    on a raw server, and count_tokens agrees with the generation). The turn after it holds the note at the same
+    place, so the third prompt starts with the whole second one, its generation prompt included (the third goes on
+    with an assistant message): that length is derived from the two rendered prompts, and it is what the third
+    request reuses (--reuse 64, no warm: the rows of whole 64-token blocks of the common prefix). A user message that
+    holds an unfinished call and the mark adds nothing."""
+    reply, n = _cut_reply_ids(CUT_ALONE)
+    done = ids(QWEN25, "Done.")
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir()
+    with _Breaker(tmp_path, [reply, done, done], "--reuse", "64") as s, \
+            _Breaker(raw_dir, [done], "--truncated-call", "raw") as raw:
+        first = s.ask(_first(n))
+        assert first["stop_reason"] == "max_tokens" and first["content"][0]["text"].endswith(cut_mark(H_CUT)), first
+        b = _cut_history(first["content"][0]["text"])
+        by_hand = raw.tokens(_with_note(b, 2))
+        assert s.tokens(b) == by_hand > raw.tokens(b)
+        second = s.ask(b)
+        assert prompt_of(second["usage"]) == by_hand and second["stop_reason"] == "end_turn", second
+        later = _cut_history(first["content"][0]["text"], ("toolu_a", "ls"))
+        third = s.ask(later)
+        assert prompt_of(third["usage"]) == raw.tokens(_with_note(later, 2)), third
+        p2, p3 = (ids(QWEN25, _cut_render(x)["text"]) for x in (b, later))
+        common = next(k for k in range(len(p3) + 1) if k >= len(p2) or p2[k] != p3[k])
+        assert common == len(p2) == by_hand < len(p3), (common, len(p2), by_hand, len(p3))
+        assert third["usage"]["cache_read_input_tokens"] == common // 64 * 64 > 0, (third["usage"], common)
+        quoted = _bare(messages=_user({"type": "text", "text": "Why?\n" + H_CUT + "\n" + cut_mark(H_CUT)}))
+        assert s.tokens(quoted) == raw.tokens(quoted)
+        assert s.metric(CUT_METRIC) == 1
+
+
+def test_truncated_values_refused_by_name(tmp_path):
+    base = ("--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
+    for bad in ("drop", "NOTE", "end", ""):
+        r = _run_server("--truncated-call", bad, *base)
+        assert r.returncode == 2 and "--truncated-call" in r.stderr and "note or raw" in r.stderr, (bad, r.stderr)
+    r = _run_server("--truncated-call-notes", "0", *base)
+    assert r.returncode == 2 and "--truncated-call-notes" in r.stderr, r.stderr
+    (tmp_path / "file").write_text("x")
+    for bad in (str(tmp_path / "file"), str(tmp_path / "file" / "under"), str(tmp_path / "no" / "parent")):
+        r = _run_server("--truncated-call-dir", bad, *base)
+        assert r.returncode == 2 and "--truncated-call-dir" in r.stderr and "not a directory" in r.stderr, (bad, r.stderr)
+    out = _run_server("--help").stdout
+    for flag in ("--truncated-call", "--truncated-call-notes", "--truncated-call-dir"):
+        assert re.search(HELP_LINE.format(re.escape(flag)), out, re.MULTILINE), out
 
 
 # ---------------------------------------------------------------- N5 G629: tool results in call order

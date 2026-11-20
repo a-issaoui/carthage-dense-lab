@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <map>
 #include <memory>
@@ -1525,8 +1526,8 @@ class Template {
             std::tm tm{};
             if (const char* pin = std::getenv("CARTHAGE_TEMPLATE_DATE")) {  // N5 G419: a fixed date (YYYY-MM-DD, 00:00)
                 int y = 0, mo = 0, d = 0, used = 0;
-                if (std::sscanf(pin, "%4d-%2d-%2d%n", &y, &mo, &d, &used) != 3 || pin[used] || mo < 1 || mo > 12 || d < 1 ||
-                    d > 31)
+                if (std::sscanf(pin, "%4d-%2d-%2d%n", &y, &mo, &d, &used) != 3 ||
+                    static_cast<size_t>(used) != std::strlen(pin) || mo < 1 || mo > 12 || d < 1 || d > 31)
                     throw TemplateError("CARTHAGE_TEMPLATE_DATE must be YYYY-MM-DD");
                 tm.tm_year = y - 1900; tm.tm_mon = mo - 1; tm.tm_mday = d; tm.tm_isdst = -1;
                 std::time_t t = timegm(&tm);  // normalises and fills the weekday and day of the year

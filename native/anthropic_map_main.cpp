@@ -4,7 +4,13 @@
 //     {"op": "render", "template": T, "body": B}  -> {"context": C, "text": S} | {"error": {"status", "type", "message"}}
 //     {"op": "family", "template": T}             -> {"family": "hermes" | "xml" | "none"}
 //     {"op": "parse", "family": F, "tools": [...], "tool_choice": "auto" | "none", "chunks": [str], "finish": "eos" | "length"}
-//                                                 -> {"blocks": [...], "stop_reason", "rejected": [reason], "text_deltas": [str]}
+//                                                 -> {"blocks": [...], "stop_reason", "rejected": [reason], "text_deltas": [str],
+//                                                     "cut": the call the length limit cut | null,
+//                                                     "terminal_cut": Parser::terminal_cut of the joined chunks,
+//                                                     from its offset on | null (cut is this at "length")}
+//     render, parse and reply take an optional "truncated_call": "note" | "end" | "raw" (am::Cut, default raw; end:
+//     the reply mode after the bound, for render the same as note); render also returns "reordered", "cut_notes" and
+//     "cut_run" (am::cut_run of the body); reply also returns "cut" as parse does
 //     {"op": "think", "template": T, "mode": "open" | "maybe" | "off", "chunks": [str], "cuts": [byte offset]}
 //                                                 (the thinking split, N5 G437 a; its tags are read from T; cuts,
 //                                                 optional: feed the joined chunks cut at these byte offsets instead)
@@ -32,6 +38,15 @@ std::string error(int status, const std::string& type, const std::string& messag
            am::quote(message) + "}}";
 }
 
+// "truncated_call": "note" selects am::Cut::note (the server's --truncated-call note), "end" am::Cut::end (its reply
+// mode once the bound is reached), absent or "raw": am::Cut::raw
+am::Cut cut_of(const cj::Value& c) {
+    if (!c.has("truncated_call")) return am::Cut::raw;
+    const std::string& v = c["truncated_call"].s();
+    if (v != "note" && v != "end" && v != "raw") throw std::runtime_error("truncated_call must be note, end or raw");
+    return v == "note" ? am::Cut::note : v == "end" ? am::Cut::end : am::Cut::raw;
+}
+
 std::string render(const cj::Value& c) {
     const std::string& src = c["template"].s();
     try {
@@ -39,11 +54,13 @@ std::string render(const cj::Value& c) {
         if (c.has("tool_result_order") && c["tool_result_order"].s() != "call" && c["tool_result_order"].s() != "client")
             throw std::runtime_error("tool_result_order must be call or client");
         const am::Mapped m = am::map_request(c["body"], am::format_of(src), false,
-                                             !c.has("tool_result_order") || c["tool_result_order"].s() == "call");
+                                             !c.has("tool_result_order") || c["tool_result_order"].s() == "call",
+                                             cut_of(c));
         const std::string ctx = m.context();
         const carthage::tmpl::Value v = carthage::tmpl::from_json(cj::parse(ctx));  // as the server's ctok_chat reads it
         return "{\"context\": " + ctx + ", \"text\": " + am::quote(carthage::tmpl::Template(src).render(*v.m)) +
-               ", \"reordered\": " + std::to_string(m.reordered) + "}";
+               ", \"reordered\": " + std::to_string(m.reordered) + ", \"cut_notes\": " + std::to_string(m.cut_notes) +
+               ", \"cut_run\": " + std::to_string(am::cut_run(c["body"])) + "}";
     } catch (const am::MapError& e) {
         return error(e.status, e.type, e.what());
     } catch (const std::invalid_argument& e) {  // TemplateError: the template refused this context
@@ -52,7 +69,8 @@ std::string render(const cj::Value& c) {
 }
 
 std::string parse(const cj::Value& c) {
-    am::Parser p(am::map_tools(c["tools"], nullptr), c["tool_choice"].s() != "none", c["family"].s());
+    am::Parser p(am::map_tools(c["tools"], nullptr), c["tool_choice"].s() != "none", c["family"].s(), am::Dups::keep,
+                 cut_of(c));
     std::vector<am::Block> blocks;
     std::string deltas;
     auto take = [&](const std::vector<am::Event>& ev) {
@@ -61,12 +79,17 @@ std::string parse(const cj::Value& c) {
             if (e.kind == am::Event::TextDelta) deltas += (deltas.empty() ? "" : ", ") + am::quote(e.text);
         }
     };
+    std::string all;  // the reply's bytes, for the invariant cut == terminal_cut (checked by the tests' seam())
+    for (const cj::Value& s : c["chunks"].arr) all += s.s();
+    const size_t tc = p.terminal_cut(all);
     for (const cj::Value& s : c["chunks"].arr) take(p.feed(s.s()));
     take(p.finish(c["finish"].s() == "length" ? am::Finish::length : am::Finish::eos));
     std::string out = "{\"blocks\": [";
     for (size_t i = 0; i < blocks.size(); ++i) out += (i ? ", " : "") + blocks[i].json();
     return out + "], \"stop_reason\": " + am::quote(p.stop_reason()) + ", \"rejected\": [" +
-           (p.rejected().empty() ? "" : am::quote(p.rejected())) + "], \"text_deltas\": [" + deltas + "]}";
+           (p.rejected().empty() ? "" : am::quote(p.rejected())) + "], \"text_deltas\": [" + deltas + "], \"cut\": " +
+           (p.cut() ? am::quote(p.cut_text()) : "null") + ", \"terminal_cut\": " +
+           (tc == std::string::npos ? "null" : am::quote(all.substr(tc))) + "}";
 }
 
 am::Think mode_of(const cj::Value& c) {
@@ -120,7 +143,8 @@ std::string think(const cj::Value& c) {
 }
 
 std::string reply(const cj::Value& c) {
-    am::Reply r(am::map_tools(c["tools"], nullptr), c["tool_choice"].s() != "none", am::format_of(c["template"].s()), mode_of(c));
+    am::Reply r(am::map_tools(c["tools"], nullptr), c["tool_choice"].s() != "none", am::format_of(c["template"].s()), mode_of(c),
+               am::Dups::keep, cut_of(c));
     static const char* const kinds[] = {"start", "delta", "stop", "tool", "think_start", "think_delta", "think_stop"};
     std::vector<am::Block> blocks;
     std::string events;
@@ -142,7 +166,8 @@ std::string reply(const cj::Value& c) {
     }
     return out + "], \"stop_reason\": " + am::quote(r.stop_reason()) + ", \"rejected\": [" +
            (r.rejected().empty() ? "" : am::quote(r.rejected())) + "], \"invalid_deltas\": " + std::to_string(invalid) +
-           ", \"events\": [" + events + "]}";
+           ", \"events\": [" + events + "], \"cut\": " + (r.cut() ? am::quote(carthage::text::lossy(r.cut_text())) : "null") +
+           "}";
 }
 
 }  // namespace

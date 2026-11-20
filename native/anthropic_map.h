@@ -132,6 +132,101 @@ struct Tool {  // a callable tool: rendered (not defer_loading), so the model wa
     cj::Value schema;  // its input_schema
 };
 
+// Truncated tool-call recovery (--truncated-call, research/n5/plans/2026-11-20_truncated_call_recovery.md): what a
+// reply's parser does with a tool call the reply's length limit cut (finish length inside an open call or a partial
+// call opener: max_tokens, or the N5 G640 stop).
+//   raw   the unfinished call is served as its raw text and no prompt gets a note: the server before the rule, kept
+//         as the explicit flag value for reference runs (the pure default, so the parser tables are unchanged).
+//   note  the unfinished call is never served, as a call or as text. Alone, the reply is the text before it and one
+//         mark (stop_reason max_tokens). After complete calls, those calls are served (stop_reason tool_use) and the
+//         text block before them ends with the mark of that shape. The request that returns the reply gets the note
+//         of the shape (CUT_NOTE, CUT_NOTE_AFTER) after the user message that follows it.
+//   end   the bound was reached (the server: cut_run of the request >= --truncated-call-notes): no call of the reply
+//         is served, the reply is its text and CUT_END, stop_reason end_turn. It carries no mark, so it resets the run.
+enum class Cut { raw, note, end };
+
+// The mark that ends the text of a cut reply: constant text around the cut call's byte count and the FNV-1a 32 of its
+// bytes (cut_ref), so the same cut reply maps to the same message on every request (the warm and the prefix reuse
+// hold, a rerun gives the same prompt) and two different cut calls are two different messages (the N5 G532 repeat
+// check compares assistant messages). No secret: a reply that copies a mark costs one spurious note (the plan's limit).
+inline const std::string CUT_HEAD = "[carthage: the tool call was cut off after ",
+                         CUT_HEAD_AFTER = "[carthage: one more tool call, after the calls of this reply, was cut off after ",
+                         CUT_MID = " bytes, before it was complete, and was not run; ref ";
+inline std::string cut_ref(const std::string& raw) {
+    unsigned long h = 2166136261UL;
+    for (const unsigned char ch : raw) h = ((h ^ ch) * 16777619UL) & 0xffffffffUL;
+    std::string ref(8, '0');
+    for (size_t k = 8; k-- > 0; h >>= 4) ref[k] = "0123456789abcdef"[h & 15];
+    return ref;
+}
+// after: the reply's complete calls are served with it (they ran; only the cut one did not)
+inline std::string cut_mark(const std::string& raw, bool after = false) {
+    return (after ? CUT_HEAD_AFTER : CUT_HEAD) + std::to_string(raw.size()) + CUT_MID + cut_ref(raw) + "]";
+}
+// whether text ends with a mark, exactly as cut_mark writes one: 0 no, 1 the mark of a call cut alone, 2 the mark of
+// a call cut after complete calls
+inline int cut_marked(const std::string& text) {
+    for (int kind = 1; kind <= 2; ++kind) {
+        const std::string& head = kind == 1 ? CUT_HEAD : CUT_HEAD_AFTER;
+        const size_t at = text.rfind(head);
+        if (at == std::string::npos) continue;
+        size_t i = at + head.size();
+        const size_t digits = i;
+        while (i < text.size() && text[i] >= '0' && text[i] <= '9') ++i;
+        if (i == digits || text.compare(i, CUT_MID.size(), CUT_MID) != 0) continue;
+        i += CUT_MID.size();
+        const size_t hex = i;
+        while (i < text.size() && ((text[i] >= '0' && text[i] <= '9') || (text[i] >= 'a' && text[i] <= 'f'))) ++i;
+        if (i - hex == 8 && i + 1 == text.size() && text[i] == ']') return kind;
+    }
+    return 0;
+}
+// The notes the model reads after a cut reply. They name no tool: the tools are the client's.
+inline const char* const CUT_NOTE =
+    "<system-reminder>Your previous tool call was cut off before it was complete, because the reply reached its length "
+    "limit. It was not executed: nothing ran and nothing changed. Send the call again, shorter. Put long code or long "
+    "text in a file with the file-writing tool, then run or use that file.</system-reminder>";
+inline const char* const CUT_NOTE_AFTER =
+    "<system-reminder>The last tool call of your previous reply was cut off before it was complete, because the reply "
+    "reached its length limit. Only that unfinished call was not executed. The calls before it in that reply ran: their "
+    "results are above, do not run them again. Send the unfinished call again, shorter. Put long code or long text in "
+    "a file with the file-writing tool, then run or use that file.</system-reminder>";
+// The text that ends a reply under Cut::end (one sentence, no mark)
+inline const char* const CUT_END =
+    "The tool call could not be completed: the reply reached its length limit inside the call again, so no tool call of "
+    "this reply was run and the turn ends here.";
+// whether an assistant message's content (a string or its blocks, as map_request accepted it) is a cut reply as this
+// server served it: its text blocks together end with a mark, and the mark's shape is the message's (1: no tool_use
+// block; 2: at least one). 0 otherwise. Only assistant messages are asked: a user message or a tool result that
+// holds a mark or a <tool_call> tag is text.
+inline int cut_reply(const cj::Value& content) {
+    if (content.kind == cj::Value::Str) return cut_marked(content.str) == 1 ? 1 : 0;
+    if (content.kind != cj::Value::Arr) return 0;
+    std::string text;
+    bool called = false;
+    for (const cj::Value& blk : content.arr) {
+        called = called || blk["type"].str == "tool_use";
+        if (blk["type"].str == "text") text += blk["text"].str;
+    }
+    const int kind = cut_marked(text);
+    return kind == (called ? 2 : 1) ? kind : 0;
+}
+// The bound's count: the cut replies in a row at the tail of the request's own history, walking back over the
+// assistant messages until one that is no cut reply (a reply with complete calls and no cut, a text reply, the
+// CUT_END reply). A reply of complete calls and a cut one counts. Messages of other roles are passed over. Nothing
+// is kept between requests. b is a body map_request accepted.
+inline int cut_run(const cj::Value& b) {
+    int n = 0;
+    const cj::Value& ms = b["messages"];
+    for (size_t i = ms.arr.size(); i-- > 0;) {
+        const cj::Value& x = ms.arr[i];
+        if (x["role"].str != "assistant") continue;
+        if (!cut_reply(x["content"])) break;
+        ++n;
+    }
+    return n;
+}
+
 struct Mapped {
     std::string model;
     long long max_tokens = -1;  // -1: absent (count_tokens takes none)
@@ -146,6 +241,8 @@ struct Mapped {
     int thinking = -1;  // the body's `thinking` on a template that reads enable_thinking: 0 disabled, 1 enabled, -1 unsaid
     bool edited = false;  // N5 G695: the history holds a successful call of an edit tool (set by the server, am::edited)
     int reordered = 0;  // N5 G629: user messages whose tool results were put in call order (result_order)
+    int cut_notes = 0;  // --truncated-call note: the notes this mapping wrote (one per answered cut reply)
+    Cut cut = Cut::raw;  // --truncated-call: this request's reply mode (set by the server: the flag and its bound)
 
     std::string messages_json() const {  // the messages array's members (the server's chat context form)
         std::string o;
@@ -376,7 +473,12 @@ inline std::vector<size_t> result_order(const cj::Value& ms, size_t i, bool call
 }
 
 // call_order: N5 G629, the tool results of one user message in the order of their calls (result_order); false: as sent
-inline Mapped map_request(const cj::Value& b, const Format& fmt, bool count, bool call_order = true) {
+// cut: other than Cut::raw, the note of a cut reply (cut_reply: CUT_NOTE or CUT_NOTE_AFTER) is written at the end of
+// the user message that follows it, after all its tool results: as the last line of that message's closing text, or
+// as one user message when it ends with a tool result. On every request that holds that reply, so the prompt of a
+// history is the same on every later turn (raw: none)
+inline Mapped map_request(const cj::Value& b, const Format& fmt, bool count, bool call_order = true,
+                          Cut cut = Cut::raw) {
     const std::string& family = fmt.family;
     if (b.kind != cj::Value::Obj) refuse("the request body must be a JSON object");
     // used, then the Claude Code fields accepted and ignored by name (no effect on a non-thinking model)
@@ -445,6 +547,13 @@ inline Mapped map_request(const cj::Value& b, const Format& fmt, bool count, boo
     const cj::Value& ms = b["messages"];
     if (ms.kind != cj::Value::Arr) refuse("messages: Input should be a valid list");
     if (ms.arr.empty()) refuse("messages: at least one message is required");
+    int cut_open = 0;  // the shape (cut_reply) of a cut reply before this message whose note is not written yet
+    const auto cut_note = [&] {
+        const int shape = cut_open;
+        cut_open = 0;
+        ++m.cut_notes;
+        return std::string(shape == 2 ? CUT_NOTE_AFTER : CUT_NOTE);
+    };
     for (size_t i = 0; i < ms.arr.size(); ++i) {
         const cj::Value& x = ms.arr[i];
         const std::string at = "messages." + std::to_string(i) + ".";
@@ -462,7 +571,9 @@ inline Mapped map_request(const cj::Value& b, const Format& fmt, bool count, boo
             // N5 G446: Claude Code sends an empty system message after the first user turn under a claude- model name
             // only (cc_trace claudealias); it says nothing, so the prompt does not depend on the name
             if (role == "system" && t.empty()) continue;
+            if (role == "user" && cut_open) t += (t.empty() ? "" : "\n") + cut_note();
             m.messages.push_back(msg(role, std::move(t)));
+            if (role == "assistant" && cut != Cut::raw && cut_reply(c)) cut_open = cut_reply(c);
             continue;
         }
         if (c.kind != cj::Value::Arr) refuse(at + "content: Input should be a valid string or list");
@@ -471,6 +582,7 @@ inline Mapped map_request(const cj::Value& b, const Format& fmt, bool count, boo
         if (c.arr.empty() && role == "user") refuse(at + "content: at least one content block is required");
         if (role == "assistant") {
             m.messages.push_back(assistant_message(c, cat, fmt.thinking()));
+            if (cut != Cut::raw && cut_reply(c)) cut_open = cut_reply(c);
             continue;
         }
         // user: each run of text blocks -> a user message, each tool_result -> a tool message, in block order (the
@@ -499,6 +611,10 @@ inline Mapped map_request(const cj::Value& b, const Format& fmt, bool count, boo
             const std::string out = blk.has("content") ? text_of(blk["content"], "\n", bat + "content.") : "";  // G416
             if (blk.has("is_error") && blk["is_error"].kind != cj::Value::Bool) refuse(bat + "is_error: Input should be a valid boolean");
             m.messages.push_back(msg("tool", blk.has("is_error") && blk["is_error"].b ? "Error: " + out : out));
+        }
+        if (cut_open) {  // after every tool result of this message (N5 G416: on its own line of a closing text)
+            run += (in_run ? "\n" : "") + cut_note();
+            in_run = true;
         }
         if (in_run) m.messages.push_back(msg("user", run));
     }
@@ -659,9 +775,10 @@ class Parser {
   public:
     // calls: false = tool_choice none (every call rejected); family: "hermes" / "xml" parse calls in <tool_call> tags,
     // anything else parses none (all text); dups: see Dups (the pure default keeps every call)
-    Parser(std::vector<Tool> tools, bool calls, const std::string& family, Dups dups = Dups::keep)
+    // cut: see Cut (the pure default serves a cut call as its raw text)
+    Parser(std::vector<Tool> tools, bool calls, const std::string& family, Dups dups = Dups::keep, Cut cut = Cut::raw)
         : tools_(std::move(tools)), calls_(calls), hermes_(family == "hermes" || family == "xml"), xml_(family == "xml"),
-          dups_(dups) {}
+          dups_(dups), cut_mode_(cut) {}
 
     // TEXT: stream all but a held-back tail (trailing whitespace and a suffix that could start the open tag: a
     // whitespace-only run before a call is held, not dropped, so a rejection can restore it). From the first open tag
@@ -698,19 +815,38 @@ class Parser {
     std::vector<Event> finish(Finish f) {
         std::vector<Event> ev;
         finish_ = f;
+        // --truncated-call, the invariant: for every reply the length limit ended, cut() == (terminal_cut(the reply's
+        // buffered bytes) != npos). It is computed here, once, before any call is parsed, so no exit of the parsing
+        // below (a rejection, tool_choice none, a release, the mode) can lose it.
+        const size_t at = terminal_cut(in_call_ ? tail_ : pending_);
+        const bool is_cut = f == Finish::length && at != std::string::npos;
         if (!in_call_) {
-            // a held partial opener of >= 2 characters ("<t", "<tool_ca") at the end: out as text, recorded (the model
-            // began a call it never wrote). A lone "<" is common text (code, comparisons, HTML), and <tool_call> is
-            // one token in Qwen2.5 / Qwen3, so a real call never stops at its first character.
-            const size_t k = pending_.find_first_not_of(WS);
-            for (const std::string* o : {&OPEN, &FN_OPEN})
-                if ((o == &OPEN ? hermes_ : xml_) && k != std::string::npos && pending_.size() - k >= 2 &&
-                    o->compare(0, pending_.size() - k, pending_, k) == 0)
-                    rejected_ = "unterminated";
+            // pending_ holds no whole opener here: `at` is a held partial opener of >= 2 characters ("<t", "<tool_ca")
+            // at the end: out as text, recorded (the model began a call it never wrote). A lone "<" is common text
+            // (code, comparisons, HTML), and <tool_call> is one token in Qwen2.5 / Qwen3, so a real call never stops
+            // at its first character.
+            if (at != std::string::npos) rejected_ = "unterminated";
+            // --truncated-call: the length limit fell inside the opener of a call. It is a cut call like any other
+            // (never served as text under note / end; the whitespace held before it is dropped)
+            if (is_cut) {
+                was_cut_ = true;
+                cut_text_ = pending_.substr(at);
+                if (cut_mode_ != Cut::raw) {
+                    cut_out(ev, "", false);
+                    return ev;
+                }
+            }
             const bool blank = pending_.find_first_not_of(WS) == std::string::npos;
             if (!blank || open_) text(ev, pending_);  // no whitespace-only text block
             close(ev);
             return ev;
+        }
+        // a cut reply: the cut call leaves tail_ before the calls are parsed, so what stands before it is parsed as
+        // the whole reply it is (its calls valid, rejected or text; prose never released into the cut call)
+        std::string rest;
+        if (is_cut) {
+            rest = tail_.substr(at);
+            tail_.erase(at);
         }
         std::vector<Event> uses;
         size_t pos = 0;
@@ -728,15 +864,14 @@ class Parser {
                 break;
             }
             if (!calls_) { rejected_ = "tool_choice_none"; break; }
-            const size_t body = bare ? pos : pos + OPEN.size();
-            size_t end = xml_ ? xml_close_at(tail_, body) : close_at(tail_, body);
-            if (xml_ && end == std::string::npos) end = tail_.find(CLOSE, body);  // closed but malformed
+            const size_t end = call_end(tail_, bare ? pos : pos + OPEN.size());
             if (end == std::string::npos) {
                 if (uses.empty() && release(pos)) { pos = 0; continue; }  // N5 G415
                 rejected_ = "unterminated";
                 break;
             }
             Event u{Event::ToolUse, 0, "", "", "", ""};
+            const size_t body = bare ? pos : pos + OPEN.size();
             const std::string inner = tail_.substr(body, end - body);
             rejected_ = xml_ ? validate_xml(inner, &u) : validate(inner, &u);
             if (!rejected_.empty() && uses.empty() && release(pos)) {  // N5 G415: a tag quoted in prose
@@ -746,7 +881,29 @@ class Parser {
             uses.push_back(std::move(u));
             pos = end + CLOSE.size();
         }
-        if (!rejected_.empty()) {
+        // --truncated-call: the length limit ended the reply inside a call (terminal_cut). Under note / end it is
+        // never served, as a call or as text; calls are held until here, so a stream never carried a byte of it.
+        // What stands before it: whole valid calls (note serves them, with the mark of that shape, below; end serves
+        // none), or anything else (nothing, a rejected call, text after a call, the calls of tool_choice none): that
+        // is the text it would be without the cut, and the reply's text ends with the mark of a call cut alone (no
+        // call of the reply runs). rejected() is "unterminated" for every cut reply. Under raw the cut is recorded
+        // the same (cut(), cut_text(): the counter and the diagnosis file) and the whole reply is its text, as before
+        // the rule.
+        const bool cut = is_cut && cut_mode_ != Cut::raw;
+        if (is_cut) {
+            const bool ran = rejected_.empty() && !uses.empty();
+            was_cut_ = true;
+            cut_text_ = rest;
+            rejected_ = "unterminated";
+            if (!cut) {
+                tail_ += rest;
+            } else if (!ran || cut_mode_ == Cut::end) {
+                const std::string before = ran ? held_ : held_ + tail_;
+                cut_out(ev, before.substr(0, end_of_text(before, before.size())), false);
+                return ev;
+            }
+        }
+        if (!rejected_.empty() && !cut) {
             // N5 G368: a bare opener ending an answer (Qwen3-Coder writes the tag, then stops) is no text to show: the
             // answer ends where its text did, the rejection stays counted. An answer of nothing else stays its raw text.
             const bool bare_end = open_ && tail_.compare(0, OPEN.size(), OPEN) == 0 &&
@@ -756,7 +913,9 @@ class Parser {
             return ev;
         }
         // the text before the call, exactly as written (a whitespace-only run had no block; released prose has one)
-        if (open_ || held_.find_first_not_of(WS) != std::string::npos) text(ev, held_);
+        // (--truncated-call note, a call cut after these calls: the text block before them ends with the mark)
+        if (cut) cut_out(ev, held_.substr(0, end_of_text(held_, held_.size())), true);
+        else if (open_ || held_.find_first_not_of(WS) != std::string::npos) text(ev, held_);
         close(ev);
         // N5 G695 a: the one place a validated call becomes a block, before its index and id exist, so both writers
         // (blocks_of and the stream), the warm and the repeat check see the same calls, indexes stay contiguous and
@@ -778,10 +937,47 @@ class Parser {
         return ev;
     }
 
+    // --truncated-call, the ONE classification of where a reply ends (finish() consults it once, on every finish,
+    // before parsing; nothing else decides whether a reply is cut): the offset in s (the reply's bytes: all of them,
+    // or from its first call opener on, or its held end when it has none: the same call either way) where the call
+    // the reply ends inside starts, npos if it ends inside none. The definition: the reply ends inside a byte
+    // sequence that is a proper prefix of a call the parser accepts structurally (name and schema validity not
+    // required). It depends on the bytes and the family only: not on tool_choice, the mode, or whether the calls
+    // before are valid. Opener by opener: one with its structural close (the parser's: close_at / xml_close_at) is
+    // passed over, whole, whatever it holds; one without, whose bytes to the end are the start of a call
+    // (call_prefix), is where the cut call starts; one without, followed by anything else, is a tag quoted in prose.
+    // With no such opener, a reply that ends with the first 2 or more characters of an opener (less than all of
+    // it) ends inside that opener.
+    size_t terminal_cut(const std::string& s) const {
+        if (!hermes_) return std::string::npos;
+        size_t pos = 0;
+        for (;;) {
+            size_t p = s.find(OPEN, pos);
+            if (xml_) p = std::min(p, s.find(FN_OPEN, pos));
+            if (p == std::string::npos) break;
+            const size_t body = s.compare(p, OPEN.size(), OPEN) != 0 ? p : p + OPEN.size();
+            const size_t end = xml_ ? xml_close_at(s, body) : close_at(s, body);
+            if (end == std::string::npos) {
+                if (call_prefix(s, body)) return p;
+                pos = p + 1;
+                continue;
+            }
+            pos = end + CLOSE.size();
+        }
+        for (const std::string* o : {&OPEN, &FN_OPEN}) {
+            if (o != &OPEN && !xml_) continue;
+            for (size_t n = std::min(o->size() - 1, s.size() - pos); n >= 2; --n)
+                if (s.compare(s.size() - n, n, *o, 0, n) == 0) return s.size() - n;
+        }
+        return std::string::npos;
+    }
     const std::string& rejected() const { return rejected_; }  // after finish(): "" or the reason (the metric label)
     int dup_dropped() const { return dup_dropped_; }  // after finish(): the calls dropped as copies (N5 G695 a)
+    bool cut() const { return was_cut_; }  // after finish(): the length limit ended the reply inside a tool call
+    const std::string& cut_text() const { return cut_text_; }  // that call's generated bytes (the server's stderr line)
     const char* stop_reason() const {  // after finish()
         if (called_) return "tool_use";
+        if (ended_) return "end_turn";  // Cut::end: the bound ended the turn
         return finish_ == Finish::eos ? "end_turn" : finish_ == Finish::length ? "max_tokens" : "stop_sequence";
     }
 
@@ -798,7 +994,14 @@ class Parser {
         rejected_.clear();
         return true;
     }
+    // where the call whose body starts at `body` closes in s (the close tag), npos if it never does
+    size_t call_end(const std::string& s, size_t body) const {
+        size_t end = xml_ ? xml_close_at(s, body) : close_at(s, body);
+        if (xml_ && end == std::string::npos) end = s.find(CLOSE, body);  // closed but malformed
+        return end;
+    }
     inline static const std::string& OPEN = CALL_OPEN, &CLOSE = CALL_CLOSE;  // the shared tags (FN_OPEN: the namespace's)
+    inline static const std::string FN_END = "</function>", PA_END = "</parameter>";
     static constexpr const char* WS = " \t\r\n";
     std::vector<Tool> tools_;
     bool calls_, hermes_, xml_;  // hermes_: the family has <tool_call> calls (hermes or xml); xml_: their body is XML
@@ -806,6 +1009,9 @@ class Parser {
     bool in_call_ = false, open_ = false, called_ = false;
     int index_ = 0;
     Dups dups_;
+    Cut cut_mode_;
+    bool was_cut_ = false, ended_ = false;
+    std::string cut_text_;
     int dup_dropped_ = 0;
     Finish finish_ = Finish::eos;
     std::string rejected_;
@@ -829,7 +1035,6 @@ class Parser {
     // an XML call's structural close: the first </tool_call> that follows a </function> with only whitespace between
     // (a value may contain either tag's text; Codex xml r3), npos if none
     static size_t xml_close_at(const std::string& s, size_t from) {
-        static const std::string FN_END = "</function>";
         for (size_t f = s.find(FN_END, from); f != std::string::npos; f = s.find(FN_END, f + 1)) {
             const size_t nx = s.find_first_not_of(WS, f + FN_END.size());
             if (nx != std::string::npos && s.compare(nx, CLOSE.size(), CLOSE) == 0) return nx;
@@ -849,6 +1054,14 @@ class Parser {
         if (s.empty()) return;
         if (!open_) { ev.push_back({Event::TextStart, index_, "", "", "", ""}); open_ = true; }
         ev.push_back({Event::TextDelta, index_, s, "", "", ""});
+    }
+    // the end of a cut reply's text: `before`, then the mark of cut_text_ (after: the reply's calls are served), or
+    // under Cut::end the sentence that ends the turn; the text block is closed
+    void cut_out(std::vector<Event>& ev, const std::string& before, bool after) {
+        text(ev, before);
+        ended_ = cut_mode_ == Cut::end;
+        text(ev, (open_ ? "\n\n" : "") + (ended_ ? std::string(CUT_END) : cut_mark(cut_text_, after)));
+        close(ev);
     }
     void close(std::vector<Event>& ev) {
         if (!open_) return;
@@ -927,6 +1140,86 @@ class Parser {
         return "";
     }
 
+    // 2: tag is at s[at]; 1: s ends inside it (with what is there of it, nothing included); 0: neither
+    static int tag_at(const std::string& s, size_t at, const std::string& tag) {
+        const size_t n = std::min(tag.size(), s.size() - at);
+        if (s.compare(at, n, tag, 0, n) != 0) return 0;
+        return n == tag.size() ? 2 : 1;
+    }
+    // whether s from k is the start of an XML call's end (</function>, whitespace, </tool_call>) that the end of s cut
+    static bool cut_close(const std::string& s, size_t k) {
+        const int m = tag_at(s, k, FN_END);
+        if (m != 2) return m == 1;
+        return tag_at(s, std::min(s.find_first_not_of(WS, k + FN_END.size()), s.size()), CLOSE) == 1;
+    }
+    // --truncated-call: whether s from `body` (what follows a call opener) to its end is the start of a call that
+    // the end of s cut: a proper prefix of a body the parser accepts structurally, then its close tag. hermes:
+    // whitespace, then nothing, or a JSON object the end cut (cj::prefix, the parser's JSON reader), or a whole one,
+    // whitespace and the start of the close tag. xml: xml_walk in its prefix mode.
+    bool call_prefix(const std::string& s, size_t body) const {
+        const size_t i = std::min(s.find_first_not_of(WS, body), s.size());
+        if (xml_) {
+            std::string name;
+            std::vector<std::pair<std::string, std::string>> params;
+            return xml_walk(s, i, s.size(), false, &name, &params);
+        }
+        if (i == s.size()) return true;
+        if (s[i] != '{') return false;
+        const cj::Prefix r = cj::prefix(s, i);
+        if (r.kind != cj::Prefix::whole) return r.kind == cj::Prefix::ended;
+        return tag_at(s, std::min(s.find_first_not_of(WS, r.end), s.size()), CLOSE) == 1;
+    }
+    // The ONE walk of an XML call's structure, from its <function= at s[i]: the name, then <parameter=KEY>VALUE
+    // </parameter> elements (whitespace between). Two modes.
+    // whole: the call's text ends at lim (where its </function> stands): true iff s[i, lim) is exactly that
+    // structure; name and params are filled (validate_xml).
+    // prefix (whole false, lim = s.size()): true iff s from i is the start of such a call that the end of s cut:
+    // every place where the text runs out is accepted, every wrong byte is not (inside a value no byte is wrong).
+    bool xml_walk(const std::string& s, size_t i, size_t lim, bool whole, std::string* name,
+                  std::vector<std::pair<std::string, std::string>>* params) const {
+        static const std::string &FN = FN_OPEN, &PA = PARAM_OPEN;
+        const int fn = tag_at(s, i, FN);
+        if (fn != 2) return !whole && fn == 1;
+        const size_t gt = s.find('>', i + FN.size());
+        *name = s.substr(i + FN.size(), gt == std::string::npos ? gt : gt - i - FN.size());
+        if (name->find_first_of("<\n") != std::string::npos) return false;
+        if (gt == std::string::npos) return !whole;
+        if (name->empty()) return false;
+        size_t k = gt + 1;
+        for (;;) {
+            k = s.find_first_not_of(WS, k);
+            if (k == std::string::npos || k >= lim) return true;
+            const int pa = tag_at(s, k, PA);
+            if (pa != 2) return !whole && (pa == 1 || cut_close(s, k));
+            const size_t kg = s.find('>', k + PA.size());
+            std::string key = s.substr(k + PA.size(), kg == std::string::npos ? kg : kg - k - PA.size());
+            if (key.find_first_of("<\n") != std::string::npos) return false;
+            if (kg == std::string::npos) return !whole;
+            if (kg >= lim || key.empty()) return false;
+            for (const auto& p : *params) if (p.first == key) return false;
+            // the structural close: the first </parameter> followed (after whitespace) by the next <parameter= or by
+            // the end of the body, so a value may contain the tag's text (Codex xml r2; the reference cuts at the first)
+            size_t ve = kg + 1;
+            for (;; ++ve) {
+                ve = s.find(PA_END, ve);
+                if (ve == std::string::npos) return !whole;  // prefix: the end of s cut the value
+                if (ve > lim) return false;
+                const size_t nx = s.find_first_not_of(WS, ve + PA_END.size());
+                if (nx == std::string::npos) {
+                    if (whole) break;
+                    return true;
+                }
+                if (nx >= lim || tag_at(s, nx, PA) == 2) break;
+                if (!whole && (tag_at(s, nx, PA) == 1 || cut_close(s, nx))) return true;
+            }
+            std::string val = s.substr(kg + 1, ve - kg - 1);
+            if (!val.empty() && val.front() == '\n') val.erase(0, 1);
+            if (!val.empty() && val.back() == '\n') val.pop_back();
+            params->emplace_back(std::move(key), std::move(val));
+            k = ve + PA_END.size();
+        }
+    }
+
     // MoE step: one XML call's inner text, exactly as Qwen3-Coder's template writes it: <function=NAME> then
     // <parameter=KEY>VALUE</parameter> elements (whitespace between) then </function>. A value loses one leading and one
     // trailing newline (the template's); it converts by its property's schema type as the model's reference parser
@@ -936,43 +1229,14 @@ class Parser {
     // anyOf / oneOf types. A value that does not convert, a duplicate key or any other shape is rejected (the
     // reference would degrade it to a string or guess; this server never repairs a call).
     std::string validate_xml(const std::string& inner, Event* u) const {
-        static const std::string &FN = FN_OPEN, FN_END = "</function>", &PA = PARAM_OPEN, PA_END = "</parameter>";
-        size_t i = inner.find_first_not_of(WS);
-        size_t j = inner.find_last_not_of(WS);
-        if (i == std::string::npos || inner.compare(i, FN.size(), FN) != 0 || j + 1 < FN_END.size() ||
+        const size_t i = inner.find_first_not_of(WS);
+        const size_t j = inner.find_last_not_of(WS);
+        if (i == std::string::npos || j + 1 < FN_END.size() ||
             inner.compare(j + 1 - FN_END.size(), FN_END.size(), FN_END) != 0)
             return "malformed_call";
-        const size_t gt = inner.find('>', i + FN.size());
-        if (gt == std::string::npos || gt == i + FN.size()) return "malformed_call";
-        const std::string name = inner.substr(i + FN.size(), gt - i - FN.size());
-        if (name.find_first_of("<\n") != std::string::npos) return "malformed_call";
-        const size_t body_end = j + 1 - FN_END.size();
+        std::string name;
         std::vector<std::pair<std::string, std::string>> params;
-        size_t k = gt + 1;
-        for (;;) {
-            k = inner.find_first_not_of(WS, k);
-            if (k == std::string::npos || k >= body_end) break;
-            if (inner.compare(k, PA.size(), PA) != 0) return "malformed_call";
-            const size_t kg = inner.find('>', k + PA.size());
-            if (kg == std::string::npos || kg >= body_end || kg == k + PA.size()) return "malformed_call";
-            std::string key = inner.substr(k + PA.size(), kg - k - PA.size());
-            if (key.find_first_of("<\n") != std::string::npos) return "malformed_call";
-            // the structural close: the first </parameter> followed (after whitespace) by the next <parameter= or by
-            // the end of the body, so a value may contain the tag's text (Codex xml r2; the reference cuts at the first)
-            size_t ve = kg + 1;
-            for (;; ++ve) {
-                ve = inner.find(PA_END, ve);
-                if (ve == std::string::npos || ve > body_end) return "malformed_call";
-                const size_t nx = inner.find_first_not_of(WS, ve + PA_END.size());
-                if (nx == std::string::npos || nx >= body_end || inner.compare(nx, PA.size(), PA) == 0) break;
-            }
-            std::string val = inner.substr(kg + 1, ve - kg - 1);
-            if (!val.empty() && val.front() == '\n') val.erase(0, 1);
-            if (!val.empty() && val.back() == '\n') val.pop_back();
-            for (const auto& p : params) if (p.first == key) return "malformed_call";
-            params.emplace_back(std::move(key), std::move(val));
-            k = ve + PA_END.size();
-        }
+        if (!xml_walk(inner, i, j + 1 - FN_END.size(), true, &name, &params)) return "malformed_call";
         const auto tool = std::find_if(tools_.begin(), tools_.end(), [&](const Tool& t) { return t.name == name; });
         if (tool == tools_.end()) return "unknown_tool";
         const cj::Value& s = tool->schema;
@@ -1122,12 +1386,22 @@ class ThinkSplit {
         return take(s);
     }
 
-    Out finish() {
+    // cut_call (--truncated-call, the length limit ended the reply): a call still undecided inside the reasoning (its
+    // tag and the start of its line, no end tag) is the answer's, where the Parser classifies it as a cut call;
+    // false: it leaves as reasoning, as before. With a parser, the undecided call is one only when its bytes are a
+    // cut call by the parser's own classification (Parser::terminal_cut: the one definition, under every mode);
+    // anything else is reasoning.
+    Out finish(bool cut_call = false, std::string* open = nullptr, const Parser* parser = nullptr) {
         Out o = take(text::lossy(carry_));
         carry_.clear();
         if (st_ == Thinking) {
-            const size_t end = pend_.find_last_not_of(WS);
-            emit(o, end == std::string::npos ? "" : pend_.substr(0, end + 1));
+            const size_t at = open_call(parser);
+            if (open) *open = pend_.substr(at);  // the undecided call, "" if none, wherever it is served
+            const size_t call = cut_call ? at : pend_.size();
+            size_t end = call;
+            while (end > 0 && is_ws(pend_[end - 1])) --end;
+            emit(o, pend_.substr(0, end));
+            o.answer += pend_.substr(call);
         } else if (st_ != Answer) o.answer += pend_;  // a partial tag (or an unfinished call) at the very end is text
         pend_.clear();
         st_ = Answer;
@@ -1212,6 +1486,27 @@ class ThinkSplit {
         return o;
     }
     bool starts(size_t at, const std::string& tag) const { return !tag.empty() && pend_.compare(at, tag.size(), tag) == 0; }
+    // where the undecided call of take() starts in pend_ (the first call tag followed, after whitespace, by what is
+    // there of its line), pend_.size() if none. With a parser: the first such tag whose bytes to the end are a cut
+    // call (terminal_cut puts the cut at the tag).
+    size_t open_call(const Parser* parser) const {
+        for (size_t k = call_.empty() ? std::string::npos : pend_.find(call_); k != std::string::npos;
+             k = pend_.find(call_, k + 1)) {
+            const size_t b = std::min(pend_.find_first_not_of(WS, k + call_.size()), pend_.size());
+            const size_t n = std::min(line_.size(), pend_.size() - b);
+            // the tag begins a line (a tag inside a sentence is quoted); n == 0: the tag ends the reply (after
+            // whitespace): nothing of a call's line is there, it is reasoning
+            size_t j = k;
+            while (j > 0 && (pend_[j - 1] == ' ' || pend_[j - 1] == '\t')) --j;
+            // (the whitespace before a held tag is held with it: j == 0 is the start of the block only when
+            // no reasoning went out before)
+            const bool line = j == 0 ? !started_ : pend_[j - 1] == '\n';
+            if (line && n > 0 && pend_.compare(b, n, line_, 0, n) == 0 &&
+                (!parser || parser->terminal_cut(pend_.substr(k)) == 0))
+                return k;
+        }
+        return pend_.size();
+    }
     void close_at(size_t at) {  // the close tag at pend_[at]: what follows it is the answer, after the separator
         pend_.erase(0, at + close_.size());
         closed_ = true;
@@ -1246,18 +1541,30 @@ class ThinkSplit {
 // thinking block, or a prompt that closed it, runs the Parser alone, event for event as before.
 class Reply {
   public:
-    Reply(std::vector<Tool> tools, bool calls, const Format& f, Think mode, Dups dups = Dups::keep)
-        : split_(f, mode), parser_(std::move(tools), calls, f.family, dups), split_on_(f.thinking() && mode != Think::off) {}
+    Reply(std::vector<Tool> tools, bool calls, const Format& f, Think mode, Dups dups = Dups::keep, Cut cut = Cut::raw)
+        : split_(f, mode), parser_(std::move(tools), calls, f.family, dups, cut),
+          split_on_(f.thinking() && mode != Think::off), cut_on_(cut != Cut::raw) {}
 
     std::vector<Event> feed(const std::string& s) { return split_on_ ? route(split_.feed(s)) : parser_.feed(s); }
     std::vector<Event> finish(Finish f) {
         std::vector<Event> ev;
-        if (split_on_) ev = route(split_.finish());
+        if (split_on_) {
+            // --truncated-call: a call the length limit cut inside an unclosed thinking block is detected under
+            // every mode. note / end hand it to the parser (a cut call); raw leaves it reasoning, as before the
+            // rule, and records it here (the counter and the diagnosis file).
+            std::string open;
+            ev = route(split_.finish(cut_on_ && f == Finish::length, &open, &parser_));
+            if (!cut_on_ && f == Finish::length) think_cut_ = std::move(open);
+        }
         answer(ev, parser_.finish(f));
         return ev;
     }
-    const std::string& rejected() const { return parser_.rejected(); }
+    const std::string& rejected() const {
+        return parser_.rejected().empty() && !think_cut_.empty() ? UNTERMINATED : parser_.rejected();
+    }
     int dup_dropped() const { return parser_.dup_dropped(); }
+    bool cut() const { return parser_.cut() || !think_cut_.empty(); }
+    const std::string& cut_text() const { return parser_.cut() ? parser_.cut_text() : think_cut_; }
     const char* stop_reason() const { return parser_.stop_reason(); }
 
   private:
@@ -1283,8 +1590,10 @@ class Reply {
     }
     ThinkSplit split_;
     Parser parser_;
-    const bool split_on_;
+    const bool split_on_, cut_on_;
     bool thought_ = false, stopped_ = false;
+    std::string think_cut_;  // raw: the call the length limit cut inside the thinking block (served as reasoning)
+    inline static const std::string UNTERMINATED = "unterminated";
 };
 
 // a whole answer through the reply's split and parser: its blocks (the non-streaming writer and the warm)

@@ -52,18 +52,41 @@ struct Value {
     bool tf() const { if (kind != Bool) throw std::runtime_error("json: not a bool"); return b; }
 };
 
+// cj::prefix: what a text is from an offset on: a whole JSON value (end: the offset past it), the start of one
+// that the end of the text cut (more bytes could complete it), or neither
+struct Prefix {
+    enum Kind { whole, ended, invalid } kind;
+    size_t end;
+};
+
 class Parser {
   public:
-    explicit Parser(const std::string& t) : t_(t) {}
+    explicit Parser(const std::string& t, size_t from = 0) : t_(t), p_(from) {}
+    Prefix prefix() {
+        try {
+            value();
+        } catch (const std::exception&) {
+            return {ended_ ? Prefix::ended : Prefix::invalid, p_};
+        }
+        return {Prefix::whole, p_};
+    }
     Value parse() { Value v = value(); ws(); if (p_ != t_.size()) fail("trailing data"); return v; }
 
   private:
     const std::string& t_;
     size_t p_ = 0;
+    bool ended_ = false;  // the failure is the end of the text, inside a value (cj::prefix)
+    bool str_end_ = false;  // the text ended among a string's own bytes (not inside an escape)
     int depth_ = 0;  // open objects / arrays: a deeply nested header must fail, not exhaust the stack
     [[noreturn]] void fail(const char* m) { throw std::runtime_error(std::string("json: ") + m + " at " + std::to_string(p_)); }
     void ws() { while (p_ < t_.size() && (t_[p_] == ' ' || t_[p_] == '\n' || t_[p_] == '\t' || t_[p_] == '\r')) ++p_; }
-    char peek() { ws(); if (p_ >= t_.size()) fail("unexpected end"); return t_[p_]; }
+    char peek() { ws(); if (p_ >= t_.size()) { ended_ = true; fail("unexpected end"); } return t_[p_]; }
+    bool cut_literal() const {  // the text from p_ to its end is the start of a literal, less than all of it
+        const size_t n = t_.size() - p_;
+        for (const char* lit : {"true", "false", "null", "NaN", "Infinity", "-Infinity"})
+            if (n > 0 && n < std::char_traits<char>::length(lit) && t_.compare(p_, n, lit, n) == 0) return true;
+        return false;
+    }
     void expect(char c) { if (peek() != c) fail("unexpected character"); ++p_; }
     Value value() {
         char c = peek();
@@ -111,18 +134,21 @@ class Parser {
         {
             size_t k = p_;
             if (k < t_.size() && t_[k] == '-') ++k;
-            if (k >= t_.size() || !std::isdigit((unsigned char)t_[k])) fail("bad value");
+            if (k >= t_.size() || !std::isdigit((unsigned char)t_[k])) {
+                ended_ = (k >= t_.size() && k > p_) || cut_literal();
+                fail("bad value");
+            }
             if (t_[k] == '0' && k + 1 < t_.size() && std::isdigit((unsigned char)t_[k + 1])) fail("bad number");
             while (k < t_.size() && std::isdigit((unsigned char)t_[k])) ++k;
             if (k < t_.size() && t_[k] == '.') {
                 ++k;
-                if (k >= t_.size() || !std::isdigit((unsigned char)t_[k])) fail("bad number");
+                if (k >= t_.size() || !std::isdigit((unsigned char)t_[k])) { ended_ = k >= t_.size(); fail("bad number"); }
                 while (k < t_.size() && std::isdigit((unsigned char)t_[k])) ++k;
             }
             if (k < t_.size() && (t_[k] == 'e' || t_[k] == 'E')) {
                 ++k;
                 if (k < t_.size() && (t_[k] == '+' || t_[k] == '-')) ++k;
-                if (k >= t_.size() || !std::isdigit((unsigned char)t_[k])) fail("bad number");
+                if (k >= t_.size() || !std::isdigit((unsigned char)t_[k])) { ended_ = k >= t_.size(); fail("bad number"); }
                 while (k < t_.size() && std::isdigit((unsigned char)t_[k])) ++k;
             }
         }
@@ -144,7 +170,11 @@ class Parser {
         return v;
     }
     unsigned hex4() {  // exactly four hex digits (stoul took a prefix, a sign or blanks)
-        if (p_ + 4 > t_.size()) fail("bad \\u");
+        if (p_ + 4 > t_.size()) {
+            ended_ = true;
+            for (size_t k = p_; k < t_.size(); ++k) ended_ = ended_ && std::isxdigit((unsigned char)t_[k]);
+            fail("bad \\u");
+        }
         unsigned cp = 0;
         for (int j = 0; j < 4; ++j, ++p_) {
             const char x = t_[p_];
@@ -154,12 +184,23 @@ class Parser {
         return cp;
     }
     std::string string() {
-        expect('"');
         std::string out;
+        str_end_ = false;
+        try {
+            return string(out);
+        } catch (const std::exception&) {
+            // cj::prefix: the text ran out inside a string whose bytes no suffix can make valid UTF-8: not a cut
+            // text (the end of the string's own bytes may stand inside a character; before an escape it may not)
+            if (ended_ && !(str_end_ ? utf8_start(out) : valid_utf8(out))) ended_ = false;
+            throw;
+        }
+    }
+    std::string string(std::string& out) {
+        expect('"');
         while (p_ < t_.size() && t_[p_] != '"') {
             char c = t_[p_++];
             if (c == '\\') {
-                if (p_ >= t_.size()) fail("bad escape");
+                if (p_ >= t_.size()) { ended_ = true; fail("bad escape"); }
                 char e = t_[p_++];
                 switch (e) {
                     case 'n': out += '\n'; break; case 't': out += '\t'; break; case 'r': out += '\r'; break;
@@ -168,7 +209,10 @@ class Parser {
                         unsigned cp = hex4();
                         if (cp >= 0xDC00 && cp <= 0xDFFF) fail("lone low surrogate");
                         if (cp >= 0xD800 && cp <= 0xDBFF) {
-                            if (p_ + 2 > t_.size() || t_[p_] != '\\' || t_[p_ + 1] != 'u') fail("lone high surrogate");
+                            if (p_ + 2 > t_.size() || t_[p_] != '\\' || t_[p_ + 1] != 'u') {
+                                ended_ = p_ == t_.size() || (p_ + 1 == t_.size() && t_[p_] == '\\');
+                                fail("lone high surrogate");
+                            }
                             p_ += 2;
                             const unsigned lo = hex4();
                             if (lo < 0xDC00 || lo > 0xDFFF) fail("lone high surrogate");
@@ -191,9 +235,27 @@ class Parser {
                 out += c;
             }
         }
+        str_end_ = p_ >= t_.size();
         expect('"');
         if (!valid_utf8(out)) fail("string is not valid UTF-8");
         return out;
+    }
+    // valid UTF-8, or valid up to a last character that the end of the text cut (some bytes complete it)
+    static bool utf8_start(const std::string& s) {
+        if (valid_utf8(s)) return true;
+        size_t k = s.size();
+        while (k > 0 && s.size() - k < 3 && ((unsigned char)s[k - 1] & 0xC0) == 0x80) --k;
+        if (k == 0) return false;
+        const unsigned char lead = (unsigned char)s[--k];
+        const size_t need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1, have = s.size() - k;
+        if (have >= need) return false;
+        for (const char second : {'\x80', '\x90', '\xA0'}) {  // a second byte each lead's range allows one of
+            std::string t = s;
+            if (have == 1) t += second;
+            t.append(need - (have < 2 ? 2 : have), '\x80');
+            if (valid_utf8(t)) return true;
+        }
+        return false;
     }
     static bool valid_utf8(const std::string& s) {  // strict: no overlongs, surrogates or code points past U+10FFFF
         for (size_t i = 0; i < s.size();) {
@@ -217,5 +279,6 @@ class Parser {
 };
 
 inline Value parse(const std::string& text) { return Parser(text).parse(); }
+inline Prefix prefix(const std::string& text, size_t from = 0) { return Parser(text, from).prefix(); }
 
 }  // namespace cj

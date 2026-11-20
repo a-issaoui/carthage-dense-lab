@@ -57,6 +57,17 @@
 //   --dup-calls drop|keep (N5 G695 a; default drop): a /v1/messages reply's tool call that is the call right before
 //   it again (same tool, same input) is no block, the first one is served (carthage_dup_calls_dropped_total, one
 //   stderr line per answer); a copy after a different call is kept. The startup line names it ("dup_calls").
+//   --truncated-call note|raw (default note): a /v1/messages reply the length limit ends inside a tool call
+//   (max_tokens, or the N5 G640 stop) never serves that call, as a call or as text. Alone, the reply's text ends with
+//   one mark in place of the call (stop_reason max_tokens). After complete calls, those are served (stop_reason
+//   tool_use) and the text block before them ends with the mark. Every request that returns a marked reply gets one
+//   note at the end of the user message that follows it, after its tool results: the unfinished call did not run
+//   (and, after complete calls, that those did), send it again shorter. After --truncated-call-notes N (default 2)
+//   marked replies in a row (counted in the request's own history) a reply that is cut again serves no call and no
+//   markup: its text and one sentence, stop_reason end_turn. raw, for reference runs: the unfinished call is served as
+//   its text, no note (the server without the rule). carthage_truncated_calls_total counts the cut replies under
+//   both, one stderr line each. --truncated-call-dir DIR keeps each cut call whole in one file there (absent: not
+//   kept), named on that line. The startup line names the rule ("truncated_call").
 //   A reply that repeats itself (N5 G640, --reply-repeat off|stop, default stop): once its bytes end with at least
 //   --reply-repeat-copies (4) whole consecutive copies of their last p bytes, p up to --reply-repeat-period (2048),
 //   covering at least --reply-repeat-bytes (256), generation stops and the reply is served as one that reached
@@ -559,6 +570,15 @@ struct Config {
     // after their first occurrence (research/n5/results/n37/g695a_t0). A copy after a different call is kept (a
     // correctness bound: that call may change what the second run sees). keep: the server without the rule.
     bool dup_drop = true;
+    // --truncated-call note|raw, --truncated-call-notes N (research/n5/plans/2026-11-20_truncated_call_recovery.md):
+    // note (default), a tool call the reply's length limit cut is never served and the model is told it did not run
+    // (am::Cut). truncated_notes bounds the rule: after that many marked replies in a row (am::cut_run over the
+    // request's history) a reply that is cut again ends the turn (am::Cut::end). At least 1 is the correctness bound
+    // (0 would never serve a note). The default 2 is neither derived nor measured yet (the plan's open row).
+    // truncated_dir (--truncated-call-dir): where each cut call is kept whole for diagnosis, "" = nowhere.
+    bool truncated_note = true;
+    int truncated_notes = 2;
+    std::string truncated_dir;
     // --tool-result-order call|client (N5 G629): call (default), the tool results of one user message are mapped in the
     // order of the calls they answer (am::result_order: Claude Code returns them in completion order, which differs
     // between runs of one conversation, and with it the prompt and the greedy reply); client, as sent
@@ -597,6 +617,7 @@ struct Metrics {
     long repeat_turn = 0, repeat_ended = 0, repeat_nudged = 0, repeat_spared = 0, repeat_reminded = 0, results_reordered = 0;
     long dup_calls = 0;  // N5 G695 a: the calls dropped as copies of the call before them
     long reply_repeat_stopped = 0;  // N5 G640
+    long truncated_calls = 0;  // --truncated-call: replies the length limit ended inside a tool call (note and raw)
     void request(const std::string& path, int status) {
         static const std::set<std::string> routes = {"/v1/chat/completions", "/v1/completions", "/v1/messages",
                                                      "/v1/messages/count_tokens", "/v1/models", "/healthz", "/metrics"};
@@ -682,6 +703,9 @@ struct Metrics {
              "whose tool results were put in call order (--tool-result-order call, N5 G629; a history sent again is "
              "counted again)\n# TYPE carthage_tool_results_reordered_total counter\n"
              "carthage_tool_results_reordered_total " << results_reordered << ".0\n";
+        o << "# HELP carthage_truncated_calls_total /v1/messages replies the length limit ended inside a tool call "
+             "(--truncated-call: not served under note, sent as text under raw)\n"
+             "# TYPE carthage_truncated_calls_total counter\ncarthage_truncated_calls_total " << truncated_calls << ".0\n";
         o << "# HELP carthage_reply_repeat_stopped_total replies stopped because they repeated themselves "
              "(--reply-repeat stop, N5 G640)\n# TYPE carthage_reply_repeat_stopped_total counter\n"
              "carthage_reply_repeat_stopped_total " << reply_repeat_stopped << ".0\n";
@@ -946,6 +970,52 @@ Request parse_request(const std::string& body, bool chat) {
 inline am::Dups dup_mode(const Config& cfg) {
     static const bool anywhere = test_fault("dup_calls_anywhere");
     return !cfg.dup_drop ? am::Dups::keep : anywhere ? am::Dups::drop_anywhere : am::Dups::drop;
+}
+
+// --truncated-call: the reply mode of one /v1/messages request, the same for the writer, the warm and the repeat
+// check: note until the request's own history ends with --truncated-call-notes marked replies (am::cut_run), then
+// end. A function of the configuration and the body only, so a request sent again gets the same mode. TEST ONLY
+// (CARTHAGE_TEST_FAULT): truncated_call_unbounded, the bound is never applied.
+inline am::Cut cut_mode(const Config& cfg, const cj::Value& body) {
+    static const bool unbounded = test_fault("truncated_call_unbounded");
+    if (!cfg.truncated_note) return am::Cut::raw;
+    return unbounded || am::cut_run(body) < cfg.truncated_notes ? am::Cut::note : am::Cut::end;
+}
+
+// --truncated-call-dir: one cut call, whole, in a new file of the directory (mode 0600: it is generated text of the
+// user's session). The name holds the process, the cut's number in it and the mark's ref, so the mark in a client's
+// transcript finds its file. Returns the path, "" when no directory is set or the file could not be written (the
+// caller's stderr line says which). A file that could not be written whole is removed: a file there is always the
+// whole call its name refers to. A name that exists (a file of an earlier process with the same pid) is never
+// written over: the next number is taken, at most KEEP_TRIES times (a stated bound: a directory holding that many
+// consecutive numbers of this pid and ref is reported as not kept). TEST ONLY (CARTHAGE_TEST_FAULT): truncated_dir_short_write, the write stops after
+// the first byte.
+inline std::string keep_cut(const Config& cfg, const std::string& text) {
+    static std::atomic<long> seq{0};
+    static const bool short_write = test_fault("truncated_dir_short_write");
+    if (cfg.truncated_dir.empty()) return "";
+    static constexpr int KEEP_TRIES = 1000;
+    std::string path;
+    int fd = -1;
+    for (int tries = 0; tries < KEEP_TRIES; ++tries) {
+        path = cfg.truncated_dir + "/cut-" + std::to_string((long)getpid()) + "-" + std::to_string(++seq) + "-" +
+               am::cut_ref(text) + ".txt";
+        fd = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+        if (fd >= 0 || errno != EEXIST) break;
+    }
+    if (fd < 0) return "";
+    size_t done = 0;
+    while (done < text.size()) {
+        const ssize_t w = write(fd, text.data() + done, short_write ? 1 : text.size() - done);
+        if (w < 0 && errno == EINTR) continue;
+        if (w <= 0) break;
+        done += (size_t)w;
+        if (short_write) break;
+    }
+    const bool whole = done == text.size();
+    if (close(fd) == 0 && whole) return path;
+    unlink(path.c_str());
+    return "";
 }
 
 inline const char* repeat_name(Config::Repeat r) {
@@ -1720,8 +1790,8 @@ void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nu
         if (am) {  // the warm maps the reply as the next request will (the same split, parser and mapping as the writer)
             job->think = srv.tok.fmt.mode(rendered);  // from the prompt's end: open, closed by enable_thinking, or the model's
             job->reply_turn = [tools = am->callable, calls = am->calls, fmt = srv.tok.fmt, mode = job->think,
-                               dups = dup_mode(srv.cfg)](const std::string& text, am::Finish how) {
-                am::Reply p(tools, calls, fmt, mode, dups);  // the calls the writer sends (N5 G695 a), never counted here
+                               dups = dup_mode(srv.cfg), cut = am->cut](const std::string& text, am::Finish how) {
+                am::Reply p(tools, calls, fmt, mode, dups, cut);  // the blocks the writer sends (G695 a, --truncated-call)
                 return am::reply_message_json(am::blocks_of(p, text, how), fmt.thinking());
             };
             job->history_turn = am::last_assistant_json(am->messages);
@@ -1981,7 +2051,7 @@ std::string sse_frames(const am::Event& e) {  // a parser event as the stream's 
 // cache_creation_input_tokens + cache_read_input_tokens): cache_read = the rows reused, input = the rest of the
 // prompt, cache_creation = 0 (no explicit cache writes).
 void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t prompt) {
-    am::Reply parser(m.callable, m.calls, srv.tok.fmt, job.think, dup_mode(srv.cfg));
+    am::Reply parser(m.callable, m.calls, srv.tok.fmt, job.think, dup_mode(srv.cfg), m.cut);
     const std::string id = "msg_" + am::random_hex(24);
     const auto usage = [&](long reused, long out) {
         reused = std::clamp(reused, 0L, (long)prompt);
@@ -1999,9 +2069,16 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
         return srv.cfg.repeat == Config::Repeat::end && c.repeat && c.repeat + 1 >= srv.cfg.repeat_after;
     };
     const bool wait = srv.cfg.repeat_remind && !m.edited;
-    const auto ends = [&](const Choice& c) { return due(c) && c.repeat + 1 >= srv.cfg.repeat_after + wait; };
+    // Precedence, --truncated-call over --repeat-turn end (called after the parser's finish): a reply the length limit
+    // cut inside a call is served by the truncated-call rule alone (its complete calls run, its mark stays the last
+    // text, the next request gets the note), and that rule's own bound ends a run of them. Under raw the repeat rule
+    // applies as before the rule.
+    const auto cut_first = [&] { return parser.cut() && m.cut != am::Cut::raw; };
+    const auto ends = [&](const Choice& c) {
+        return !cut_first() && due(c) && c.repeat + 1 >= srv.cfg.repeat_after + wait;
+    };
     const auto count_spared = [&](const Choice& c) {
-        if (!due(c) || ends(c)) return;
+        if (cut_first() || !due(c) || ends(c)) return;
         std::fprintf(stderr, "carthage-server: repeat turn spared: no edit has succeeded in this conversation, the answer "
                      "is served and the next request is reminded (N5 G695, --repeat-turn-unedited remind)\n");
         std::lock_guard<std::mutex> g(srv.metrics.mu);
@@ -2029,9 +2106,26 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
     };
     const auto count_rejection = [&] {
         if (parser.rejected().empty()) return;
-        std::fprintf(stderr, "carthage-server: tool call rejected (%s): sent as text\n", parser.rejected().c_str());
+        // --truncated-call: the generated call is kept whole for diagnosis under --truncated-call-dir (the client is
+        // not sent it under note); the line names the file
+        if (parser.cut()) {
+            const std::string kept = keep_cut(srv.cfg, parser.cut_text());
+            std::fprintf(stderr, "carthage-server: tool call rejected (%s): cut by the length limit, %s (--truncated-call "
+                         "%s); %zu bytes generated, ref %s, %s%s\n", parser.rejected().c_str(),
+                         m.cut == am::Cut::raw ? "sent as text"
+                         : m.cut == am::Cut::end ? "not served, no call of the reply is, the turn ends (--truncated-call-notes)"
+                         : std::strcmp(parser.stop_reason(), "tool_use") == 0 ? "not served, the calls before it are"
+                         : "not served, the reply ends with the mark",
+                         m.cut == am::Cut::raw ? "raw" : "note", parser.cut_text().size(),
+                         am::cut_ref(parser.cut_text()).c_str(),
+                         !kept.empty() ? "kept in " : srv.cfg.truncated_dir.empty() ? "not kept (no --truncated-call-dir)"
+                                                                                    : "NOT kept: the file could not be written in ",
+                         !kept.empty() ? kept.c_str() : srv.cfg.truncated_dir.c_str());
+        } else
+            std::fprintf(stderr, "carthage-server: tool call rejected (%s): sent as text\n", parser.rejected().c_str());
         std::lock_guard<std::mutex> g(srv.metrics.mu);
         ++srv.metrics.rejected[parser.rejected()];
+        srv.metrics.truncated_calls += parser.cut();
     };
     const std::string head = "{\"id\": " + jstr(id) + ", \"type\": \"message\", \"role\": \"assistant\", \"model\": " + jstr(m.model);
     if (!m.stream) {
@@ -2130,7 +2224,9 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
     }
     am::Mapped m;
     try {
-        m = am::map_request(j, srv.tok.fmt, count, srv.cfg.result_call_order);
+        m = am::map_request(j, srv.tok.fmt, count, srv.cfg.result_call_order,
+                            srv.cfg.truncated_note ? am::Cut::note : am::Cut::raw);
+        m.cut = cut_mode(srv.cfg, j);
         if (srv.cfg.thinking >= 0 && srv.tok.fmt.enable_kwarg) m.thinking = srv.cfg.thinking;  // N5 G621 c: --thinking
     } catch (const am::MapError& e) {
         throw Err{e.status, e.what(), e.type, "", "", {}};
@@ -2367,7 +2463,7 @@ std::string header_fnv(const std::string& path, long long* bytes) {
 // device memory before / after load with the engine's measured and predicted allocation, and the decision (with the
 // refusal reason and the stage it happened at: plan / cap / pre-load / post-load)
 struct Startup {
-    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse, thinking = "request", repeat = "count", reply_repeat = "off", unedited = "end", dup_calls = "keep", edit_tools, result_order = "call";
+    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse, thinking = "request", repeat = "count", reply_repeat = "off", unedited = "end", dup_calls = "keep", edit_tools, result_order = "call", truncated = "raw";
     double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1, tau = -1;
     int slots = 1, max_len = 0, stream = -1, piece = -1, lookup_k = 0, lookup_ngram = 0, draft_k = 0, warm_ms = -1;
     long long expert_blocks = -1;  // N5 G360: the MoE expert cache the load fitted under the cap (-1: not asked)
@@ -2383,7 +2479,7 @@ struct Startup {
                      "\"draft_k\": %d, \"spec_policy\": %s, \"reuse\": %s, \"warm\": %s, \"warm_delay_ms\": %s, "
                      "\"expert_cache_blocks\": %s, \"kv_mode\": \"%s\", \"kv_cap\": %lld, \"thinking\": \"%s\", \"repeat_turn\": \"%s\", "
                      "\"reply_repeat\": \"%s\", \"repeat_unedited\": \"%s\", \"edit_tools\": %s, \"dup_calls\": \"%s\", "
-                     "\"tool_result_order\": \"%s\"}\n",
+                     "\"tool_result_order\": \"%s\", \"truncated_call\": \"%s\"}\n",
                      decision, stage.c_str(), str(why).c_str(), str(plan).c_str(), str(preset).c_str(), str(gpu).c_str(),
                      cap == 0 ? "0" : num(cap).c_str(), str(cap_src).c_str(), slots, max_len, num(lo).c_str(),
                      stream < 0 ? "null" : std::to_string(stream).c_str(), piece < 0 ? "null" : std::to_string(piece).c_str(),
@@ -2395,7 +2491,8 @@ struct Startup {
                      warm_ms < 0 ? "null" : std::to_string(warm_ms).c_str(),
                      expert_blocks < 0 ? "null" : std::to_string(expert_blocks).c_str(), kv_cap < 0 ? "fixed" : "elastic",
                      kv_cap < 0 ? (long long)max_len : kv_cap, thinking.c_str(), repeat.c_str(), reply_repeat.c_str(),
-                     unedited.c_str(), jstr(edit_tools).c_str(), dup_calls.c_str(), result_order.c_str());
+                     unedited.c_str(), jstr(edit_tools).c_str(), dup_calls.c_str(), result_order.c_str(),
+                     truncated.c_str());
     }
     [[noreturn]] void refuse(const std::string& why) const {
         print("refused", why);
@@ -2591,6 +2688,14 @@ constexpr Option OPTIONS[] = {
     {"--dup-calls", "drop|keep", "a /v1/messages reply's tool call that is the call right before it again, same tool "
                                  "and same input (N5 G695 a): drop it, the first one is served (default), or keep "
                                  "(the server without the rule)"},
+    {"--truncated-call", "note|raw", "a /v1/messages reply the length limit ends inside a tool call: note (default), "
+                                     "the call is not served, complete calls before it are, and the next request "
+                                     "tells the model it did not run; raw, the call is served as text (the server "
+                                     "without the rule, for reference runs)"},
+    {"--truncated-call-notes", "N", "cut replies in a row after which a reply that is cut again serves no call and "
+                                    "ends the turn (default 2, at least 1)"},
+    {"--truncated-call-dir", "DIR", "keep each cut tool call whole in one file of DIR, created if absent (default: "
+                                    "not kept)"},
     {"--reply-repeat", "off|stop", "a reply that repeats itself (N5 G640): stop it as one that reached max_tokens "
                                    "(default), or off (the server without the rule)"},
     {"--reply-repeat-copies", "K", "whole consecutive copies of the reply's last bytes that stop it (default 4, at least 2)"},
@@ -2710,6 +2815,20 @@ int main(int argc, char** argv) {
             if (v != "drop" && v != "keep") usage(("--dup-calls " + v + ": must be drop or keep").c_str());
             cfg.dup_drop = v == "drop";
         }
+        else if (a == "--truncated-call") {
+            const std::string v = str(i);
+            if (v != "note" && v != "raw") usage(("--truncated-call " + v + ": must be note or raw").c_str());
+            cfg.truncated_note = v == "note";
+        }
+        else if (a == "--truncated-call-notes") cfg.truncated_notes = (int)num(i, 1, 1 << 20);
+        else if (a == "--truncated-call-dir") {
+            cfg.truncated_dir = str(i);
+            struct stat dir_st;
+            if (cfg.truncated_dir.empty() || (mkdir(cfg.truncated_dir.c_str(), 0700) != 0 && errno != EEXIST) ||
+                stat(cfg.truncated_dir.c_str(), &dir_st) != 0 || !S_ISDIR(dir_st.st_mode) ||
+                access(cfg.truncated_dir.c_str(), W_OK | X_OK) != 0)
+                usage(("--truncated-call-dir " + cfg.truncated_dir + ": not a directory this server can write in").c_str());
+        }
         else if (a == "--tool-result-order") {
             const std::string v = str(i);
             if (v != "call" && v != "client") usage(("--tool-result-order " + v + ": must be call or client").c_str());
@@ -2818,6 +2937,7 @@ int main(int argc, char** argv) {
                           std::to_string(cfg.rr_period);
     su.unedited = cfg.repeat_remind ? "remind" : "end";
     su.dup_calls = cfg.dup_drop ? "drop" : "keep";
+    if (cfg.truncated_note) su.truncated = "note:" + std::to_string(cfg.truncated_notes);
     su.result_order = cfg.result_call_order ? "call" : "client";
     for (const std::string& t : cfg.edit_tools) su.edit_tools += (su.edit_tools.empty() ? "" : ",") + t;
     su.repeat = cfg.repeat == Config::Repeat::nudge || given.count("--repeat-turn-after")
