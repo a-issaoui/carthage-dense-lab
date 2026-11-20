@@ -145,6 +145,7 @@ struct Mapped {
     std::vector<std::string> ignored;  // N5 G411: the body's unknown keys, as paths (no effect; counted by the server)
     int thinking = -1;  // the body's `thinking` on a template that reads enable_thinking: 0 disabled, 1 enabled, -1 unsaid
     bool edited = false;  // N5 G695: the history holds a successful call of an edit tool (set by the server, am::edited)
+    int reordered = 0;  // N5 G629: user messages whose tool results were put in call order (result_order)
 
     std::string messages_json() const {  // the messages array's members (the server's chat context form)
         std::string o;
@@ -311,7 +312,71 @@ inline Value assistant_message(const cj::Value& c, const std::string& cat, bool 
 // rendered for the hermes and xml families; `thinking` sets enable_thinking where the template reads it, G302); count:
 // count_tokens (max_tokens optional). Throws MapError (or tmpl::TemplateError for an
 // integer outside 64 bits).
-inline Mapped map_request(const cj::Value& b, const Format& fmt, bool count) {
+// N5 G629 (--tool-result-order call): the order in which user message ms[i]'s content blocks are mapped, as indices
+// into its content. A client that runs the calls of one assistant message concurrently returns their tool_result
+// blocks in completion order, which varies between runs of the same conversation; the prompt then differs and so does
+// a greedy reply. The canonical order is the order of the calls. The rule, all or nothing per message:
+//   - the calls are the tool_use blocks of the nearest earlier assistant message, with only system messages between;
+//   - the message is reordered only if it holds at least two tool_result blocks, every one carries a string
+//     tool_use_id, no two carry the same id, the calls' ids are pairwise distinct and every result's id is one of them
+//     (a subset of the calls is enough);
+//   - then the positions the tool_result blocks occupy receive those blocks sorted by their call's position; every
+//     other block (text) keeps its own index, so the text runs before, between and after the results are unchanged.
+// Anything else (an unmatched or repeated id, one result, no assistant message before it) is the identity: the
+// client's order. Never throws on a malformed body (map_request refuses those by name afterwards); *moved is set when
+// the order returned is not the identity.
+inline std::vector<size_t> result_order(const cj::Value& ms, size_t i, bool call_order, bool* moved) {
+    const cj::Value& c = ms.arr[i]["content"];
+    std::vector<size_t> ord(c.arr.size());
+    for (size_t k = 0; k < ord.size(); ++k) ord[k] = k;
+    *moved = false;
+    if (!call_order) return ord;
+    const auto str_at = [](const cj::Value& v, const char* k) -> const std::string* {
+        return v.has(k) && v[k].kind == cj::Value::Str ? &v[k].str : nullptr;
+    };
+    const auto is = [&](const cj::Value& v, const char* k, const char* want) {
+        const std::string* s = str_at(v, k);
+        return s && *s == want;
+    };
+    std::vector<size_t> slots;  // the positions of the tool_result blocks, ascending
+    for (size_t k = 0; k < c.arr.size(); ++k)
+        if (is(c.arr[k], "type", "tool_result")) slots.push_back(k);
+    if (slots.size() < 2) return ord;
+    size_t a = i;  // the assistant message whose calls these answer is ms[a - 1]
+    while (a > 0 && is(ms.arr[a - 1], "role", "system")) --a;
+    if (a == 0 || !is(ms.arr[a - 1], "role", "assistant")) return ord;
+    const cj::Value& asst = ms.arr[a - 1];
+    if (!asst.has("content") || asst["content"].kind != cj::Value::Arr) return ord;
+    std::vector<const std::string*> calls;  // the tool_use ids in call order
+    for (const cj::Value& blk : asst["content"].arr) {
+        if (!is(blk, "type", "tool_use")) continue;
+        const std::string* id = str_at(blk, "id");
+        if (!id) return ord;
+        for (const std::string* seen : calls)
+            if (*seen == *id) return ord;
+        calls.push_back(id);
+    }
+    std::vector<std::pair<size_t, size_t>> by_call;  // (the call's position, the result's block index)
+    for (size_t k : slots) {
+        const std::string* id = str_at(c.arr[k], "tool_use_id");
+        if (!id) return ord;
+        size_t at = 0;
+        while (at < calls.size() && *calls[at] != *id) ++at;
+        if (at == calls.size()) return ord;
+        for (const auto& p : by_call)
+            if (p.first == at) return ord;
+        by_call.emplace_back(at, k);
+    }
+    std::sort(by_call.begin(), by_call.end());  // the positions are distinct: no tie to break
+    for (size_t n = 0; n < slots.size(); ++n) {
+        ord[slots[n]] = by_call[n].second;
+        *moved = *moved || by_call[n].second != slots[n];
+    }
+    return ord;
+}
+
+// call_order: N5 G629, the tool results of one user message in the order of their calls (result_order); false: as sent
+inline Mapped map_request(const cj::Value& b, const Format& fmt, bool count, bool call_order = true) {
     const std::string& family = fmt.family;
     if (b.kind != cj::Value::Obj) refuse("the request body must be a JSON object");
     // used, then the Claude Code fields accepted and ignored by name (no effect on a non-thinking model)
@@ -408,10 +473,13 @@ inline Mapped map_request(const cj::Value& b, const Format& fmt, bool count) {
             m.messages.push_back(assistant_message(c, cat, fmt.thinking()));
             continue;
         }
-        // user: each run of text blocks -> a user message, each tool_result -> a tool message, in block order
+        // user: each run of text blocks -> a user message, each tool_result -> a tool message, in block order (the
+        // tool results among themselves in call order, N5 G629; a refusal names the block's index as the client sent it)
         std::string run;
-        bool in_run = false;
-        for (size_t k = 0; k < c.arr.size(); ++k) {
+        bool in_run = false, moved = false;
+        const std::vector<size_t> ord = result_order(ms, i, call_order, &moved);
+        m.reordered += moved;
+        for (size_t k : ord) {
             const cj::Value& blk = c.arr[k];
             const std::string bat = cat + std::to_string(k) + ".";
             const std::string t = block_type(blk, bat);
@@ -580,12 +648,20 @@ inline int assistant_tail_run(const tmpl::List& messages) {
     return run;
 }
 
+// N5 G695 a (--dup-calls): what a reply's parser does with a call that is the call right before it again (the same
+// tool, the same input as the compact JSON the block carries). keep: every call is a block. drop: the copy is no
+// block (the first one wins), counted in Parser::dup_dropped. A copy with another call between it and its first
+// occurrence is kept: that call may have changed what the second run sees (a test, an edit, the test again).
+// drop_anywhere is TEST ONLY (CARTHAGE_TEST_FAULT dup_calls_anywhere): the mutant that drops those too.
+enum class Dups { keep, drop, drop_anywhere };
+
 class Parser {
   public:
     // calls: false = tool_choice none (every call rejected); family: "hermes" / "xml" parse calls in <tool_call> tags,
-    // anything else parses none (all text)
-    Parser(std::vector<Tool> tools, bool calls, const std::string& family)
-        : tools_(std::move(tools)), calls_(calls), hermes_(family == "hermes" || family == "xml"), xml_(family == "xml") {}
+    // anything else parses none (all text); dups: see Dups (the pure default keeps every call)
+    Parser(std::vector<Tool> tools, bool calls, const std::string& family, Dups dups = Dups::keep)
+        : tools_(std::move(tools)), calls_(calls), hermes_(family == "hermes" || family == "xml"), xml_(family == "xml"),
+          dups_(dups) {}
 
     // TEXT: stream all but a held-back tail (trailing whitespace and a suffix that could start the open tag: a
     // whitespace-only run before a call is held, not dropped, so a rejection can restore it). From the first open tag
@@ -682,7 +758,18 @@ class Parser {
         // the text before the call, exactly as written (a whitespace-only run had no block; released prose has one)
         if (open_ || held_.find_first_not_of(WS) != std::string::npos) text(ev, held_);
         close(ev);
+        // N5 G695 a: the one place a validated call becomes a block, before its index and id exist, so both writers
+        // (blocks_of and the stream), the warm and the repeat check see the same calls, indexes stay contiguous and
+        // no block is sent that is dropped later (calls are held until here). The first call is always kept, so
+        // called_ and stop_reason tool_use hold.
+        const size_t first = ev.size();
         for (Event& u : uses) {
+            const auto same = [&](const Event& k) { return k.name == u.name && k.input == u.input; };
+            if (dups_ == Dups::drop_anywhere ? std::any_of(ev.begin() + first, ev.end(), same)
+                                             : dups_ == Dups::drop && ev.size() > first && same(ev.back())) {
+                ++dup_dropped_;
+                continue;
+            }
             u.index = index_++;
             u.id = "toolu_" + random_hex(24);
             ev.push_back(std::move(u));
@@ -692,6 +779,7 @@ class Parser {
     }
 
     const std::string& rejected() const { return rejected_; }  // after finish(): "" or the reason (the metric label)
+    int dup_dropped() const { return dup_dropped_; }  // after finish(): the calls dropped as copies (N5 G695 a)
     const char* stop_reason() const {  // after finish()
         if (called_) return "tool_use";
         return finish_ == Finish::eos ? "end_turn" : finish_ == Finish::length ? "max_tokens" : "stop_sequence";
@@ -717,6 +805,8 @@ class Parser {
     std::string pending_, held_, tail_;
     bool in_call_ = false, open_ = false, called_ = false;
     int index_ = 0;
+    Dups dups_;
+    int dup_dropped_ = 0;
     Finish finish_ = Finish::eos;
     std::string rejected_;
 
@@ -1156,8 +1246,8 @@ class ThinkSplit {
 // thinking block, or a prompt that closed it, runs the Parser alone, event for event as before.
 class Reply {
   public:
-    Reply(std::vector<Tool> tools, bool calls, const Format& f, Think mode)
-        : split_(f, mode), parser_(std::move(tools), calls, f.family), split_on_(f.thinking() && mode != Think::off) {}
+    Reply(std::vector<Tool> tools, bool calls, const Format& f, Think mode, Dups dups = Dups::keep)
+        : split_(f, mode), parser_(std::move(tools), calls, f.family, dups), split_on_(f.thinking() && mode != Think::off) {}
 
     std::vector<Event> feed(const std::string& s) { return split_on_ ? route(split_.feed(s)) : parser_.feed(s); }
     std::vector<Event> finish(Finish f) {
@@ -1167,6 +1257,7 @@ class Reply {
         return ev;
     }
     const std::string& rejected() const { return parser_.rejected(); }
+    int dup_dropped() const { return parser_.dup_dropped(); }
     const char* stop_reason() const { return parser_.stop_reason(); }
 
   private:

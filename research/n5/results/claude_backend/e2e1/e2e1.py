@@ -182,6 +182,10 @@ def git_read_rules(short: bool) -> list[str]:
     return [f"Bash(git -C {d} {sub}:*)" for d in (".", *([SHORT] if short else [])) for sub in GIT_READ]
 
 
+REPO_TIME = 1767268800  # 2026-01-01 12:00:00 UTC
+REPO_DATE = f"{REPO_TIME} +0000"
+
+
 def make_repo(repo: Path, files: dict[str, str] | None = None) -> None:
     """The throwaway project, one commit. E2E-1's: four files, test_mul fails (mul adds)."""
     files = FILES if files is None else files
@@ -193,9 +197,15 @@ def make_repo(repo: Path, files: dict[str, str] | None = None) -> None:
         (repo / name).parent.mkdir(parents=True, exist_ok=True)  # a task's file may sit in a directory (tests/)
         (repo / name).write_text(text)
     git = ["git", "-c", "user.name=e2e1", "-c", "user.email=e2e1@example.invalid", "-c", "commit.gpgsign=false"]
+    # N5 G700 (b), (c): one fixed time for the commit and for every path, so the commit hash and what `ls -l`, `stat`
+    # and `git log` print are the same in every run of a task (they are tool results, so part of the next prompt)
+    env = {**os.environ, "GIT_AUTHOR_DATE": REPO_DATE, "GIT_COMMITTER_DATE": REPO_DATE}
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo, check=True)
     subprocess.run([*git, "add", "."], cwd=repo, check=True)
-    subprocess.run([*git, "commit", "-q", "-m", "init"], cwd=repo, check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "init"], cwd=repo, check=True, env=env)
+    for path in [repo, *repo.rglob("*")]:
+        if ".git" not in path.relative_to(repo).parts[:-1]:  # .git itself too: `ls -la` lists it (any later git command that locks the index moves it again, G705)
+            os.utime(path, (REPO_TIME, REPO_TIME), follow_symlinks=False)
 
 
 def unittest_rc(repo: Path) -> int:
@@ -1441,13 +1451,23 @@ VALIDATOR = ("Claude Code's Bash tool refuses two shapes of command before they 
 SELFCHECK = ("Before you finish, list every rule that the task statement and the docstrings state (input ranges, "
              "inputs with nothing in them, boundary inputs, exception types, formatting details), check each rule "
              "with a quick test, and fix whatever fails.")
+# N5 G698 (a) (research/n5/plans/2026-11-20_g698_clause_checklist.md): requirement alignment BEFORE the first edit.
+# Against SELFCHECK: earlier (the model is not yet anchored on its own code), each rule carries the result the
+# specification gives for one boundary input (never the code's output), every documented function is covered and not
+# only the one a visible test fails on, and nothing asks for a test. `terse` caps text, so the list is exempt in words.
+CLAUSES = ("Before you edit any file, list every rule that the task statement and the documentation in the code "
+           "state, for every function and not only the one a visible test fails on, each as `input -> result` with "
+           "one boundary input (nothing in it, zero, a negative number, a tie, an input exactly on each stated limit, each error). "
+           "This list is exempt from every limit on text. Each result is the one the specification says, never the "
+           "one the code gives. After that, edit until the code gives every result of the list.")
 # N5 G533 / G636: the general lessons file (L1-L5 of the stage 7 diagnosis, reworded so that none names a task)
 LESSONS_FILE = ROOT / "research/n5/results/n37/lessons/lessons.md"
 LESSONS = LESSONS_FILE.read_text().strip()
 VARIANT_ENV = {"nohdr": {"CLAUDE_CODE_ATTRIBUTION_HEADER": "0"}}
 VARIANTS = {"run": ["Bash(python3:*)", "Bash(python:*)"], "terse": TERSE, "short": None,
             "open": OPEN, "edits": EDITS, "check": CHECK, "free": None, "verify": VERIFY, "hint": HINT,
-            "nohdr": None, "nodesc": NODESC, "validator": VALIDATOR, "selfcheck": SELFCHECK, "lessons": LESSONS}
+            "nohdr": None, "nodesc": NODESC, "validator": VALIDATOR, "selfcheck": SELFCHECK, "lessons": LESSONS,
+            "clauses": CLAUSES}
 
 
 # ---------------------------------------------------------------- prompt hygiene (the user, 2026-11-19)
@@ -1508,7 +1528,7 @@ def text_hygiene(texts: Mapping[str, str], tasks: list[dict], groups: tuple[str,
 #   A run refuses a selected variant whose text names something of any task set: every variant with a text, the ones
 # older than the rule too (Codex round 4, #3; several name a common word that is also a task word, such as HINT's
 # 'line': they are refused, not exempt). TASK_BLIND: the variants written under the rule (no hit at all).
-TASK_BLIND = ("validator", "selfcheck", "lessons")
+TASK_BLIND = ("validator", "selfcheck", "lessons", "clauses")
 #   The exemptions, each for one word of one text: (variant, sha256 of its text, word) -> why. A changed text has
 # another digest, so its exemption is gone; any other word of the same text is still refused.
 HYGIENE_EXEMPT = {

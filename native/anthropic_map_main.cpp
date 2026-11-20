@@ -35,10 +35,15 @@ std::string error(int status, const std::string& type, const std::string& messag
 std::string render(const cj::Value& c) {
     const std::string& src = c["template"].s();
     try {
-        const am::Mapped m = am::map_request(c["body"], am::format_of(src), false);
+        // N5 G629: "tool_result_order": "client" maps the tool results as sent (the server's --tool-result-order)
+        if (c.has("tool_result_order") && c["tool_result_order"].s() != "call" && c["tool_result_order"].s() != "client")
+            throw std::runtime_error("tool_result_order must be call or client");
+        const am::Mapped m = am::map_request(c["body"], am::format_of(src), false,
+                                             !c.has("tool_result_order") || c["tool_result_order"].s() == "call");
         const std::string ctx = m.context();
         const carthage::tmpl::Value v = carthage::tmpl::from_json(cj::parse(ctx));  // as the server's ctok_chat reads it
-        return "{\"context\": " + ctx + ", \"text\": " + am::quote(carthage::tmpl::Template(src).render(*v.m)) + "}";
+        return "{\"context\": " + ctx + ", \"text\": " + am::quote(carthage::tmpl::Template(src).render(*v.m)) +
+               ", \"reordered\": " + std::to_string(m.reordered) + "}";
     } catch (const am::MapError& e) {
         return error(e.status, e.type, e.what());
     } catch (const std::invalid_argument& e) {  // TemplateError: the template refused this context

@@ -1,0 +1,63 @@
+ROWS: permission refusals (classes approval + multiple_operations), all [measured]
+row                                cond tasks pass turns  rej in_failing tasks_with(failing) refused_turns out_tokens turn_s resent left_by_model
+combined/e2e2_combined_r1          ask     32   22   265   23         14          5(2)            11       1832     91      3      4
+combined/e2e2_combined_r2          ask     32   21   286   13          1          5(1)             7       1038     55      4      1
+combined/e2e2_combined_r3          ask     32   22   296   17          1          6(1)            10       1615     87      4      2
+combined/preflight_slugify         ask      1    1     5    0          0          0(0)             0          0      0      0      0
+stack/e2e2_armA                    ask     16    7   190   11          3          4(1)            10       1419     79      1      0
+stack/e2e2_armB                    ask     16    9   171    4          4          1(1)             2        297     15      0      1
+t1_free/t1_free                    free    15   13   135    0          0          0(0)             0          0      0      0      0
+t1_g640/g640_a                     free     7    5    68    0          0          0(0)             0          0      0      0      0
+t1_g640/g640_b                     free     1    0     6    0          0          0(0)             0          0      0      0      0
+t1_noselfcheck/t1_noselfcheck      ask     13    9   131   16         14          3(2)             8       1556     75      2      3
+t2_free/reruns/rerun1              free     5    4    37    0          0          0(0)             0          0      0      0      0
+t2_free/reruns/rerun2              free     5    4    37    0          0          0(0)             0          0      0      0      0
+t2_free/t2_free                    free    32   24   245    0          0          0(0)             0          0      0      0      0
+TOTAL ask (7 rows)                 ask    142   91  1344   84         37         24(8)            48       7757    402     14     11
+TOTAL free (6 rows)                free    65   50   528    0          0          0(0)             0          0      0      0      0
+
+EVERY CLIENT REFUSAL BY CLASS (tools/t0_replay.py's classes)
+   153 ask  newline_in_quotes
+    42 ask  multiple_operations
+    42 ask  approval
+    31 ask  brace_quote
+    11 ask  redirection
+     2 ask  blocked_path
+
+REFUSED PARTS BY FORM (permission classes; left = not covered by the harness rules as they are now, prefix model [calc])
+    33 left   0  echo with $?
+    10 left   0  git -C ls-files
+     8 left   0  git -C ls-tree
+     7 left   0  git -C branch
+     5 left   0  git -C stash
+     4 left   1  git -C fsck
+     4 left   0  git ls-tree
+     3 left   3  xxd
+     3 left   3  git -C tag
+     3 left   0  find
+     2 left   2  git -C reflog
+     1 left   1  git -C add
+     1 left   1  git -C commit
+     1 left   1  git show
+  total parts 85, left 12
+
+THE REPLY AFTER A REFUSED REPLY (ask rows)
+    31 not refused
+    17 refused again
+     8 refused again, same call
+
+TASKS (ask rows; every task with a refusal, and the guards)
+  template     runs  6 pass  2 refusals  37 in 5 runs (3 failing) refused_turns 18/107 out_tokens  2740 turn_s  144 of  1528 timeouts 2  | free: 2/3
+  grep         runs  3 pass  3 refusals  18 in 3 runs (0 failing) refused_turns  6/ 24 out_tokens  1317 turn_s   57 of   174 timeouts 0  | free: 2/2
+  csvreport    runs  4 pass  4 refusals   8 in 4 runs (0 failing) refused_turns  4/ 20 out_tokens   634 turn_s   32 of   144 timeouts 0  | free: 3/3
+  undo         runs  5 pass  2 refusals   5 in 1 runs (0 failing) refused_turns  4/130 out_tokens   454 turn_s   25 of  1605 timeouts 3  | free: 0/2
+  flatten      runs  4 pass  0 refusals   3 in 1 runs (1 failing) refused_turns  3/ 25 out_tokens   767 turn_s   36 of   276 timeouts 0  | free: 4/4
+  getpath      runs  4 pass  0 refusals   3 in 3 runs (3 failing) refused_turns  3/102 out_tokens   459 turn_s   26 of  1488 timeouts 3  | free: 4/4
+  logstats     runs  5 pass  0 refusals   3 in 1 runs (1 failing) refused_turns  3/ 36 out_tokens   311 turn_s   18 of   370 timeouts 0  | free: 0/2
+  rle          runs  3 pass  3 refusals   3 in 3 runs (0 failing) refused_turns  3/ 27 out_tokens   318 turn_s   23 of   355 timeouts 0  | free: 2/2
+  movefn       runs  6 pass  6 refusals   2 in 1 runs (0 failing) refused_turns  2/ 36 out_tokens   467 turn_s   26 of   410 timeouts 0  | free: 1/1
+  base         runs  3 pass  3 refusals   1 in 1 runs (0 failing) refused_turns  1/ 38 out_tokens   103 turn_s    6 of   510 timeouts 0  | free: 2/2
+  config       runs  6 pass  6 refusals   1 in 1 runs (0 failing) refused_turns  1/ 60 out_tokens   187 turn_s   10 of   604 timeouts 0  | free: 2/2
+  median       runs  4 pass  4 refusals   0 in 0 runs (0 failing) refused_turns  0/ 24 out_tokens     0 turn_s    0 of   138 timeouts 0  | free: 3/3
+  ringbuffer   runs  6 pass  6 refusals   0 in 0 runs (0 failing) refused_turns  0/ 65 out_tokens     0 turn_s    0 of   718 timeouts 0  | free: 2/2
+  slugify      runs  5 pass  5 refusals   0 in 0 runs (0 failing) refused_turns  0/ 28 out_tokens     0 turn_s    0 of   214 timeouts 0  | free: 3/3

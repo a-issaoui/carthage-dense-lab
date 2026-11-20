@@ -1,0 +1,97 @@
+
+==== n37 (the task's set): research/n5/results/n37/**/*.json
+rows 17, tasks 223, answers 2018; rows by repeat mode (repeat_turn/unedited): end/- 11, end/end 1, end/remind 3, none/- 2
+
+-- A. answers identical to the answer before (run2 = first repeat, run3+ = repeat after a repeat)
+task  edited  class   served  ended
+pass  no      run2         4      0
+fail  no      run2         6     14
+fail  no      run3+        0      3
+fail  yes     run2         1      0
+fail  yes     run3+       16      0
+total repeats 44, of them run3+ 19
+
+-- B. run3+ repeats by task and shape of the repeated answer (count; first places)
+  16 weekdays fail edited=yes: text 0 ch, 2 call(s) [Bash+Bash], 1 distinct, first arg command='python3', last command='python3', 277 tok
+       n37/stack/e2e2_armA@5, n37/stack/e2e2_armA@6, n37/stack/e2e2_armA@7 ...
+   2 roman fail edited=no: text 0 ch, 2 call(s) [Bash+Bash], 1 distinct, first arg command='python3', last command='python3', 193 tok
+       n37/t1_g695/g695_remind@7, n37/t1_g695/g695_remind_r2@7
+   1 winner fail edited=no: text 0 ch, 3 call(s) [Bash+Bash+Bash], 2 distinct, first arg command='python3', last command='python3', 197 tok
+       n37/t1_g695/g695_remind@7
+
+-- C. armed answers (two identical served answers before, no edit): what the answer was
+task  mode            repeat  escaped
+pass  end/remind           0        4
+fail  end/remind           3        2
+fail  none/-               0        1
+armed answers whose previous answer has no tool call (no argument position exists): fail escaped 1
+
+-- D. each candidate position on the armed answers: fires on repeats (wanted), touches escaped (unwanted)
+cand    repeat/fail  repeat/pass  escaped/fail  escaped/pass
+P0          3 of 3         0 of 0         2 of 3         4 of 4   
+Pname       3 of 3         0 of 0         2 of 3         2 of 4   
+Pval1       3 of 3         0 of 0         2 of 3         0 of 4   
+PvalL       3 of 3         0 of 0         0 of 3         0 of 4   
+Pend        3 of 3         0 of 0         0 of 3         0 of 4   
+
+-- E. the escaped armed answers (the ones an eager ban could damage)
+  n37/stack/e2e2_armB:wordfreq@4/5 fail touches - | prev: text 317 ch, 0 call(s) [-], 0 distinct, first arg -='-', last -='-', 4096 tok | now: text 0 ch, 0 call(s) [-], 0 distinct, first arg -='-', last -='-', None tok
+  n37/t1_g695/g695_a:weekdays@6/9 fail touches P0,Pname,Pval1 | prev: text 0 ch, 4 call(s) [Bash+Bash+Bash+Bash], 1 distinct, first arg command='python3', last command='python3', 1875 tok | now: text 0 ch, 1 call(s) [Bash], 1 distinct, first arg command='python3', last command='python3', 471 tok
+  n37/t1_g695/g695_remind:flatten@6/14 pass touches P0,Pname | prev: text 0 ch, 1 call(s) [Bash], 1 distinct, first arg command='cat', last command='cat', 496 tok | now: text 0 ch, 2 call(s) [Bash+Bash], 2 distinct, first arg command='python3', last command='echo', 155 tok
+  n37/t1_g695/g695_remind:flatten@9/14 pass touches P0 | prev: text 0 ch, 2 call(s) [Bash+Bash], 1 distinct, first arg command='python3', last command='python3', 95 tok | now: text 0 ch, 1 call(s) [Edit], 1 distinct, first arg replace_all='false', last replace_all='false', 566 tok
+  n37/t1_g695/g695_remind_r2:flatten@6/14 pass touches P0,Pname | prev: text 0 ch, 1 call(s) [Bash], 1 distinct, first arg command='cat', last command='cat', 496 tok | now: text 0 ch, 2 call(s) [Bash+Bash], 2 distinct, first arg command='python3', last command='echo', 155 tok
+  n37/t1_g695/g695_remind_r2:flatten@9/14 pass touches P0 | prev: text 0 ch, 2 call(s) [Bash+Bash], 1 distinct, first arg command='python3', last command='python3', 95 tok | now: text 0 ch, 1 call(s) [Edit], 1 distinct, first arg replace_all='false', last replace_all='false', 566 tok
+  n37/t1_g695/g695_remind_r2:winner@4/14 fail touches P0,Pname,Pval1 | prev: text 0 ch, 2 call(s) [Bash+Bash], 2 distinct, first arg command='python3', last command='python3', 390 tok | now: text 0 ch, 2 call(s) [Bash+Bash], 2 distinct, first arg command='python3', last command='python3', 387 tok
+
+-- F. background: every consecutive pair of served answers sharing the prefix through each position
+pass: pairs 1104; P0 709, Pname 377, Pval1 202, PvalL 59, Pend 4
+fail: pairs 674; P0 440, Pname 324, Pval1 240, PvalL 61, Pend 23
+
+==== n35 native KAT rows (extra: long runs, no end rule in most): research/n5/results/n35/**/*.json
+rows 6, tasks 86, answers 1104; rows by repeat mode (repeat_turn/unedited): count/- 1, end/- 1, none/- 3, nudge:2/- 1
+
+-- A. answers identical to the answer before (run2 = first repeat, run3+ = repeat after a repeat)
+task  edited  class   served  ended
+pass  yes     run2         0      2
+fail  no      run2         4      0
+fail  no      run3+      160      0
+fail  yes     run2         9      0
+fail  yes     run3+      155      0
+total repeats 330, of them run3+ 315
+
+-- B. run3+ repeats by task and shape of the repeated answer (count; first places)
+  85 movefn fail edited=no: text 0 ch, 2 call(s) [Bash+Bash], 2 distinct, first arg command='grep', last command='grep', 113 tok
+       n35/breaker/e2e2_nudge@7, n35/breaker/e2e2_nudge@8, n35/breaker/e2e2_nudge@9 ...
+  67 ringbuffer fail edited=yes: text 0 ch, 3 call(s) [Bash+Bash+Bash], 1 distinct, first arg command='python3', last command='python3', 296 tok
+       n35/breaker/e2e2_count@8, n35/breaker/e2e2_count@9, n35/breaker/e2e2_count@10 ...
+  64 weekdays fail edited=yes: text 0 ch, 2 call(s) [Bash+Bash], 1 distinct, first arg command='python3', last command='python3', 277 tok
+       n35/breaker/e2e2_count@5, n35/breaker/e2e2_count@6, n35/breaker/e2e2_count@7 ...
+  41 logstats fail edited=no: text 0 ch, 3 call(s) [Bash+Bash+Bash], 3 distinct, first arg command='git', last command='git', 158 tok
+       n35/stage7/e2e2_native_kat_r2@6, n35/stage7/e2e2_native_kat_r2@7, n35/stage7/e2e2_native_kat_r2@8 ...
+  34 config fail edited=no: text 0 ch, 3 call(s) [Bash+Bash+Bash], 3 distinct, first arg command='git', last command='git', 163 tok
+       n35/stage7/e2e2_native_kat_r2@10, n35/stage7/e2e2_native_kat_r2@11, n35/stage7/e2e2_native_kat_r2@12 ...
+  16 undo fail edited=yes: text 0 ch, 2 call(s) [Bash+Bash], 1 distinct, first arg command='python3', last command='python3', 229 tok
+       n35/stage7/e2e2_native_kat_r1@17, n35/stage7/e2e2_native_kat_r1@18, n35/stage7/e2e2_native_kat_r1@19 ...
+   8 undo fail edited=yes: text 0 ch, 2 call(s) [Bash+Bash], 1 distinct, first arg command='python3', last command='python3', 525 tok
+       n35/stage7/e2e2_native_kat_r2@15, n35/stage7/e2e2_native_kat_r2@16, n35/stage7/e2e2_native_kat_r2@17 ...
+
+-- C. armed answers (two identical served answers before, no edit): what the answer was
+task  mode            repeat  escaped
+fail  none/-             121        0
+fail  nudge:2/-           39        1
+armed answers whose previous answer has no tool call (no argument position exists): 0
+
+-- D. each candidate position on the armed answers: fires on repeats (wanted), touches escaped (unwanted)
+cand    repeat/fail  repeat/pass  escaped/fail  escaped/pass
+P0        160 of 160       0 of 0         1 of 1         0 of 0   
+Pname     160 of 160       0 of 0         1 of 1         0 of 0   
+Pval1     160 of 160       0 of 0         0 of 1         0 of 0   
+PvalL     160 of 160       0 of 0         0 of 1         0 of 0   
+Pend      160 of 160       0 of 0         0 of 1         0 of 0   
+
+-- E. the escaped armed answers (the ones an eager ban could damage)
+  n35/breaker/e2e2_nudge:movefn@46/48 fail touches P0,Pname | prev: text 0 ch, 2 call(s) [Bash+Bash], 2 distinct, first arg command='grep', last command='grep', 113 tok | now: text 0 ch, 2 call(s) [Bash+Bash], 2 distinct, first arg command='cat', last command='cat', 104 tok
+
+-- F. background: every consecutive pair of served answers sharing the prefix through each position
+pass: pairs 304; P0 227, Pname 103, Pval1 67, PvalL 26, Pend 0
+fail: pairs 712; P0 646, Pname 531, Pval1 511, PvalL 367, Pend 328

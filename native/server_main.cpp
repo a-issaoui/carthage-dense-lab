@@ -54,6 +54,9 @@
 //   request's own history, no counter is kept between requests; nudge appends one reminder as user text
 //   after the last tool result when the request's last N tool turns are the same calls
 //   with the same results by token ids (carthage_repeat_nudge_total). The startup line names it ("repeat_turn").
+//   --dup-calls drop|keep (N5 G695 a; default drop): a /v1/messages reply's tool call that is the call right before
+//   it again (same tool, same input) is no block, the first one is served (carthage_dup_calls_dropped_total, one
+//   stderr line per answer); a copy after a different call is kept. The startup line names it ("dup_calls").
 //   A reply that repeats itself (N5 G640, --reply-repeat off|stop, default stop): once its bytes end with at least
 //   --reply-repeat-copies (4) whole consecutive copies of their last p bytes, p up to --reply-repeat-period (2048),
 //   covering at least --reply-repeat-bytes (256), generation stops and the reply is served as one that reached
@@ -550,6 +553,16 @@ struct Config {
     // turn ends at N + 1. end: G532's rule whatever the history. A file written through another tool is not seen:
     // that conversation gets the reminder and one more answer, never an earlier end.
     bool repeat_remind = true;
+    // --dup-calls drop|keep (N5 G695 a): a /v1/messages reply's call that is the call right before it again (same
+    // tool, same input) is dropped, the first one wins (am::Dups). Over 14 recorded E2E-2 rows, 58 of 1,666 replies
+    // with calls held 62 such copies, every one a Bash `python3 -c` probe that writes nothing, 61 of the 62 right
+    // after their first occurrence (research/n5/results/n37/g695a_t0). A copy after a different call is kept (a
+    // correctness bound: that call may change what the second run sees). keep: the server without the rule.
+    bool dup_drop = true;
+    // --tool-result-order call|client (N5 G629): call (default), the tool results of one user message are mapped in the
+    // order of the calls they answer (am::result_order: Claude Code returns them in completion order, which differs
+    // between runs of one conversation, and with it the prompt and the greedy reply); client, as sent
+    bool result_call_order = true;
     std::set<std::string> edit_tools = {"Edit", "MultiEdit", "NotebookEdit", "Write"};  // Claude Code's file-writing tools
     int warm_delay_ms = 200;  // idle time before a warm starts (a request arriving first skips it)
     size_t max_body = 1 << 20, stream_buffer = 1 << 20, max_messages = 256;
@@ -581,7 +594,8 @@ struct Metrics {
     // a family with recurrent state, reuse on), and G532's repeated answers
     bool snap_on = false;
     long long snap[Backend::REUSE_STATS] = {};
-    long repeat_turn = 0, repeat_ended = 0, repeat_nudged = 0, repeat_spared = 0, repeat_reminded = 0;
+    long repeat_turn = 0, repeat_ended = 0, repeat_nudged = 0, repeat_spared = 0, repeat_reminded = 0, results_reordered = 0;
+    long dup_calls = 0;  // N5 G695 a: the calls dropped as copies of the call before them
     long reply_repeat_stopped = 0;  // N5 G640
     void request(const std::string& path, int status) {
         static const std::set<std::string> routes = {"/v1/chat/completions", "/v1/completions", "/v1/messages",
@@ -661,6 +675,13 @@ struct Metrics {
         o << "# HELP carthage_repeat_turn_reminded_total /v1/messages prompts given the no-edit reminder "
              "(--repeat-turn-unedited remind, N5 G695)\n# TYPE carthage_repeat_turn_reminded_total counter\n"
              "carthage_repeat_turn_reminded_total " << repeat_reminded << ".0\n";
+        o << "# HELP carthage_dup_calls_dropped_total /v1/messages tool calls dropped as a copy of the call before them "
+             "in the same reply (--dup-calls drop, N5 G695 a)\n# TYPE carthage_dup_calls_dropped_total counter\n"
+             "carthage_dup_calls_dropped_total " << dup_calls << ".0\n";
+        o << "# HELP carthage_tool_results_reordered_total user messages of /v1/messages and count_tokens requests "
+             "whose tool results were put in call order (--tool-result-order call, N5 G629; a history sent again is "
+             "counted again)\n# TYPE carthage_tool_results_reordered_total counter\n"
+             "carthage_tool_results_reordered_total " << results_reordered << ".0\n";
         o << "# HELP carthage_reply_repeat_stopped_total replies stopped because they repeated themselves "
              "(--reply-repeat stop, N5 G640)\n# TYPE carthage_reply_repeat_stopped_total counter\n"
              "carthage_reply_repeat_stopped_total " << reply_repeat_stopped << ".0\n";
@@ -918,6 +939,13 @@ Request parse_request(const std::string& body, bool chat) {
         throw bad("max_tokens and max_completion_tokens disagree", "max_tokens");
     if (r.has_stream_options && !r.stream) throw bad("stream_options requires stream=true", "stream_options");
     return r;
+}
+
+// N5 G695 a: the reply parser's rule for a repeated call under this configuration, the same for the writer, the warm
+// and the repeat check. TEST ONLY (CARTHAGE_TEST_FAULT): dup_calls_anywhere, a copy is dropped wherever it stands.
+inline am::Dups dup_mode(const Config& cfg) {
+    static const bool anywhere = test_fault("dup_calls_anywhere");
+    return !cfg.dup_drop ? am::Dups::keep : anywhere ? am::Dups::drop_anywhere : am::Dups::drop;
 }
 
 inline const char* repeat_name(Config::Repeat r) {
@@ -1691,8 +1719,9 @@ void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nu
         if (r.chat) { job->chat = true; job->chat_msgs = msgs; job->chat_kwargs = kwargs; }
         if (am) {  // the warm maps the reply as the next request will (the same split, parser and mapping as the writer)
             job->think = srv.tok.fmt.mode(rendered);  // from the prompt's end: open, closed by enable_thinking, or the model's
-            job->reply_turn = [tools = am->callable, calls = am->calls, fmt = srv.tok.fmt, mode = job->think](const std::string& text, am::Finish how) {
-                am::Reply p(tools, calls, fmt, mode);
+            job->reply_turn = [tools = am->callable, calls = am->calls, fmt = srv.tok.fmt, mode = job->think,
+                               dups = dup_mode(srv.cfg)](const std::string& text, am::Finish how) {
+                am::Reply p(tools, calls, fmt, mode, dups);  // the calls the writer sends (N5 G695 a), never counted here
                 return am::reply_message_json(am::blocks_of(p, text, how), fmt.thinking());
             };
             job->history_turn = am::last_assistant_json(am->messages);
@@ -1952,7 +1981,7 @@ std::string sse_frames(const am::Event& e) {  // a parser event as the stream's 
 // cache_creation_input_tokens + cache_read_input_tokens): cache_read = the rows reused, input = the rest of the
 // prompt, cache_creation = 0 (no explicit cache writes).
 void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t prompt) {
-    am::Reply parser(m.callable, m.calls, srv.tok.fmt, job.think);
+    am::Reply parser(m.callable, m.calls, srv.tok.fmt, job.think, dup_mode(srv.cfg));
     const std::string id = "msg_" + am::random_hex(24);
     const auto usage = [&](long reused, long out) {
         reused = std::clamp(reused, 0L, (long)prompt);
@@ -1988,6 +2017,16 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
         const std::string why = ends(c) ? "end_turn" : parser.stop_reason();
         return "\"stop_reason\": " + jstr(why) + ", \"stop_sequence\": " + (why == "stop_sequence" ? jstr(c.stop_string) : "null");
     };
+    // N5 G695 a, --dup-calls drop: the parser dropped the copies before any block existed (am::Dups); counted once per
+    // answer served, after finish, with one stderr line. usage.output_tokens stays the tokens generated.
+    const auto count_dups = [&] {
+        const int n = parser.dup_dropped();
+        if (!n) return;
+        std::fprintf(stderr, "carthage-server: duplicate tool calls dropped: %d of the answer's calls repeated the call "
+                     "before them, the first one is served (N5 G695 a, --dup-calls drop)\n", n);
+        std::lock_guard<std::mutex> g(srv.metrics.mu);
+        srv.metrics.dup_calls += n;
+    };
     const auto count_rejection = [&] {
         if (parser.rejected().empty()) return;
         std::fprintf(stderr, "carthage-server: tool call rejected (%s): sent as text\n", parser.rejected().c_str());
@@ -2002,6 +2041,7 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
         const Choice& c = job.choices.at(0);
         std::vector<am::Block> blocks = am::blocks_of(parser, c.text, finish_of(c));
         count_rejection();
+        count_dups();
         count_spared(c);
         if (ends(c)) {
             blocks.erase(std::remove_if(blocks.begin(), blocks.end(), [](const am::Block& b) { return b.tool; }), blocks.end());
@@ -2059,6 +2099,7 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
     }
     const Choice& c = job.choices.at(0);
     std::vector<am::Event> last = parser.finish(finish_of(c));
+    count_dups();
     count_spared(c);
     if (ends(c)) {  // the calls come last and whole (finish): dropped, and the notice takes the next index
         last.erase(std::remove_if(last.begin(), last.end(), [](const am::Event& e) { return e.kind == am::Event::ToolUse; }),
@@ -2089,12 +2130,16 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
     }
     am::Mapped m;
     try {
-        m = am::map_request(j, srv.tok.fmt, count);
+        m = am::map_request(j, srv.tok.fmt, count, srv.cfg.result_call_order);
         if (srv.cfg.thinking >= 0 && srv.tok.fmt.enable_kwarg) m.thinking = srv.cfg.thinking;  // N5 G621 c: --thinking
     } catch (const am::MapError& e) {
         throw Err{e.status, e.what(), e.type, "", "", {}};
     } catch (const std::invalid_argument& e) {  // TemplateError: a value the template context cannot hold
         throw bad(e.what());
+    }
+    if (m.reordered) {  // N5 G629
+        std::lock_guard<std::mutex> g(srv.metrics.mu);
+        srv.metrics.results_reordered += m.reordered;
     }
     if (!m.ignored.empty()) {  // a label is the key's path in [A-Za-z0-9_.], at most 64 characters, 64 distinct, else "other"
         std::lock_guard<std::mutex> g(srv.metrics.mu);
@@ -2322,7 +2367,7 @@ std::string header_fnv(const std::string& path, long long* bytes) {
 // device memory before / after load with the engine's measured and predicted allocation, and the decision (with the
 // refusal reason and the stage it happened at: plan / cap / pre-load / post-load)
 struct Startup {
-    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse, thinking = "request", repeat = "count", reply_repeat = "off", unedited = "end", edit_tools;
+    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse, thinking = "request", repeat = "count", reply_repeat = "off", unedited = "end", dup_calls = "keep", edit_tools, result_order = "call";
     double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1, tau = -1;
     int slots = 1, max_len = 0, stream = -1, piece = -1, lookup_k = 0, lookup_ngram = 0, draft_k = 0, warm_ms = -1;
     long long expert_blocks = -1;  // N5 G360: the MoE expert cache the load fitted under the cap (-1: not asked)
@@ -2337,7 +2382,8 @@ struct Startup {
                      "\"margin_mib\": %s, \"reserve_mib\": %s, \"draft_tau\": %s, \"lookup\": %s, \"draft\": %s, "
                      "\"draft_k\": %d, \"spec_policy\": %s, \"reuse\": %s, \"warm\": %s, \"warm_delay_ms\": %s, "
                      "\"expert_cache_blocks\": %s, \"kv_mode\": \"%s\", \"kv_cap\": %lld, \"thinking\": \"%s\", \"repeat_turn\": \"%s\", "
-                     "\"reply_repeat\": \"%s\", \"repeat_unedited\": \"%s\", \"edit_tools\": %s}\n",
+                     "\"reply_repeat\": \"%s\", \"repeat_unedited\": \"%s\", \"edit_tools\": %s, \"dup_calls\": \"%s\", "
+                     "\"tool_result_order\": \"%s\"}\n",
                      decision, stage.c_str(), str(why).c_str(), str(plan).c_str(), str(preset).c_str(), str(gpu).c_str(),
                      cap == 0 ? "0" : num(cap).c_str(), str(cap_src).c_str(), slots, max_len, num(lo).c_str(),
                      stream < 0 ? "null" : std::to_string(stream).c_str(), piece < 0 ? "null" : std::to_string(piece).c_str(),
@@ -2349,7 +2395,7 @@ struct Startup {
                      warm_ms < 0 ? "null" : std::to_string(warm_ms).c_str(),
                      expert_blocks < 0 ? "null" : std::to_string(expert_blocks).c_str(), kv_cap < 0 ? "fixed" : "elastic",
                      kv_cap < 0 ? (long long)max_len : kv_cap, thinking.c_str(), repeat.c_str(), reply_repeat.c_str(),
-                     unedited.c_str(), jstr(edit_tools).c_str());
+                     unedited.c_str(), jstr(edit_tools).c_str(), dup_calls.c_str(), result_order.c_str());
     }
     [[noreturn]] void refuse(const std::string& why) const {
         print("refused", why);
@@ -2537,7 +2583,14 @@ constexpr Option OPTIONS[] = {
                                              "the conversation (N5 G695): remind (default: the N-th identical answer "
                                              "is served, the next request gets one reminder, the turn ends at N + 1) "
                                              "or end (at N, as after an edit)"},
+    {"--tool-result-order", "call|client", "the tool results of one /v1/messages user message (N5 G629): call "
+                                           "(default: in the order of the calls they answer, when every result "
+                                           "matches one call of the assistant message before it and no id repeats; "
+                                           "else as sent) or client (always as sent)"},
     {"--edit-tools", "A,B,..", "the tools whose successful call is an edit (default Edit,MultiEdit,NotebookEdit,Write)"},
+    {"--dup-calls", "drop|keep", "a /v1/messages reply's tool call that is the call right before it again, same tool "
+                                 "and same input (N5 G695 a): drop it, the first one is served (default), or keep "
+                                 "(the server without the rule)"},
     {"--reply-repeat", "off|stop", "a reply that repeats itself (N5 G640): stop it as one that reached max_tokens "
                                    "(default), or off (the server without the rule)"},
     {"--reply-repeat-copies", "K", "whole consecutive copies of the reply's last bytes that stop it (default 4, at least 2)"},
@@ -2652,6 +2705,16 @@ int main(int argc, char** argv) {
             if (v != "remind" && v != "end") usage(("--repeat-turn-unedited " + v + ": must be remind or end").c_str());
             cfg.repeat_remind = v == "remind";
         }
+        else if (a == "--dup-calls") {
+            const std::string v = str(i);
+            if (v != "drop" && v != "keep") usage(("--dup-calls " + v + ": must be drop or keep").c_str());
+            cfg.dup_drop = v == "drop";
+        }
+        else if (a == "--tool-result-order") {
+            const std::string v = str(i);
+            if (v != "call" && v != "client") usage(("--tool-result-order " + v + ": must be call or client").c_str());
+            cfg.result_call_order = v == "call";
+        }
         else if (a == "--edit-tools") {
             const std::string v = str(i);
             cfg.edit_tools.clear();
@@ -2754,6 +2817,8 @@ int main(int argc, char** argv) {
         su.reply_repeat = "stop:" + std::to_string(cfg.rr_copies) + ":" + std::to_string(cfg.rr_bytes) + ":" +
                           std::to_string(cfg.rr_period);
     su.unedited = cfg.repeat_remind ? "remind" : "end";
+    su.dup_calls = cfg.dup_drop ? "drop" : "keep";
+    su.result_order = cfg.result_call_order ? "call" : "client";
     for (const std::string& t : cfg.edit_tools) su.edit_tools += (su.edit_tools.empty() ? "" : ",") + t;
     su.repeat = cfg.repeat == Config::Repeat::nudge || given.count("--repeat-turn-after")
                     ? repeat_name(cfg.repeat) + (":" + std::to_string(cfg.repeat_after)) : repeat_name(cfg.repeat);

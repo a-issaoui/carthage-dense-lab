@@ -1715,6 +1715,45 @@ def test_g636_the_task_sets_are_pluggable_and_the_held_out_set_is_always_checked
     assert e2e1.variant_hygiene(("selfcheck",), {"mine": lambda: held}) == []
 
 
+# ---------------------------------------------------------------- N5 G698 (a): the clause list before the first edit
+
+G698_ARM = "clauses,free,lessons,run,short,terse,validator"  # the `free` arm with `selfcheck` replaced
+
+
+def test_g698_clauses_is_a_task_blind_variant_that_adds_only_its_text(tmp_path):
+    assert "clauses" in e2e1.TASK_BLIND and e2e1.VARIANTS["clauses"] == e2e1.CLAUSES
+    one = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("clauses",))
+    base = e2e1.claude_cmd("claude", "p", tmp_path / "s.log")
+    assert one == [*base, "--append-system-prompt", e2e1.CLAUSES]  # no flag, permission or tool changes
+    assert e2e1.variant_env(("clauses",)) == {}
+    arm = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant(G698_ARM))
+    assert arm.count("--append-system-prompt") == 1
+    assert arm[-1] == " ".join([e2e1.CLAUSES, e2e1.LESSONS, e2e1.TERSE, e2e1.VALIDATOR])
+    assert e2e1.SELFCHECK not in arm[-1]
+    old = e2e1.claude_cmd("claude", "p", tmp_path / "s.log",
+                          e2e1.parse_variant(G698_ARM.replace("clauses", "selfcheck")))
+    assert arm[:-1] == old[:-1]  # against the arm it replaces, only the text differs
+    e2e1.refuse_task_names(e2e1.parse_variant(G698_ARM))  # both task sets, no refusal
+
+
+def test_g698_clauses_text_is_before_the_edit_general_and_asks_for_no_execution():
+    text = e2e1.CLAUSES
+    low = text.lower()
+    assert text.startswith("Before you edit any file") and "`input -> result`" in text
+    # the list is long text by design: it must say so, because `terse` (later in the same prompt) caps text
+    assert "exempt from every limit on text" in text and "one short sentence" in e2e1.TERSE
+    # what separates it from `selfcheck` (post-hoc, tested by execution): no verb that asks for a command or a test
+    # file, and the expected result comes from the specification, not from the code
+    for word in ("run", "check", "write", "execute", "verify", "assert"):
+        assert not e2e1.words_found(text, [word]), word
+    assert "never the one the code gives" in text
+    # every language (the user, 2026-11-20): nothing of one language or one test runner
+    for word in ("python", "python3", "docstring", "docstrings", "unittest", "pytest", ".py"):
+        assert word not in low, word
+    # prompt cost, a stated budget: 100 words, in the system prompt's shared prefix (the plan, section 3)
+    assert len(text.split()) <= 100
+
+
 def _ran(content):
     return "requires approval" not in content and "has been denied" not in content
 
@@ -1750,6 +1789,29 @@ def test_g635_the_clients_own_matcher_runs_read_only_git_and_denies_every_writin
         assert len(log.splitlines()) == 1 and not (repo / "o.txt").exists() and (repo / "made.py").exists()
         system = json.loads((work / "raw_turns.jsonl").read_text().splitlines()[0])["request"]["system"]
         prompt = " ".join(b.get("text", "") for b in system)
-        assert all(e2e1.VARIANTS[n] in prompt for n in e2e1.TASK_BLIND)
+        assert all(e2e1.VARIANTS[n] in prompt for n in e2e1.TASK_BLIND if n in variant)  # G698: `clauses` is not in NEW
     finally:
         e2e1.shutil.rmtree(work, ignore_errors=True)
+
+
+def test_g700_a_task_repository_is_the_same_in_every_run(tmp_path):
+    """The commit hash and the times of every working file are fixed, so `git log` and `ls -l` print the same text
+    in two runs of a task (N5 G700 b, c)."""
+    seen = []
+    for d in ("a", "b"):
+        repo = tmp_path / d / "repo"
+        repo.parent.mkdir()
+        e2e1.make_repo(repo, {**e2e1.FILES, "tests/test_x.py": "x = 1\n"})
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True).stdout
+        at = subprocess.run(["git", "show", "-s", "--format=%at:%ct", "HEAD"], cwd=repo, capture_output=True, text=True,
+                            check=True).stdout.strip()
+        assert at == f"{e2e1.REPO_TIME}:{e2e1.REPO_TIME}", at  # Codex: two commits in one second also agree
+        times = {str(p.relative_to(repo)): os.lstat(p).st_mtime for p in repo.rglob("*")
+                 if ".git" not in p.relative_to(repo).parts[:-1]}
+        assert {".git", "tests", "tests/test_x.py"} <= set(times) and set(times.values()) == {e2e1.REPO_TIME}, times
+        assert os.lstat(repo).st_mtime == e2e1.REPO_TIME
+        st = subprocess.run(["git", "status", "--short"], cwd=repo, capture_output=True, text=True, check=True).stdout
+        assert st == "", st  # the changed times are no change to git; its index lock moves .git's own time (G705 3)
+        assert all(os.lstat(repo / n).st_mtime == e2e1.REPO_TIME for n in times if n != ".git")
+        seen.append(head)
+    assert seen[0] == seen[1] and len(seen[0].strip()) == 40, seen

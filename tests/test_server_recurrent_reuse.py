@@ -229,7 +229,10 @@ def test_g621_thinking_off_renders_the_disabled_prompt_on_the_gpu_server(recurre
     reference rows' `--chat-template-kwargs {"enable_thinking":false}` did; the startup line names the setting."""
     su_req, n_req = counted(recurrent, tmp_path)
     su_off, n_off = counted(recurrent, tmp_path, "--thinking", "off", "--repeat-turn-unedited", "end",
-                            "--edit-tools", "Write,Patch")
+                            "--edit-tools", "Write,Patch", "--dup-calls", "keep", "--tool-result-order", "client")
+    assert (su_req["dup_calls"], su_off["dup_calls"]) == ("drop", "keep"), (su_req, su_off)  # N5 G695 a
+    # N5 G629: the tool-result order, the default and the override
+    assert (su_req["tool_result_order"], su_off["tool_result_order"]) == ("call", "client"), (su_req, su_off)
     # N5 G695: the no-edit rule and its tool set, the default and an override, named in the startup line
     assert (su_req["repeat_unedited"], su_req["edit_tools"]) == ("remind", "Edit,MultiEdit,NotebookEdit,Write"), su_req
     assert (su_off["repeat_unedited"], su_off["edit_tools"]) == ("end", "Patch,Write"), su_off

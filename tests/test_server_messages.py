@@ -2694,3 +2694,301 @@ def test_g532_repeat_turn_values_refused_by_name():
     out = _run_server("--help").stdout
     assert re.search(HELP_LINE.format(re.escape("--repeat-turn")), out, re.MULTILINE), out
     assert re.search(HELP_LINE.format(re.escape("--repeat-turn-after")), out, re.MULTILINE), out
+
+
+# ---------------------------------------------------------------- N5 G695 a: --dup-calls (a call written twice in one reply)
+# research/n5/plans/2026-11-20_g695a_dup_calls.md. A reply's call that is the call right before it again (the same
+# tool, the same input) is dropped, the first one wins; a copy after a different call is kept. The fake server
+# replies with the token ids of the text given; the mutant (CARTHAGE_TEST_FAULT dup_calls_anywhere) drops a copy
+# wherever it stands.
+DUP_OTHER_CMD = {"command": "python3 -c \"from ring import RingBuffer; print(RingBuffer(2).to_list())\"",
+                 "description": "Test RingBuffer"}
+DUP_A = LOOP_CALL
+DUP_B = call("Bash", DUP_OTHER_CMD)
+DUP_METRIC = "carthage_dup_calls_dropped_total"
+DUP_LOG = "duplicate tool calls dropped"
+
+
+def _dup_reply(s: "_Breaker", streamed: bool) -> tuple[list[dict[str, Any]], str, dict[str, int]]:
+    """One first request of the loop conversation: the reply's blocks (ids removed), stop_reason and usage."""
+    if streamed:
+        blocks, stop, usage = s.stream(loop_body(0))
+    else:
+        j = s.ask(loop_body(0))
+        blocks, stop, usage = j["content"], j["stop_reason"], j["usage"]
+    return _plain(blocks), stop, usage
+
+
+def _bash(cmd: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "tool_use", "name": "Bash", "input": cmd}
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+def test_g695a_a_call_written_twice_is_served_once(tmp_path, streamed):
+    """The recorded shape (54 of the 58 replies: one call, twice): the text and the first call are served, the copy
+    is no block; stop_reason stays tool_use, the block indexes stay contiguous (check_sequence), output_tokens is
+    what the model generated (the same as under keep), one counter step and one stderr line. No flag: drop is the
+    default. Under --dup-calls keep both calls are served and nothing is counted."""
+    reply = ids(QWEN25, "Checking the buffer.\n" + DUP_A + "\n" + DUP_A)
+    text = {"type": "text", "text": "Checking the buffer.\n"}
+    with _Breaker(tmp_path, [reply]) as s:
+        blocks, stop, usage = _dup_reply(s, streamed)
+        dropped = s.metric(DUP_METRIC)
+    keep_dir = tmp_path / "keep"
+    keep_dir.mkdir()
+    with _Breaker(keep_dir, [reply], "--dup-calls", "keep") as k:
+        kept, kstop, kusage = _dup_reply(k, streamed)
+        kdropped = k.metric(DUP_METRIC)
+    assert blocks == [text, _bash(LOOP_CMD)] and stop == "tool_use", blocks
+    assert kept == [text, _bash(LOOP_CMD), _bash(LOOP_CMD)] and kstop == "tool_use", kept
+    assert usage == kusage and usage["output_tokens"] > 0, (usage, kusage)
+    assert (dropped, kdropped) == (1, 0)
+    assert s.log.read_text().count(DUP_LOG) == 1 and DUP_LOG not in k.log.read_text()
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+def test_g695a_four_copies_are_one_call(tmp_path, streamed):
+    """The weekdays shape (2 recorded replies): one call written four times is one call, three dropped, one line."""
+    with _Breaker(tmp_path, [ids(QWEN25, "\n".join([DUP_A] * 4))]) as s:
+        blocks, stop, _ = _dup_reply(s, streamed)
+        assert blocks == [_bash(LOOP_CMD)] and stop == "tool_use", blocks
+        assert s.metric(DUP_METRIC) == 3
+    assert s.log.read_text().count(DUP_LOG) == 1
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+@pytest.mark.parametrize("mutant", ["", "dup_calls_anywhere"])
+def test_g695a_a_copy_after_a_different_call_is_kept(tmp_path, streamed, mutant):
+    """The guard (the rule's correctness bound): in A, B, A the second A runs after B, which may have changed what it
+    sees (a test, an edit, the test again), so all three are served. In A, A, B, A only the copy right after its
+    first occurrence goes. The mutant (a copy dropped wherever it stands) serves A, B for both."""
+    a, b = _bash(LOOP_CMD), _bash(DUP_OTHER_CMD)
+    replies = [ids(QWEN25, "\n".join(x)) for x in ((DUP_A, DUP_B, DUP_A), (DUP_A, DUP_A, DUP_B, DUP_A))]
+    with _Breaker(tmp_path, replies, fault=mutant) as s:
+        first, stop1, _ = _dup_reply(s, streamed)
+        after_first = s.metric(DUP_METRIC)
+        second, stop2, _ = _dup_reply(s, streamed)
+        total = s.metric(DUP_METRIC)
+    assert stop1 == stop2 == "tool_use"
+    if mutant:
+        assert first == second == [a, b] and (after_first, total) == (1, 3), (first, second, total)
+        return
+    assert first == [a, b, a] and after_first == 0, first
+    assert second == [a, b, a] and total == 1, second
+
+
+def test_g695a_a_copy_is_the_same_tool_and_the_same_input(tmp_path):
+    """What is compared is the block the client would get: the tool's name and the input as compact JSON in the
+    model's key order. Two spellings of one call (JSON whitespace) are one call; another command, or the same keys
+    in another order, is another call (kept: only an exact copy is dropped)."""
+    spaced = call("Bash", None, json.dumps({"name": "Bash", "arguments": LOOP_CMD}, indent=1))
+    turned = call("Bash", dict(reversed(list(LOOP_CMD.items()))))
+    assert spaced != DUP_A and turned != DUP_A
+    replies = [ids(QWEN25, x) for x in (DUP_A + "\n" + spaced, DUP_A + "\n" + DUP_B, DUP_A + "\n" + turned)]
+    with _Breaker(tmp_path, replies) as s:
+        got = [_dup_reply(s, False)[0] for _ in replies]
+        assert s.metric(DUP_METRIC) == 1
+    assert got[0] == [_bash(LOOP_CMD)], got[0]
+    assert got[1] == [_bash(LOOP_CMD), _bash(DUP_OTHER_CMD)], got[1]
+    assert got[2] == [_bash(LOOP_CMD), _bash(LOOP_CMD)], got[2]
+    assert [list(b["input"]) for b in got[2]] == [list(LOOP_CMD), list(LOOP_CMD)[::-1]], got[2]
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+def test_g695a_a_reply_without_a_copy_is_the_same_under_drop_and_keep(tmp_path, streamed):
+    """byte_identical where the rule does not act: text only, one call, two different calls, and a rejected reply
+    (two copies, then text: the whole tail is served as its raw text, nothing dropped or counted) give the same
+    blocks, stop_reason and usage under drop and keep, and the counter stays 0 on both."""
+    texts = ("Done.", "Checking.\n" + DUP_A, DUP_A + "\n" + DUP_B, DUP_A + "\n" + DUP_A + "\nand then prose")
+    replies = [ids(QWEN25, x) for x in texts]
+    runs = {}
+    for mode in ("drop", "keep"):
+        d = tmp_path / mode
+        d.mkdir()
+        with _Breaker(d, replies, "--dup-calls", mode) as s:
+            runs[mode] = [_dup_reply(s, streamed) for _ in replies]
+            assert s.metric(DUP_METRIC) == 0, mode
+        assert DUP_LOG not in s.log.read_text(), mode
+    assert runs["drop"] == runs["keep"], runs
+    if not streamed:  # Codex: the whole response body, not only its blocks (ids are random per reply)
+        def bare(x: Any) -> Any:
+            if isinstance(x, dict):
+                return {k: bare(v) for k, v in x.items() if k != "id"}
+            return [bare(v) for v in x] if isinstance(x, list) else x
+        whole = {}
+        for mode in ("drop", "keep"):
+            d = tmp_path / (mode + "_whole")
+            d.mkdir()
+            with _Breaker(d, replies, "--dup-calls", mode) as s:
+                whole[mode] = [bare(s.ask(loop_body(0))) for _ in replies]
+        assert whole["drop"] == whole["keep"], whole
+    assert [r[1] for r in runs["drop"]] == ["end_turn", "tool_use", "tool_use", "end_turn"], runs["drop"]
+    assert runs["drop"][3][0][0]["type"] == "text" and DUP_A in runs["drop"][3][0][0]["text"], runs["drop"][3]
+
+
+def test_g695a_the_repeat_check_sees_the_calls_the_client_was_sent(tmp_path):
+    """One algorithm for the writer and the repeat check (Job::reply_turn): the client holds the one call it was
+    sent, so the same doubled answer after it is a repeat of its history (counted under --repeat-turn count). Under
+    keep the client was sent two calls and returns two: a history of one call is not that answer."""
+    reply = ids(QWEN25, DUP_A + "\n" + DUP_A)
+    counted = {}
+    for mode in ("drop", "keep"):
+        d = tmp_path / mode
+        d.mkdir()
+        with _Breaker(d, [reply], "--repeat-turn", "count", "--dup-calls", mode) as s:
+            j = s.ask(loop_body(1))  # the history: one assistant turn of the one call, and its result
+            assert j["stop_reason"] == "tool_use" and len(j["content"]) == (1 if mode == "drop" else 2), j
+            counted[mode] = s.metric("carthage_repeat_turn_total")
+    assert counted == {"drop": 1, "keep": 0}, counted
+
+
+def test_g695a_values_refused_by_name():
+    base = ("--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
+    for bad in ("first", "DROP", ""):
+        r = _run_server("--dup-calls", bad, *base)
+        assert r.returncode == 2 and "--dup-calls" in r.stderr and "drop or keep" in r.stderr, (bad, r.stderr)
+    out = _run_server("--help").stdout
+    assert re.search(HELP_LINE.format(re.escape("--dup-calls")), out, re.MULTILINE), out
+
+
+# ---------------------------------------------------------------- N5 G629: tool results in call order
+
+ORDER_CALLS = 3
+
+
+def order_body(order: list[Any], asst: Any = None, lead: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """A task, one assistant message of ORDER_CALLS Bash calls, then one user message whose content follows `order`: an
+    int k is the result of call k (long and distinct, so two orders differ over many 64-row blocks), a str a text block,
+    a dict a block as given. `asst` replaces the assistant content, `lead` goes between the two messages."""
+    calls = [{"type": "tool_use", "id": f"toolu_{k:024x}", "name": "Bash", "input": {"command": f"cat f{k}.txt"}}
+             for k in range(ORDER_CALLS)]
+    content = [{"type": "tool_result", "tool_use_id": calls[o]["id"], "content": f"line of file {o}\n" * 60}
+               if isinstance(o, int) else {"type": "text", "text": o} if isinstance(o, str) else o for o in order]
+    ms = [{"role": "user", "content": [{"type": "text", "text": "Read the three files."}]},
+          {"role": "assistant", "content": calls if asst is None else asst}, *(lead or []),
+          {"role": "user", "content": content}]
+    return _bare(messages=ms, max_tokens=64)
+
+
+def _order_render(b: dict[str, Any], order: str | None = None) -> dict[str, Any]:
+    got = seam([dict({"op": "render", "template": template(QWEN25), "body": b},
+                     **({"tool_result_order": order} if order else {}))])[0]
+    assert "error" not in got, got
+    return got
+
+
+def test_g629_every_order_of_the_results_renders_the_call_order_prompt():
+    """The rule (native/anthropic_map.h result_order): whatever order the client returns the results of one assistant
+    message's calls in, the prompt is the one of the call order, text and ids; `client` keeps the order sent, and the
+    six orders are then six prompts. A message already in call order is not counted as reordered."""
+    import itertools
+    want = _order_render(order_body([0, 1, 2]), "client")
+    assert want["reordered"] == 0
+    seen = set()
+    for perm in itertools.permutations(range(ORDER_CALLS)):
+        b = order_body(list(perm))
+        got = _order_render(b)  # the default is call
+        assert got["text"] == want["text"] and got["context"] == want["context"], perm
+        assert ids(QWEN25, got["text"]) == ids(QWEN25, want["text"])
+        assert got["reordered"] == (perm != (0, 1, 2)), perm
+        assert _order_render(b, "call") == got
+        raw = _order_render(b, "client")
+        assert raw["reordered"] == 0 and (raw["text"] == want["text"]) == (perm == (0, 1, 2)), perm
+        seen.add(raw["text"])
+    assert len(seen) == 6
+
+
+def test_g629_a_failed_result_is_ordered_like_any_other():
+    """Codex round 2: a result with `is_error: true` is a result (a failed command among parallel calls is the common
+    case): the reversed pair renders as the call-order prompt and is counted."""
+    def res(k: int, err: bool) -> dict[str, Any]:
+        r = {"type": "tool_result", "tool_use_id": f"toolu_{k:024x}", "content": f"output of call {k}\n" * 20}
+        return {**r, "is_error": True} if err else r
+    want = _order_render(order_body([res(0, True), res(1, False)]), "client")
+    got = _order_render(order_body([res(1, False), res(0, True)]))
+    assert got["text"] == want["text"] and got["reordered"] == 1 and want["reordered"] == 0
+    assert _order_render(order_body([res(1, False), res(0, True)]), "client")["text"] != want["text"]
+
+
+def test_g629_text_blocks_keep_their_index_and_a_subset_of_the_calls_is_ordered():
+    """Only the positions the tool results occupy are permuted: text before, between and after them renders where the
+    client put it. Results for some of the calls only are ordered among themselves."""
+    got = _order_render(order_body(["a", 2, "b", 0, 1, "c"]))
+    assert got["reordered"] == 1
+    assert got["text"] == _order_render(order_body(["a", 0, "b", 1, 2, "c"]), "client")["text"]
+    sub = _order_render(order_body([2, 0, "next"]))
+    assert sub["reordered"] == 1 and sub["text"] == _order_render(order_body([0, 2, "next"]), "client")["text"]
+
+
+def _result(tid: str, text: str = "other\n") -> dict[str, Any]:
+    return {"type": "tool_result", "tool_use_id": tid, "content": text}
+
+
+def test_g629_an_unmatched_or_repeated_id_or_one_result_leaves_the_message_as_sent():
+    """All or nothing per message: one id that matches no call of the assistant message before it, an id two results
+    carry, an id two calls carry, a single result, an assistant message that is a string, or a user message between the
+    calls and the results leave the client's order. An empty system message between them (N5 G446) does not."""
+    twice = [{"type": "tool_use", "id": "toolu_" + "0" * 24, "name": "Bash", "input": {"command": f"cat f{k}.txt"}}
+             for k in range(2)] + [{"type": "tool_use", "id": "toolu_" + "1" * 24, "name": "Bash", "input": {"command": "ls"}}]
+    cases = {
+        "unmatched": order_body([2, _result("toolu_" + "f" * 24), 0]),
+        "repeated result": order_body([2, 0, _result(f"toolu_{2:024x}")]),
+        "repeated call": order_body([_result("toolu_" + "1" * 24), _result("toolu_" + "0" * 24)], asst=twice),
+        "single": order_body([2, "then"]),
+        "string assistant": order_body([2, 0], asst="I will read them."),
+        "user between": order_body([2, 0], lead=[{"role": "user", "content": [{"type": "text", "text": "wait"}]}]),
+        "first message": _bare(messages=order_body([2, 0])["messages"][2:], max_tokens=64),
+    }
+    for name, b in cases.items():
+        call, client = _order_render(b), _order_render(b, "client")
+        assert call["reordered"] == 0 and call["text"] == client["text"], name
+    b = order_body([2, 0], lead=[{"role": "system", "content": ""}])
+    assert _order_render(b)["reordered"] == 1
+    assert _order_render(b)["text"] == _order_render(order_body([0, 2]), "client")["text"]
+
+
+def test_g629_a_refusal_names_the_block_where_the_client_sent_it():
+    bad = dict(_result(f"toolu_{0:024x}"), is_error="yes")
+    for order in ("call", "client"):
+        got = seam([{"op": "render", "template": template(QWEN25), "body": order_body([2, bad]), "tool_result_order": order}])[0]
+        assert got["error"]["message"].startswith("messages.2.content.1.is_error"), got
+
+
+REORDERED = "carthage_tool_results_reordered_total"
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+def test_g629_two_orders_of_the_results_are_one_prompt_to_the_engine(tmp_path, streamed):
+    """The server, both routes: under call (the default) a request whose results arrive in another order reuses exactly
+    what the same request sent again reuses (the cached ids are its ids) and counts the same tokens; under client the
+    prompts part at the first result and the reuse stops there. The counter counts the messages put in order,
+    count_tokens included."""
+    done = ids(QWEN25, "Done.")
+    x, y = order_body([0, 1, 2, "next"]), order_body([2, 0, 1, "next"])
+    reused: dict[str, list[int]] = {}
+    total = 0
+    for order in (None, "call", "client"):
+        for second in (x, y):
+            d = tmp_path / f"{order}{second is y}"
+            d.mkdir()
+            flags = ("--tool-result-order", order) if order else ()
+            with _Breaker(d, [done], "--reuse", "64", *flags) as s:
+                total = prompt_of(s.ask(x)["usage"])
+                assert s.metric(REORDERED) == 0
+                assert s.tokens(second) == s.tokens(x) == total
+                u = s.stream(second)[2] if streamed else s.ask(second)["usage"]
+                assert prompt_of(u) == total, u
+                reused.setdefault(str(order), []).append(u["cache_read_input_tokens"])
+                assert s.metric(REORDERED) == (2 if second is y and order != "client" else 0), (order, second is y)
+    same = reused["call"][0]
+    assert same > 1000 and same == total // 64 * 64, (reused, total)
+    assert reused["None"] == reused["call"] == [same, same], reused
+    assert reused["client"][0] == same and reused["client"][1] < same - 1000, reused
+
+
+def test_g629_values_refused_by_name():
+    for bad in ("sorted", "CALL", ""):
+        r = _run_server("--tool-result-order", bad, "--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
+        assert r.returncode == 2 and "--tool-result-order" in r.stderr and "must be call or client" in r.stderr, (bad, r.stderr)
+    out = _run_server("--help").stdout
+    assert re.search(HELP_LINE.format(re.escape("--tool-result-order")), out, re.MULTILINE), out
