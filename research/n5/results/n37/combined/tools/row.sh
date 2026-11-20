@@ -7,7 +7,7 @@
 set -u
 N=$1; SUITE=$2; V=${3:-run,short,terse,validator,selfcheck,lessons}
 cd "$(dirname "$0")/../../../../../.." || exit 2
-S=research/n5/results/n37/combined
+S=${ROW_DIR:-research/n5/results/n37/combined}  # ROW_DIR: the results directory of a later experiment that reuses this script
 E2E=research/n5/results/claude_backend/e2e1/e2e1.py
 mkdir -p "$S"
 [ -e "$S/$N.json" ] && { echo "== $N exists: not run again" | tee -a "$S/queue.log"; exit 0; }
@@ -36,7 +36,7 @@ json.dump({"git_head": sh("git", "rev-parse", "HEAD"), "git_dirty_tracked": sh("
            "thp": open("/sys/kernel/mm/transparent_hugepage/enabled").read().strip(),
            "loadavg_start": open("/proc/loadavg").read().split()[:3]}, open(out, "w"), indent=1)
 PY
-W=/var/tmp/carthage-e2e/combined/$N
+W=/var/tmp/carthage-e2e/$(basename "$S")/$N
 stamp "start $N suite $SUITE variant $V lock_wait_s $waited server_sha $(sha256sum "$E2E1_SERVER" | cut -c1-12)"
 timeout --kill-after=60 16000 python3 tools/measuring_lock.py run -- python3 "$E2E" run --engine kat --suite "$SUITE" \
    --thinking off --variant "$V" --task-timeout 375 ${ROW_TASKS:+--tasks "$ROW_TASKS"} --work "$W" --out "$S/$N.run.json" > "$S/$N.log" 2>&1
