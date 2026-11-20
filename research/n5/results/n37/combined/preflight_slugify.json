@@ -1,0 +1,647 @@
+{
+ "format": "carthage-e2e1/1",
+ "engine": "kat",
+ "claude_version": "2.1.322 (Claude Code)",
+ "suite": "e2e2",
+ "suite_sha256": "7fdcc9deb60f53c41020826c460510a524f1d867194f3003ddcae06c6d30e857",
+ "variant": [
+  "lessons",
+  "run",
+  "selfcheck",
+  "short",
+  "terse",
+  "validator"
+ ],
+ "sandbox": "bwrap, own network namespace",
+ "score": {
+  "tasks": 1,
+  "passed": 1,
+  "completion_rate": 1.0,
+  "completion_ci95": [
+   0.207,
+   1.0
+  ],
+  "timeouts": 0,
+  "skipped": 0,
+  "wall_s": 39.7,
+  "successful_tasks_per_hour": 90.68,
+  "turns": 5,
+  "output_tokens": 618,
+  "prompt_tokens": 10098
+ },
+ "peak_vram_mib": 3584,
+ "task_timeout_s": 375.0,
+ "model_file": "kat-dev.cbin",
+ "model_bytes": 18772584960,
+ "model_sha256": "4c4535b47e43ed104d4d18dd113df0d803014d08c6fb6fbea267437473b8d3b5",
+ "model_digest": {
+  "sha256": "4c4535b47e43ed104d4d18dd113df0d803014d08c6fb6fbea267437473b8d3b5",
+  "of": "the .cbin blob",
+  "header_sha256": "7259955a57b0d96792065aa52bebcdd3346295a7de5b0334b8ec781b2756f4f1",
+  "verified": true,
+  "cache_key": [
+   "path",
+   "size",
+   "mtime_ns",
+   "ctime_ns",
+   "inode"
+  ],
+  "source": "cache: the converter's blob_sha256, verified against the blob by an earlier row"
+ },
+ "thinking": "off",
+ "system_prompt_sha256": "801269f0d6665b398610af937fe00449679ca1cad8dacc671a5cbfe6001d3f7c",
+ "pinned_date": "2026-11-14",
+ "server_cmd": [
+  "setpriv",
+  "--pdeathsig",
+  "TERM",
+  "/var/tmp/carthage-e2e/bin/carthage-server-fbe6db2c",
+  "--model-dir",
+  "/models/carthage-archive/models/KAT-Coder-V2.5-Dev",
+  "--api-key-file",
+  "<work>/key",
+  "--port",
+  "59703",
+  "--model-id",
+  "kat-coder-v2.5-dev",
+  "--model-alias",
+  "carthage",
+  "--rate-per-minute",
+  "0",
+  "--max-tokens-cap",
+  "4096",
+  "--cbin",
+  "/models/carthage-archive/cbin-kat-dev/kat-dev.cbin",
+  "--max-len",
+  "24576",
+  "--reuse",
+  "512",
+  "--no-warm",
+  "--messages-greedy",
+  "--thinking",
+  "off"
+ ],
+ "server_binary": "carthage-server-fbe6db2c",
+ "server_sha256": "6f84d97946013338e223942f03fed3fbeab3e2c45be857acaff951d64d0a7fdd",
+ "server_startup": {
+  "decision": "serving",
+  "stage": "post-load",
+  "reason": null,
+  "plan": null,
+  "preset": null,
+  "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a",
+  "cap_mib": 3600.0,
+  "cap_source": "VRAM_KILL_MB",
+  "slots": 1,
+  "max_len": 24576,
+  "lo_cache_mb": null,
+  "stream_layers": null,
+  "batch_piece": null,
+  "device_before_load_mib": 71.8,
+  "device_after_load_mib": 3583.8,
+  "engine_measured_mib": 3512.0,
+  "engine_predicted_mib": null,
+  "margin_mib": null,
+  "reserve_mib": 16.0,
+  "draft_tau": null,
+  "lookup": null,
+  "draft": null,
+  "draft_k": 0,
+  "spec_policy": null,
+  "reuse": "snapshot512",
+  "warm": false,
+  "warm_delay_ms": null,
+  "expert_cache_blocks": 1345,
+  "kv_mode": "elastic",
+  "kv_cap": 1024,
+  "thinking": "off",
+  "repeat_turn": "end"
+ },
+ "server_load_s": 54.2,
+ "server_shutdown": {
+  "kv_mode": "elastic",
+  "kv_cap": 3072,
+  "expert_cache_blocks": 1320,
+  "kv_growths": 2,
+  "kv_shrinks": 0,
+  "kv_evicted_blocks": 25
+ },
+ "server_rejection_lines": [],
+ "server_stderr_tail": [
+  "carthage: cudaMalloc granularity 2097152 B (measured)",
+  "carthage: grid snapshots: 6 x 65863680 B = 395182080 B (376.9 MiB) pinned host staging, 0 device bytes",
+  "carthage: cancel checkpoint: 65863680 B (62.8 MiB) pinned host, 0 device bytes",
+  "carthage: GEMV PF W4 grid 16: depth 1 taken (blocks per SM: needed 2, plain 4, PF 3)",
+  "carthage: GEMV W4 512 x 2048 (group 128): rule 7.17 us (timed)",
+  "carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)",
+  "carthage: GEMV W4 2048 x 4096 (group 128): rule 27.64 us (timed)",
+  "carthage: GEMV PF W4 grid 128: depth 1 declined (blocks per SM: needed 10, plain 4, PF 3)",
+  "carthage: GEMV W4 4096 x 2048 (group 128): ks4_pf1 27.70 us (timed)",
+  "carthage: GEMV PF W4 grid 7760: depth 1 declined (blocks per SM: needed 555, plain 4, PF 3)",
+  "carthage: GEMV W4 248320 x 2048 (group 128): rule 1463.30 us (timed)",
+  "carthage: GEMV PF W8 grid 16: depth 1 taken (blocks per SM: needed 2, plain 4, PF 2)",
+  "carthage: GEMV W8 512 x 2048 (group 128): rule 9.65 us (timed)",
+  "carthage: GEMV W4 512 x 2048 (group 128), 5-7 rows: rule 17.51 us (timed)",
+  "carthage: GEMV W4 2048 x 4096 (group 128), 5-7 rows: rule 49.36 us (timed)",
+  "carthage: GEMV W4 4096 x 2048 (group 128), 5-7 rows: rule 40.03 us (timed)",
+  "carthage: GEMV W4 248320 x 2048 (group 128), 5-7 rows: rule 1948.32 us (timed)",
+  "carthage: GEMV W8 512 x 2048 (group 128), 5-7 rows: rule 15.76 us (timed)",
+  "NE1: 1345 expert blocks (2143.6 MiB) resident over 6 layers",
+  "KV: elastic in steps of 1024 positions, 1345 expert blocks at 1024 positions, 1057 at 24576",
+  "carthage-server: reuse {\"reuse\": \"snapshot512\", \"warm\": false, \"warm_delay_ms\": null, \"grid\": 512, \"store_cap_bytes\": 3232175436, \"disk_prefix\": false}",
+  "carthage-server: startup {\"decision\": \"serving\", \"stage\": \"post-load\", \"reason\": null, \"plan\": null, \"preset\": null, \"gpu_uuid\": \"GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a\", \"cap_mib\": 3600.0, \"cap_source\": \"VRAM_KILL_MB\", \"slots\": 1, \"max_len\": 24576, \"lo_cache_mb\": null, \"stream_layers\": null, \"batch_piece\": null, \"device_before_load_mib\": 71.8, \"device_after_load_mib\": 3583.8, \"engine_measured_mib\": 3512.0, \"engine_predicted_mib\": null, \"margin_mib\": null, \"reserve_mib\": 16.0, \"draft_tau\": null, \"lookup\": null, \"draft\": null, \"draft_k\": 0, \"spec_policy\": null, \"reuse\": \"snapshot512\", \"warm\": false, \"warm_delay_ms\": null, \"expert_cache_blocks\": 1345, \"kv_mode\": \"elastic\", \"kv_cap\": 1024, \"thinking\": \"off\", \"repeat_turn\": \"end\"}",
+  "carthage-server: serving kat-coder-v2.5-dev on 127.0.0.1:59703 (native engine)",
+  "HG1: this GPU reports a kernel run-time limit; the HG1 spin is bounded by one layer's CPU-expert time (CARTHAGE_HG1=0 turns it off)",
+  "carthage-server: shutdown {\"kv_mode\": \"elastic\", \"kv_cap\": 3072, \"expert_cache_blocks\": 1320, \"kv_growths\": 2, \"kv_shrinks\": 0, \"kv_evicted_blocks\": 25}"
+ ],
+ "claude_flags": [
+  "claude",
+  "-p",
+  "<prompt>",
+  "--bare",
+  "--tools",
+  "Bash,Read,Edit",
+  "--output-format",
+  "json",
+  "--permission-mode",
+  "acceptEdits",
+  "--allowedTools",
+  "Read",
+  "Edit",
+  "Bash(ls:*)",
+  "Bash(cat:*)",
+  "Bash(head:*)",
+  "Bash(find:*)",
+  "Bash(grep:*)",
+  "Bash(tree:*)",
+  "Bash(git status:*)",
+  "Bash(git diff:*)",
+  "Bash(git ls-files:*)",
+  "Bash(python3 -m unittest:*)",
+  "Bash(python -m unittest:*)",
+  "Bash(pytest:*)",
+  "Bash(python3 -m pytest:*)",
+  "Bash(python -m pytest:*)",
+  "Bash(git -C . log:*)",
+  "Bash(git -C . show:*)",
+  "Bash(git -C . diff:*)",
+  "Bash(git -C . status:*)",
+  "Bash(git -C . blame:*)",
+  "Bash(git -C . rev-parse:*)",
+  "Bash(git -C /tmp/w log:*)",
+  "Bash(git -C /tmp/w show:*)",
+  "Bash(git -C /tmp/w diff:*)",
+  "Bash(git -C /tmp/w status:*)",
+  "Bash(git -C /tmp/w blame:*)",
+  "Bash(git -C /tmp/w rev-parse:*)",
+  "Bash(python3:*)",
+  "Bash(python:*)",
+  "--disallowedTools",
+  "Bash(git *--output*)",
+  "Bash(git *--ext-diff*)",
+  "Bash(git *--textconv*)",
+  "Bash(git -c *)",
+  "--system-prompt-snapshot",
+  "on",
+  "--no-session-persistence",
+  "--append-system-prompt",
+  "Lessons from earlier tasks:\n- L1: When code must match its docstrings, check every function and every clause (each return case, each exception type) against the code, also after the visible tests pass. Visible tests cover only part of the contract, and one function can hold several bugs.\n- L2: Keep the text the specification says to keep. Strip or normalise only what it says to strip: collapsing inner whitespace with split() and a join alters the data.\n- L3: Implement each rule as written. When your output differs from an example, locate the clause you broke instead of adjusting constants until that one example agrees, and never introduce a special case the specification does not name.\n- L4: A check that deliberately raises an exception exits non-zero: catch the exception inside the check and print the outcome. If one command gives the same result twice, follow it with an edit or with your final reply, never with that command again.\n- L5: Test boundary inputs for every stated range: zero, negative numbers, input with no items, exact multiples. Before you finish, list every rule that the task statement and the docstrings state (input ranges, inputs with nothing in them, boundary inputs, exception types, formatting details), check each rule with a quick test, and fix whatever fails. Do not trace code by hand or narrate your reasoning in prose: act with tools. Keep text between tool calls to one short sentence and the final answer to two sentences. Claude Code's Bash tool refuses two shapes of command before they execute: a quoted argument with a newline followed by # (so python3 -c code must have no # comments), and a { or } beside a quote character, heredocs included. Keep such code in a new .py file (Edit with an old_string of \"\" creates it) and execute that file with python3. pytest is not installed."
+ ],
+ "claude_env": {
+  "HOME": "<work>/home",
+  "CLAUDE_CONFIG_DIR": "<work>/home/.claude",
+  "TMPDIR": "<work>/home/tmp",
+  "ANTHROPIC_BASE_URL": "http://127.0.0.1:36749",
+  "ANTHROPIC_AUTH_TOKEN": "e2e1-dummy-loopback-key",
+  "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+  "DISABLE_TELEMETRY": "1",
+  "DISABLE_ERROR_REPORTING": "1",
+  "DISABLE_AUTOUPDATER": "1",
+  "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "35748",
+  "CLAUDE_CODE_FILE_READ_MAX_OUTPUT_TOKENS": "13377",
+  "BASH_MAX_OUTPUT_LENGTH": "13377",
+  "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+  "ANTHROPIC_MODEL": "carthage",
+  "ANTHROPIC_SMALL_FAST_MODEL": "carthage"
+ },
+ "proxy_requests": [
+  {
+   "task": "slugify",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "slugify",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "slugify",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "slugify",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "slugify",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  }
+ ],
+ "proxy_failures": [],
+ "tasks": [
+  {
+   "name": "slugify",
+   "prompt": "Implement slugify() in textutil.py as its docstring describes.",
+   "success": true,
+   "why": "hidden tests: 1 of 1 ran, 0 not passed",
+   "timeout": false,
+   "wall_s": 39.7,
+   "rc": 0,
+   "claude": {
+    "result": "Implemented `slugify()` in `textutil.py`. It lowercases the input, replaces every run of non-ASCII-letter/digit characters with a single `-`, and strips any leading/trailing `-`. All test cases pass including the docstring examples.",
+    "num_turns": 7,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 39356,
+    "duration_api_ms": 38737,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 3442,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 6656,
+     "output_tokens": 618,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "cat /tmp/w/textutil.py",
+        "description": "Read textutil.py"
+       }
+      },
+      {
+       "name": "Bash",
+       "input": {
+        "command": "ls /tmp/w/",
+        "description": "List files in directory"
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 1594,
+     "reused_metric_delta": 0,
+     "rejected": {},
+     "ttft_server_s": 7.483,
+     "usage_start": {
+      "input_tokens": 1594,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 7.507,
+     "getter_ok": true,
+     "output_tokens": 91,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 27.85,
+     "wall_s": 10.738,
+     "task": "slugify"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 3,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "def slugify(s):\n    \"\"\"A URL slug of s: lower case; every run of characters other than ASCII letters and digits becomes one '-';\n    no '-' at either end. slugify(\"Hello,  World!\") == \"hello-world\"; slugify(\"\") == \"\".\"\"\"\n    raise NotImplementedError"
+       },
+       {
+        "is_error": false,
+        "content": "textutil.py"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "ls /tmp/w/tests* /tmp/w/test* 2>/dev/null; find /tmp/w -name \"*.py\" -o -name \"*.txt\" -o -name \"*.md\" 2>/dev/null",
+        "description": "Find test files and other files"
+       }
+      },
+      {
+       "name": "Bash",
+       "input": {
+        "command": "cat /tmp/w/textutil.py",
+        "description": "Read textutil.py again to confirm"
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 1773,
+     "reused_metric_delta": 1536,
+     "rejected": {},
+     "ttft_server_s": 2.445,
+     "usage_start": {
+      "input_tokens": 237,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1536,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 2.45,
+     "getter_ok": true,
+     "output_tokens": 136,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 35.02,
+     "wall_s": 6.305,
+     "task": "slugify"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 5,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "(eval):1: no matches found: /tmp/w/tests*\n/tmp/w/textutil.py"
+       },
+       {
+        "is_error": false,
+        "content": "def slugify(s):\n    \"\"\"A URL slug of s: lower case; every run of characters other than ASCII letters and digits becomes one '-';\n    no '-' at either end. slugify(\"Hello,  World!\") == \"hello-world\"; slugify(\"\") == \"\".\"\"\"\n    raise NotImplementedError"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Edit",
+       "input": {
+        "replace_all": false,
+        "file_path": "/tmp/w/textutil.py",
+        "old_string": "def slugify(s):\n    \"\"\"A URL slug of s: lower case; every run of characters other than ASCII letters and digits becomes one '-';\n    no '-' at either end. slugify(\"Hello,  World!\") == \"hello-world\"; slugify(\"\") == \"\".\"\"\"\n    raise NotImplementedError",
+        "new_string": "import re\n\n\ndef slugify(s):\n    \"\"\"A URL slug of s: lower case; every run of characters other than ASCII letters and digits becomes one '-';\n    no '-' at either end. slugify(\"Hello,  World!\") == \"hello-world\"; slugify(\"\") == \"\".\"\"\"\n    s = s.lower()\n    s = re.sub(r'[^a-z0-9]+', '-', s)\n    return s.strip('-')"
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 2013,
+     "reused_metric_delta": 1536,
+     "rejected": {},
+     "ttft_server_s": 2.8,
+     "usage_start": {
+      "input_tokens": 477,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1536,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 2.805,
+     "getter_ok": true,
+     "output_tokens": 221,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 30.48,
+     "wall_s": 10.023,
+     "task": "slugify"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 7,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "The file /tmp/w/textutil.py has been updated successfully. (file state is current in your context \u2014 no need to Read it back)"
+       }
+      ]
+     },
+     "tool_uses": [
+      {
+       "name": "Bash",
+       "input": {
+        "command": "python3 -c \"\nfrom textutil import slugify\nprint(slugify('Hello,  World!'))\nprint(slugify(''))\nprint(slugify('---hello---'))\nprint(slugify('a--b'))\nprint(slugify('Hello-World_2024'))\nprint(slugify('123'))\nprint(slugify('   '))\n\"",
+        "description": "Test slugify implementation"
+       }
+      }
+     ],
+     "text": "",
+     "text_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "errors": [],
+     "prompt_tokens": 2281,
+     "reused_metric_delta": 1536,
+     "rejected": {},
+     "ttft_server_s": 3.532,
+     "usage_start": {
+      "input_tokens": 745,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1536,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 3.537,
+     "getter_ok": true,
+     "output_tokens": 119,
+     "stop_reason": "tool_use",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 32.92,
+     "wall_s": 7.122,
+     "task": "slugify"
+    },
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 9,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [
+       {
+        "is_error": false,
+        "content": "hello-world\n\nhello\na-b\nhello-world-2024\n123"
+       }
+      ]
+     },
+     "tool_uses": [],
+     "text": "Implemented `slugify()` in `textutil.py`. It lowercases the input, replaces every run of non-ASCII-letter/digit characters with a single `-`, and strips any leading/trailing `-`. All test cases pass including the docstring examples.",
+     "text_sha256": "9c8b0c4e4dbb17e4c676b191ba161ecda14e9cd010f821d8b98447ae3cc90f08",
+     "errors": [],
+     "prompt_tokens": 2437,
+     "reused_metric_delta": 2048,
+     "rejected": {},
+     "ttft_server_s": 2.724,
+     "usage_start": {
+      "input_tokens": 389,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2048,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 2.73,
+     "getter_ok": true,
+     "output_tokens": 51,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 29.42,
+     "wall_s": 4.429,
+     "task": "slugify"
+    }
+   ]
+  }
+ ],
+ "summary": [
+  {
+   "task": "slugify",
+   "success": true,
+   "why": "hidden tests: 1 of 1 ran, 0 not passed",
+   "timeout": false,
+   "wall_s": 39.7,
+   "turns": 5,
+   "claude_num_turns": 7,
+   "tool_calls": 6,
+   "tool_names": [
+    "Bash",
+    "Bash",
+    "Bash",
+    "Bash",
+    "Edit",
+    "Bash"
+   ],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    7.507,
+    2.45,
+    2.805,
+    3.537,
+    2.73
+   ],
+   "ttft_server_s": [
+    7.483,
+    2.445,
+    2.8,
+    3.532,
+    2.724
+   ],
+   "decode_tok_s": [
+    27.85,
+    35.02,
+    30.48,
+    32.92,
+    29.42
+   ],
+   "prompt_tokens": [
+    1594,
+    1773,
+    2013,
+    2281,
+    2437
+   ],
+   "cache_read": [
+    0,
+    1536,
+    1536,
+    1536,
+    2048
+   ],
+   "output_tokens": [
+    91,
+    136,
+    221,
+    119,
+    51
+   ],
+   "stop_reasons": [
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "tool_use",
+    "end_turn"
+   ],
+   "getter_ok": true
+  }
+ ]
+}
