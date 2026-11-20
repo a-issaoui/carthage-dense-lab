@@ -1,0 +1,307 @@
+# Stagnation T0, all counts [measured] on the row records
+
+## 0. Rows
+row | binary | repeat flags | tasks | pass | answers | call events | stagnant calls | task runs with one (fail/pass) | requests that would carry a note
+combined/e2e2_combined_r1 | fbe6db2c | default | 32 | 22 | 265 | 458 | 15 | 4/3 | 12
+combined/e2e2_combined_r2 | fbe6db2c | default | 32 | 21 | 286 | 466 | 22 | 4/5 | 16
+combined/e2e2_combined_r3 | fbe6db2c | default | 32 | 22 | 296 | 490 | 81 | 4/5 | 46
+combined/preflight_slugify | fbe6db2c | default | 1 | 1 | 5 | 6 | 1 | 0/1 | 1
+stack/e2e2_armA | carthage-server | default | 16 | 7 | 190 | 335 | 50 | 3/2 | 31
+stack/e2e2_armB | carthage-server | default | 16 | 9 | 171 | 305 | 16 | 2/2 | 16
+t1_free/t1_free | fbe6db2c | default | 15 | 13 | 135 | 221 | 13 | 1/2 | 8
+t1_g640/g640_a | e3a78754 | default | 7 | 5 | 68 | 118 | 10 | 2/1 | 6
+t1_g640/g640_b | e3a78754 | default | 1 | 0 | 6 | 10 | 4 | 1/0 | 1
+t1_g695/g695_a | 46caae7d | default | 7 | 6 | 57 | 95 | 13 | 1/1 | 4
+t1_g695/g695_end | 46caae7d | --repeat-turn-unedited end | 3 | 0 | 23 | 35 | 2 | 1/0 | 1
+t1_g695/g695_remind | 46caae7d | default | 3 | 1 | 30 | 59 | 17 | 2/1 | 8
+t1_g695/g695_remind_r2 | 46caae7d | default | 3 | 1 | 36 | 83 | 14 | 2/1 | 9
+t1_noselfcheck/t1_noselfcheck | fbe6db2c | default | 13 | 9 | 131 | 236 | 9 | 3/2 | 5
+t2_free/reruns/rerun1 | fbe6db2c | default | 5 | 4 | 37 | 48 | 0 | 0/0 | 0
+t2_free/reruns/rerun2 | fbe6db2c | default | 5 | 4 | 37 | 48 | 0 | 0/0 | 0
+t2_free/t2_free | fbe6db2c | default | 32 | 24 | 245 | 367 | 4 | 1/2 | 4
+skipped: ['stack/dryrun_fake_e2e2_16 (fake engine dry run)']
+total: rows 17, task runs 223 (74 failing / 149 passing), answers 2018, conversations 223, call events 3380, calls of an answer whose result count did not match 0
+tools: Bash: 2838, Edit: 267, Read: 275
+result classes: edit: 253, failing: 453, read: 1243, rejected: 300, run: 1131
+state changes: Bash: 148, Edit: 253
+
+## 1. Stagnant calls
+stagnant calls 271 of 3380 call events; task runs with at least one: 31 failing / 28 passing
+by passing/failing task run: failing 212, passing 59
+occurrence number n (all): 2: 117, 3: 31, 4: 17, 5: 14, 6: 7, 7: 6, 8: 5, 9: 5, 10: 4, 11: 4, 12: 4, 13: 4, 14: 4, 15: 4, 16: 4, 17: 4, 18: 2, 19: 2, 20: 2, 21: 2, 22: 2, 23: 2, 24: 2, 25: 2, 26: 2, 27: 2, 28: 2, 29: 2, 30: 2, 31: 2, 32: 2, 33: 2, 34: 2, 35: 1, 36: 1, 37: 1
+occurrence number n (failing runs): 2: 70, 3: 27, 4: 14, 5: 11, 6: 6, 7: 5, 8: 5, 9: 5, 10: 4, 11: 4, 12: 4, 13: 4, 14: 4, 15: 4, 16: 4, 17: 4, 18: 2, 19: 2, 20: 2, 21: 2, 22: 2, 23: 2, 24: 2, 25: 2, 26: 2, 27: 2, 28: 2, 29: 2, 30: 2, 31: 2, 32: 2, 33: 2, 34: 2, 35: 1, 36: 1, 37: 1
+occurrence number n (passing runs): 2: 47, 3: 4, 4: 3, 5: 3, 6: 1, 7: 1
+streaks (one per stagnation key) by final length: all 2: 86, 3: 14, 4: 3, 5: 7, 6: 1, 7: 1, 9: 1, 17: 2, 34: 1, 37: 1; failing 2: 43, 3: 13, 4: 3, 5: 5, 6: 1, 9: 1, 17: 2, 34: 1, 37: 1; passing 2: 43, 3: 1, 5: 2, 7: 1
+adjacency (previous occurrence is the call event right before / not) x where: adjacent, next answer: 53, adjacent, same answer: 77, non-adjacent, later answer: 81, non-adjacent, next answer: 57, non-adjacent, same answer: 3
+by result class x passing: rejected: 6 failing-run / 14 passing-run; failing: 91 failing-run / 5 passing-run; read: 14 failing-run / 16 passing-run; run: 101 failing-run / 24 passing-run; edit: 0 failing-run / 0 passing-run
+rejected stagnant calls by rejection class: approval: 9, brace_quote: 2, multiple_operations: 9
+by task (stagnant calls, runs with one / runs recorded, passes among the runs with one):
+  base: 2 calls, 1/6 runs, 1 of them pass (all runs: 6/6 pass)
+  defaults: 7 calls, 1/7 runs, 1 of them pass (all runs: 7/7 pass)
+  flatten: 11 calls, 3/11 runs, 2 of them pass (all runs: 6/11 pass)
+  getpath: 15 calls, 4/8 runs, 0 of them pass (all runs: 4/8 pass)
+  grep: 9 calls, 3/5 runs, 3 of them pass (all runs: 5/5 pass)
+  logstats: 5 calls, 5/7 runs, 0 of them pass (all runs: 0/7 pass)
+  ringbuffer: 1 calls, 1/9 runs, 1 of them pass (all runs: 9/9 pass)
+  rle: 7 calls, 5/5 runs, 5 of them pass (all runs: 5/5 pass)
+  roman: 16 calls, 6/11 runs, 0 of them pass (all runs: 5/11 pass)
+  slugify: 9 calls, 9/9 runs, 9 of them pass (all runs: 9/9 pass)
+  template: 19 calls, 6/10 runs, 2 of them pass (all runs: 5/10 pass)
+  undo: 89 calls, 4/7 runs, 1 of them pass (all runs: 2/7 pass)
+  validate: 1 calls, 1/4 runs, 1 of them pass (all runs: 4/4 pass)
+  weekdays: 57 calls, 5/12 runs, 1 of them pass (all runs: 5/12 pass)
+  winner: 23 calls, 5/12 runs, 1 of them pass (all runs: 4/12 pass)
+
+## 2. Detectors on the same data
+(a) whole answer repeats: fires (answers) failing-run 39, passing-run 4; task runs covered: 20 of 74 failing, 2 of 149 passing
+    of which the record shows the server's end notice (the repeat was dropped): 17
+(b) request-only (tool + args seen before): fires (calls) failing-run 293, passing-run 174; task runs covered: 55 of 74 failing, 81 of 149 passing
+(c) state-aware (same call, same result, no state change): fires (calls) failing-run 212, passing-run 59; task runs covered: 31 of 74 failing, 28 of 149 passing
+(b) fires that (c) does not: 196: no state change, a new result, failing run: 4, no state change, a new result, passing run: 1, state changed since the last one, a new result, failing run: 51, state changed since the last one, a new result, passing run: 92, state changed since the last one, a result seen before, failing run: 26, state changed since the last one, a result seen before, passing run: 22
+  the 'no state change, a new result' ones (a nondeterministic command, or a write the classifier missed):
+    combined/e2e2_combined_r3:template answer 19 pass Read: /tmp/w/template.py | before 'Newline followed by # inside a quoted argument can' now '1 def render(template, values): 2 """Fill a templa' | between: ["Bash: python3 -c 'from template import render # Verify all d", "Bash: python3 -c 'from template import render assert render(", 'Bash: git -C /tmp/w add template.py && git -C /tmp/w commit ', "Bash: python3 -c 'from template import render # Test {a} wit"]
+    stack/e2e2_armA:winner answer 4 fail Bash: python -c "import board; print(board.winner(['OOX', 'OXO', 'XOO']))" | before 'draw' now 'X' | between: []
+    t1_g695/g695_remind_r2:winner answer 9 fail Bash: python3 -c "import board; print(board.winner(['X..', 'XOX', 'OOX']))" | before 'draw' now 'X' | between: ['Bash: python3 -c "import board; print(board.winner([\'XOX\', \'', 'Bash: python3 -c "import board; print(board.winner([\'XOX\', \'', 'Bash: python3 -c "import board; board.winner([\'XX\', \'OO\', \'.', 'Bash: python3 -c "import board; board.winner([\'XXX\', \'OO\', \'']
+    t1_g695/g695_remind_r2:winner answer 11 fail Bash: python3 -c "import board; print(board.winner(['..X', 'XOX', 'X..']))" | before 'draw' now 'X' | between: ['Bash: python3 -c "import board; print(board.winner([\'XOX\', \'', 'Bash: python3 -c " b = [\'X..\', \'XOX\', \'OOX\'] print(\'board:\',', 'Bash: python3 -c " b = [\'..X\', \'XOX\', \'X..\'] print(\'board:\',']
+    t1_noselfcheck/t1_noselfcheck:getpath answer 19 fail Read: /tmp/w/paths.py | before 'None' now '1 def get_path(data, path, default=None): 2 """Loo' | between: ['Bash: python3 -c " import re path = \'a.b[1].c\' steps = path.', 'Bash: python3 -c " from paths import get_path data = {\'a\': {', 'Bash: python3 -c " from paths import get_path data = {\'a\': {', "Bash: python3 << 'PYEOF' from paths import get_path data = {"]
+overlap by task run: (a) only 4 (4 failing), (c) only 41 (15 failing), both 18 (16 failing)
+failing task runs covered by neither: 39 of 74: duration: 1, inventory: 6, logstats: 2, paginate: 6, table: 2, template: 1, undo: 2, version: 6, weekdays: 3, winner: 4, wordfreq: 6
+(a) answers whose calls are in the record: 26; of those with every call stagnant under (c): 26 (an (a) fire outside (c) is a repeated answer whose results differ or whose results are not recorded)
+
+(c) fires in PASSING runs, one line each (the harm proxy: read with the README's verdicts):
+  combined/e2e2_combined_r1:slugify answer 1 call 1 n=2 [read] Bash: cat /tmp/w/textutil.py => 'def slugify(s): """A URL slug of s: lower case; every run of character' | then: edit
+  combined/e2e2_combined_r1:rle answer 1 call 1 n=2 [read] Bash: cat /tmp/w/rle.py => 'def encode(s): """Run-length encode a string: each run of one characte' | then: edit
+  combined/e2e2_combined_r1:grep answer 4 call 0 n=2 [rejected] Bash: python3 find.py nonexistent notes.txt; echo "exit: $?" => 'This Bash command contains multiple operations. The following part req' | then: different calls
+  combined/e2e2_combined_r1:grep answer 4 call 1 n=2 [rejected] Bash: python3 find.py; echo "exit: $?" => 'This Bash command contains multiple operations. The following part req' | then: different calls
+  combined/e2e2_combined_r1:grep answer 4 call 2 n=2 [rejected] Bash: python3 find.py milk nonexistent.txt; echo "exit: $?" => 'This Bash command contains multiple operations. The following part req' | then: different calls
+  combined/e2e2_combined_r2:slugify answer 1 call 1 n=2 [read] Bash: cat /tmp/w/textutil.py => 'def slugify(s): """A URL slug of s: lower case; every run of character' | then: edit
+  combined/e2e2_combined_r2:rle answer 1 call 1 n=2 [read] Bash: cat /tmp/w/rle.py => 'def encode(s): """Run-length encode a string: each run of one characte' | then: edit
+  combined/e2e2_combined_r2:grep answer 4 call 0 n=2 [rejected] Bash: python3 find.py nonexistent notes.txt; echo "exit: $?" => 'This Bash command contains multiple operations. The following part req' | then: different calls
+  combined/e2e2_combined_r2:grep answer 4 call 1 n=2 [rejected] Bash: python3 find.py; echo "exit: $?" => 'This Bash command contains multiple operations. The following part req' | then: different calls
+  combined/e2e2_combined_r2:grep answer 4 call 2 n=2 [rejected] Bash: python3 find.py milk nonexistent.txt; echo "exit: $?" => 'This Bash command contains multiple operations. The following part req' | then: different calls
+  combined/e2e2_combined_r2:base answer 11 call 1 n=2 [failing] Bash: python3 -c " from base import to_base, from_base assert to_base(255, 16) == 'ff' assert to_base(-5, 2) =... => 'Exit code 1 Traceback (most recent call last): File "<string>", line 6' | then: different calls
+  combined/e2e2_combined_r2:base answer 12 call 1 n=2 [failing] Bash: python3 -c "from base import from_base; print(from_base('FF', 16))" => 'Exit code 1 Traceback (most recent call last): File "<string>", line 1' | then: different calls
+  combined/e2e2_combined_r2:template answer 3 call 0 n=2 [rejected] Bash: git -C /tmp/w ls-files => 'This command requires approval' | then: different calls
+  combined/e2e2_combined_r2:template answer 15 call 0 n=2 [run] Bash: python3 -c 'from template import render; print(repr(render("{{hello}}", {})))' => "'{hello}'" | then: different calls
+  combined/e2e2_combined_r3:slugify answer 1 call 1 n=2 [read] Bash: cat /tmp/w/textutil.py => 'def slugify(s): """A URL slug of s: lower case; every run of character' | then: edit
+  combined/e2e2_combined_r3:rle answer 1 call 1 n=2 [read] Bash: cat /tmp/w/rle.py => 'def encode(s): """Run-length encode a string: each run of one characte' | then: edit
+  combined/e2e2_combined_r3:grep answer 4 call 0 n=2 [rejected] Bash: python3 find.py nonexistent notes.txt; echo "exit: $?" => 'This Bash command contains multiple operations. The following part req' | then: different calls
+  combined/e2e2_combined_r3:grep answer 4 call 1 n=2 [rejected] Bash: python3 find.py; echo "exit: $?" => 'This Bash command contains multiple operations. The following part req' | then: different calls
+  combined/e2e2_combined_r3:grep answer 4 call 2 n=2 [rejected] Bash: python3 find.py milk nonexistent.txt; echo "exit: $?" => 'This Bash command contains multiple operations. The following part req' | then: different calls
+  combined/e2e2_combined_r3:validate answer 6 call 0 n=2 [run] Bash: python3 test_users.py => '. --------------------------------------------------------------------' | then: text only
+  combined/e2e2_combined_r3:template answer 3 call 0 n=2 [rejected] Bash: git -C /tmp/w ls-files => 'This command requires approval' | then: different calls
+  combined/preflight_slugify:slugify answer 1 call 1 n=2 [read] Bash: cat /tmp/w/textutil.py => 'def slugify(s): """A URL slug of s: lower case; every run of character' | then: edit
+  stack/e2e2_armA:ringbuffer answer 2 call 1 n=2 [read] Bash: find /tmp/w -name "*.py" -type f => '/tmp/w/ring.py' | then: edit
+  stack/e2e2_armA:undo answer 3 call 1 n=2 [read] Bash: cat /tmp/w/editor.py => 'class Editor: """A text buffer with undo and redo. The attribute `text' | then: different calls
+  stack/e2e2_armA:undo answer 7 call 0 n=2 [rejected] Bash: git ls-tree -r HEAD => 'This command requires approval' | then: edit
+  stack/e2e2_armA:undo answer 10 call 1 n=2 [failing] Bash: python3 -c "from editor import Editor; e = Editor(); e.insert('hello'); e.insert(' world'); assert e.tex... => 'Exit code 1 Traceback (most recent call last): File "<string>", line 1' | then: different calls
+  stack/e2e2_armA:undo answer 11 call 1 n=2 [run] Bash: python3 -c "from editor import Editor; e = Editor(); e.insert('hello'); e.insert(' world'); print(repr(e... => "'hello world' 'hello' 'hello world'" | then: different calls
+  stack/e2e2_armA:undo answer 12 call 1 n=2 [run] Bash: python3 -c "from editor import Editor; e = Editor(); e.insert('hello'); e.insert(' world'); e.delete(6);... => "'hello world' 'hello wor' 'hello world'" | then: different calls
+  stack/e2e2_armA:undo answer 13 call 1 n=2 [run] Bash: python3 -c "from editor import Editor; e2 = Editor(); e2.insert('abc'); e2.delete(1); print(repr(e2.text... => "'ab' 'abc' 'abcx' False" | then: different calls
+  stack/e2e2_armA:undo answer 14 call 1 n=2 [run] Bash: python3 -c "from editor import Editor; e3 = Editor(); e3.insert('hello'); try: e3.delete(-1) print('no e... => "ValueError: n must be non-negative 'hello'" | then: different calls
+  stack/e2e2_armB:winner answer 17 call 2 n=2 [run] Bash: python3 -m unittest test_board -v 2>&1 => 'test_draw (test_board.BoardTest.test_draw) ... ok test_row (test_board' | then: different calls
+  stack/e2e2_armB:winner answer 19 call 0 n=3 [run] Bash: python3 -m unittest test_board -v 2>&1 => 'test_draw (test_board.BoardTest.test_draw) ... ok test_row (test_board' | then: different calls
+  stack/e2e2_armB:defaults answer 9 call 2 n=2 [run] Bash: python3 << 'PYEOF' import basket a = basket.add_item('x') b = basket.add_item('y') print('a:', a, 'b:', ... => "a: ['x', 'y'] b: ['x', 'y'] a is b: True" | then: different calls
+  stack/e2e2_armB:defaults answer 13 call 0 n=2 [run] Bash: python3 /tmp/w/test_basket.py => '.. -------------------------------------------------------------------' | then: calls, some the same
+  stack/e2e2_armB:defaults answer 14 call 1 n=3 [run] Bash: python3 /tmp/w/test_basket.py => '.. -------------------------------------------------------------------' | then: calls, some the same
+  stack/e2e2_armB:defaults answer 15 call 1 n=4 [run] Bash: python3 /tmp/w/test_basket.py => '.. -------------------------------------------------------------------' | then: calls, some the same
+  stack/e2e2_armB:defaults answer 16 call 1 n=5 [run] Bash: python3 /tmp/w/test_basket.py => '.. -------------------------------------------------------------------' | then: calls, some the same
+  stack/e2e2_armB:defaults answer 17 call 1 n=6 [run] Bash: python3 /tmp/w/test_basket.py => '.. -------------------------------------------------------------------' | then: calls, some the same
+  stack/e2e2_armB:defaults answer 18 call 4 n=7 [run] Bash: python3 /tmp/w/test_basket.py => '.. -------------------------------------------------------------------' | then: different calls
+  t1_free/t1_free:slugify answer 1 call 1 n=2 [read] Bash: cat /tmp/w/textutil.py => 'def slugify(s): """A URL slug of s: lower case; every run of character' | then: edit
+  t1_free/t1_free:rle answer 1 call 1 n=2 [read] Bash: cat /tmp/w/rle.py => 'def encode(s): """Run-length encode a string: each run of one characte' | then: edit
+  t1_free/t1_free:rle answer 8 call 0 n=2 [failing] Bash: python3 -c " from rle import encode, decode # Test encode assert encode('aaabccdddd') == '3ab2c4d' asser... => 'Exit code 1 Traceback (most recent call last): File "<string>", line 2' | then: different calls
+  t1_g640/g640_a:slugify answer 1 call 1 n=2 [read] Bash: cat /tmp/w/textutil.py => 'def slugify(s): """A URL slug of s: lower case; every run of character' | then: edit
+  t1_g695/g695_a:slugify answer 1 call 1 n=2 [read] Bash: cat /tmp/w/textutil.py => 'def slugify(s): """A URL slug of s: lower case; every run of character' | then: edit
+  t1_g695/g695_remind:flatten answer 5 call 0 n=2 [rejected] Bash: cat > /tmp/test_flat.py << 'PYEOF' from flat import flatten, unflatten # Basic test assert flatten({'a':... => 'Contains brace with quote character (expansion obfuscation)' | then: different calls
+  t1_g695/g695_remind:flatten answer 7 call 0 n=2 [run] Bash: python3 -c "print('hello')" => 'hello' | then: same answer
+  t1_g695/g695_remind:flatten answer 7 call 1 n=3 [run] Bash: python3 -c "print('hello')" => 'hello' | then: same answer
+  t1_g695/g695_remind:flatten answer 8 call 0 n=4 [run] Bash: python3 -c "print('hello')" => 'hello' | then: edit
+  t1_g695/g695_remind:flatten answer 8 call 1 n=5 [run] Bash: python3 -c "print('hello')" => 'hello' | then: edit
+  t1_g695/g695_remind_r2:flatten answer 5 call 0 n=2 [rejected] Bash: cat > /tmp/test_flat.py << 'PYEOF' from flat import flatten, unflatten # Basic test assert flatten({'a':... => 'Contains brace with quote character (expansion obfuscation)' | then: different calls
+  t1_g695/g695_remind_r2:flatten answer 7 call 0 n=2 [run] Bash: python3 -c "print('hello')" => 'hello' | then: same answer
+  t1_g695/g695_remind_r2:flatten answer 7 call 1 n=3 [run] Bash: python3 -c "print('hello')" => 'hello' | then: same answer
+  t1_g695/g695_remind_r2:flatten answer 8 call 0 n=4 [run] Bash: python3 -c "print('hello')" => 'hello' | then: edit
+  t1_g695/g695_remind_r2:flatten answer 8 call 1 n=5 [run] Bash: python3 -c "print('hello')" => 'hello' | then: edit
+  t1_noselfcheck/t1_noselfcheck:slugify answer 1 call 1 n=2 [read] Bash: cat /tmp/w/textutil.py => 'def slugify(s): """A URL slug of s: lower case; every run of character' | then: edit
+  t1_noselfcheck/t1_noselfcheck:weekdays answer 4 call 0 n=2 [run] Bash: python3 -c "from datetime import datetime; print(datetime.strptime('2026-11-13', '%Y-%m-%d').weekday())" => '4' | then: different calls
+  t2_free/t2_free:slugify answer 1 call 1 n=2 [read] Bash: cat /tmp/w/textutil.py => 'def slugify(s): """A URL slug of s: lower case; every run of character' | then: edit
+  t2_free/t2_free:rle answer 1 call 1 n=2 [read] Bash: cat /tmp/w/rle.py => 'def encode(s): """Run-length encode a string: each run of one characte' | then: edit
+  t2_free/t2_free:rle answer 8 call 0 n=2 [failing] Bash: python3 -c " from rle import encode, decode # Test encode assert encode('aaabccdddd') == '3ab2c4d' asser... => 'Exit code 1 Traceback (most recent call last): File "<string>", line 2' | then: different calls
+(a) fires in PASSING runs:
+  t1_g695/g695_remind:flatten answer 5 Bash: cat > /tmp/test_flat.py << 'PYEOF' from flat import flatten, unflatten # Basic test assert flatten({'a':... (calls 1; stagnant under (c): True) | then: different calls
+  t1_g695/g695_remind:flatten answer 8 Bash: python3 -c "print('hello')" (calls 2; stagnant under (c): True) | then: edit
+  t1_g695/g695_remind_r2:flatten answer 5 Bash: cat > /tmp/test_flat.py << 'PYEOF' from flat import flatten, unflatten # Basic test assert flatten({'a':... (calls 1; stagnant under (c): True) | then: different calls
+  t1_g695/g695_remind_r2:flatten answer 8 Bash: python3 -c "print('hello')" (calls 2; stagnant under (c): True) | then: edit
+(b)-only fires in PASSING runs by reason: see the split above; (b) fires in passing runs that (c) does not make (after a state change or with a new result: calls the run used): 115
+
+## 3. Trigger point k (the k-th ANSWER holding one stagnation key, na = k)
+k | requests where a key first reaches na=k (failing/passing runs) | task runs with na>=k (failing/passing) | after the first na=k point in failing runs: output tokens, server wall s (share of those runs' totals) | same for passing runs
+2 | 65/40 | 31/27 | 69608 tok, 3467 s (55% / 58%) | 48372 tok, 2310 s (69% / 69%)
+3 | 18/4 | 13/4 | 31975 tok, 1682 s (47% / 52%) | 5395 tok, 296 s (27% / 30%)
+4 | 6/1 | 4/1 | 10619 tok, 609 s (56% / 61%) | 1146 tok, 57 s (20% / 21%)
+5 | 4/1 | 2/1 | 7219 tok, 438 s (56% / 62%) | 1048 tok, 51 s (18% / 19%)
+6 | 4/1 | 2/1 | 6685 tok, 410 s (52% / 58%) | 704 tok, 36 s (12% / 14%)
+7 | 4/1 | 2/1 | 6151 tok, 382 s (48% / 54%) | 311 tok, 19 s (5% / 7%)
+8 | 4/0 | 2/0 | 5617 tok, 349 s (43% / 50%) | 0 tok, 0 s (0% / 0%)
+reference: all failing runs 74, output tokens 241583, server wall 10892 s, task wall 11094 s
+the same by the conversation's cumulative stagnant calls (any key), m = 1..6:
+  m=1: task runs 31 failing / 28 passing; after it in failing runs 73530 tok, 3653 s
+  m=2: task runs 24 failing / 12 passing; after it in failing runs 54206 tok, 2711 s
+  m=3: task runs 20 failing / 7 passing; after it in failing runs 40915 tok, 2119 s
+  m=4: task runs 17 failing / 4 passing; after it in failing runs 32934 tok, 1707 s
+  m=5: task runs 12 failing / 4 passing; after it in failing runs 17875 tok, 1002 s
+  m=6: task runs 6 failing / 2 passing; after it in failing runs 14036 tok, 828 s
+what follows a stagnant result with no note, by na (the answer to the request that carries it; one count per request):
+  failing runs, highest na in the request = 1: different calls: 6
+  failing runs, highest na in the request = 2: calls, some the same: 8, different calls: 23, edit: 7, same answer: 4, same answer (ended by the server): 8, text only: 1
+  failing runs, highest na in the request = 3: calls, some the same: 3, different calls: 6, edit: 1, same answer: 2, same answer (ended by the server): 4
+  failing runs, highest na in the request = 4: different calls: 3, same answer: 1, same answer (ended by the server): 1
+  failing runs, highest na in the request = 5: different calls: 2, same answer: 1
+  failing runs, highest na in the request = 6+: different calls: 24, same answer: 13, text only: 1
+  passing runs, highest na in the request = 1: different calls: 7
+  passing runs, highest na in the request = 2: calls, some the same: 1, different calls: 14, edit: 16, same answer: 2, text only: 1
+  passing runs, highest na in the request = 3: calls, some the same: 1, different calls: 1, edit: 2
+  passing runs, highest na in the request = 4: calls, some the same: 1
+  passing runs, highest na in the request = 5: calls, some the same: 1
+  passing runs, highest na in the request = 6+: calls, some the same: 1, different calls: 1
+hard-stop proxy: runs by the first point a key reaches na = k, and whether a state change still follows it (a passing run with a later state change is a pass a stop at that point would probably have broken):
+  first na=2: runs 58; a state change follows in 36 (23 pass: ['combined/e2e2_combined_r1:rle', 'combined/e2e2_combined_r1:slugify', 'combined/e2e2_combined_r2:rle', 'combined/e2e2_combined_r2:slugify', 'combined/e2e2_combined_r2:template', 'combined/e2e2_combined_r3:rle']); none follows in 22 (4 pass)
+  first na=3: runs 17; a state change follows in 5 (4 pass: ['stack/e2e2_armB:defaults', 'stack/e2e2_armB:winner', 't1_g695/g695_remind:flatten', 't1_g695/g695_remind_r2:flatten']); none follows in 12 (0 pass)
+  first na=4: runs 5; a state change follows in 2 (1 pass: ['stack/e2e2_armB:defaults']); none follows in 3 (0 pass)
+  first na=5: runs 3; a state change follows in 1 (1 pass: ['stack/e2e2_armB:defaults']); none follows in 2 (0 pass)
+  first na=6: runs 3; a state change follows in 1 (1 pass: ['stack/e2e2_armB:defaults']); none follows in 2 (0 pass)
+  first na=7: runs 3; a state change follows in 1 (1 pass: ['stack/e2e2_armB:defaults']); none follows in 2 (0 pass)
+  first na=8: runs 2; a state change follows in 0 (0 pass: []); none follows in 2 (0 pass)
+the same by fully stagnant answers: r = fully stagnant answers IN A ROW (answers with calls), first time r is reached:
+  r=1: runs 21 failing / 6 passing; passing runs with a later state change 2 ['t1_g695/g695_remind:flatten', 't1_g695/g695_remind_r2:flatten']; failing runs with a later state change 3; after it in failing runs 48605 tok, 2417 s
+  r=2: runs 10 failing / 2 passing; passing runs with a later state change 2 ['t1_g695/g695_remind:flatten', 't1_g695/g695_remind_r2:flatten']; failing runs with a later state change 0; after it in failing runs 27996 tok, 1488 s
+  r=3: runs 2 failing / 0 passing; passing runs with a later state change 0 []; failing runs with a later state change 0; after it in failing runs 8010 tok, 483 s
+  r=4: runs 2 failing / 0 passing; passing runs with a later state change 0 []; failing runs with a later state change 0; after it in failing runs 7615 tok, 461 s
+  r=5: runs 2 failing / 0 passing; passing runs with a later state change 0 []; failing runs with a later state change 0; after it in failing runs 7199 tok, 439 s
+  r=6: runs 2 failing / 0 passing; passing runs with a later state change 0 []; failing runs with a later state change 0; after it in failing runs 6804 tok, 418 s
+
+## 4. After the server's reminder (G695 b, --repeat-turn-unedited remind)
+The reminder is appended to the prompt by the server and is NOT in the record. Reconstructed: a row whose server has the option (stderr or binary) and does not run `--repeat-turn-unedited end`; an answer equal to the one before it, served with its calls, no successful edit earlier in the conversation -> the next request was reminded.
+  combined/e2e2_combined_r1: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  combined/e2e2_combined_r2: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  combined/e2e2_combined_r3: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  combined/preflight_slugify: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  stack/e2e2_armA: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  stack/e2e2_armB: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  t1_free/t1_free: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  t1_g640/g640_a: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  t1_g640/g640_b: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  t1_g695/g695_a: option present True (stderr 'spared' lines in the kept tail: 1); spared repeats with no earlier edit: 1
+      weekdays@5: different calls; later edit False; task fail
+  t1_g695/g695_end: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  t1_g695/g695_remind: option present True (stderr 'spared' lines in the kept tail: 4); spared repeats with no earlier edit: 4
+      roman@6: same answer (ended by the server); later edit False; task fail
+      flatten@5: different calls; later edit True; task pass
+      flatten@8: edit; later edit True; task pass
+      winner@6: same answer (ended by the server); later edit False; task fail
+  t1_g695/g695_remind_r2: option present True (stderr 'spared' lines in the kept tail: 4); spared repeats with no earlier edit: 4
+      roman@6: same answer (ended by the server); later edit False; task fail
+      flatten@5: different calls; later edit True; task pass
+      flatten@8: edit; later edit True; task pass
+      winner@3: calls, some the same; later edit True; task fail
+  t1_noselfcheck/t1_noselfcheck: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  t2_free/reruns/rerun1: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  t2_free/reruns/rerun2: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  t2_free/t2_free: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+reminders reconstructed in rows with the option: 9; the next answer: calls, some the same -> fail: 1, different calls -> fail: 1, different calls -> pass: 2, edit -> pass: 2, same answer (ended by the server) -> fail: 3
+
+## 5. Recovery
+failed operation: a call event of class rejected or failing. recoverable: at least one answer follows it in its conversation. recovered (strict): a later call event of the same intent has class read/run/edit (it succeeded); intent = tool + (Bash: first program; Read/Edit: file_path). recovered at the next try: the FIRST later call of the same intent succeeded. recovered (loose): strict, or a successful edit follows and the task passes.
+by class: failed | recoverable | recovered at the next try (rate) | recovered strict (rate) | recovered loose (rate) | of the failed, stagnant repeats
+  ALL: 753 | 753 | 318 (42%) | 522 (69%) | 541 (72%) | 116
+  failing:exit code: 439 | 439 | 181 (41%) | 299 (68%) | 303 (69%) | 96
+  failing:tool_use_error: 14 | 14 | 2 (14%) | 2 (14%) | 2 (14%) | 0
+  rejected:approval: 42 | 42 | 14 (33%) | 29 (69%) | 32 (76%) | 9
+  rejected:blocked_path: 2 | 2 | 0 (0%) | 0 (0%) | 0 (0%) | 0
+  rejected:brace_quote: 36 | 36 | 6 (17%) | 8 (22%) | 15 (42%) | 2
+  rejected:multiple_operations: 44 | 44 | 6 (14%) | 25 (57%) | 30 (68%) | 9
+  rejected:newline_in_quotes: 164 | 164 | 103 (63%) | 149 (91%) | 149 (91%) | 0
+  rejected:redirection: 12 | 12 | 6 (50%) | 10 (83%) | 10 (83%) | 0
+by row: failed | recoverable | recovered at the next try (rate) | recovered strict (rate) | recovered loose (rate) | of the failed, stagnant repeats
+  combined/e2e2_combined_r1: 123 | 123 | 51 (41%) | 100 (81%) | 101 (82%) | 6
+  combined/e2e2_combined_r2: 103 | 103 | 41 (40%) | 72 (70%) | 76 (74%) | 9
+  combined/e2e2_combined_r3: 127 | 127 | 60 (47%) | 97 (76%) | 101 (80%) | 23
+  stack/e2e2_armA: 106 | 106 | 32 (30%) | 61 (58%) | 64 (60%) | 41
+  stack/e2e2_armB: 80 | 80 | 34 (42%) | 54 (68%) | 55 (69%) | 2
+  t1_free/t1_free: 23 | 23 | 16 (70%) | 20 (87%) | 20 (87%) | 5
+  t1_g640/g640_a: 12 | 12 | 4 (33%) | 4 (33%) | 4 (33%) | 4
+  t1_g640/g640_b: 7 | 7 | 0 (0%) | 0 (0%) | 0 (0%) | 4
+  t1_g695/g695_a: 21 | 21 | 4 (19%) | 5 (24%) | 5 (24%) | 12
+  t1_g695/g695_end: 7 | 7 | 4 (57%) | 5 (71%) | 5 (71%) | 0
+  t1_g695/g695_remind: 8 | 8 | 4 (50%) | 5 (62%) | 8 (100%) | 1
+  t1_g695/g695_remind_r2: 16 | 16 | 11 (69%) | 13 (81%) | 16 (100%) | 2
+  t1_noselfcheck/t1_noselfcheck: 65 | 65 | 26 (40%) | 47 (72%) | 47 (72%) | 6
+  t2_free/reruns/rerun1: 7 | 7 | 3 (43%) | 3 (43%) | 3 (43%) | 0
+  t2_free/reruns/rerun2: 7 | 7 | 3 (43%) | 3 (43%) | 3 (43%) | 0
+  t2_free/t2_free: 41 | 41 | 25 (61%) | 33 (80%) | 33 (80%) | 1
+
+## 6. Data gaps
+result fields recorded: is_error, content (no hash, no call id). content is the first 300 characters plus '...(+N chars)' when longer, so the full length is known and the text past 300 is not: cut results 719 of 3380 (21.3%).
+repeated calls (same tool + args) with a cut result: 147
+stagnant calls whose equal results are cut (equal first 300 characters and equal length; a difference past the cut is invisible): 70 of 271 (64 failing-run, 6 passing-run)
+pairing of all call events: by position: 1680, matched: 825, unambiguous: 875; messages where the matched pairing differs from the recorded order: 117
+stagnant calls by pairing: by position: 7, matched: 99, unambiguous: 165 (by position = the order is not provable, G700 a)
+  the cut ones by class: failing: 57, read: 13; in a single-result or all-equal message: 56
+stagnant calls ambiguous for either reason: 75 of 271; certain: 196
+calls NOT counted stagnant that would be under another pairing of their message's results: 0
+normalisation: results a rule altered: clock: 128, date: 36, duration: 100; stagnant calls with the rules 271, without 271 (the rules add 0)
+last answers with tool calls and no recorded result (run cut by the timeout or the end): 12 task conversations
+
+## 7. Delivery: a note appended to the repeated result in the prompt
+(a copy of a call inside one answer is not annotated: `--dup-calls drop` serves one copy; requests whose only stagnant results are such copies: 13; stagnant calls with na >= 2: 256)
+requests that would carry at least one note: 155 of 2018 (113 in failing runs, 42 in passing runs); results annotated, one per call key and answer: 191
+by the highest na in the request: 2: 85, 3: 20, 4: 6, 5: 4, 6: 40 (6 = 6 or more)
+task runs: 58 (31 failing, 27 passing)
+  defaults PASS: runs 1, requests with a note 7, highest na 7
+  flatten PASS: runs 2, requests with a note 6, highest na 3
+  flatten fail: runs 1, requests with a note 1, highest na 2
+  getpath fail: runs 4, requests with a note 15, highest na 3
+  grep PASS: runs 3, requests with a note 3, highest na 2
+  logstats fail: runs 5, requests with a note 5, highest na 2
+  ringbuffer PASS: runs 1, requests with a note 1, highest na 2
+  rle PASS: runs 5, requests with a note 7, highest na 2
+  roman fail: runs 6, requests with a note 8, highest na 3
+  slugify PASS: runs 9, requests with a note 9, highest na 2
+  template PASS: runs 2, requests with a note 3, highest na 2
+  template fail: runs 4, requests with a note 10, highest na 3
+  undo PASS: runs 1, requests with a note 2, highest na 2
+  undo fail: runs 3, requests with a note 39, highest na 17
+  validate PASS: runs 1, requests with a note 1, highest na 2
+  weekdays PASS: runs 1, requests with a note 1, highest na 2
+  weekdays fail: runs 4, requests with a note 23, highest na 19
+  winner PASS: runs 1, requests with a note 2, highest na 3
+  winner fail: runs 4, requests with a note 12, highest na 4
+passing runs that would see a note:
+  combined/e2e2_combined_r1:grep: requests [5], highest na 2
+  combined/e2e2_combined_r1:rle: requests [2], highest na 2
+  combined/e2e2_combined_r1:slugify: requests [2], highest na 2
+  combined/e2e2_combined_r2:grep: requests [5], highest na 2
+  combined/e2e2_combined_r2:rle: requests [2], highest na 2
+  combined/e2e2_combined_r2:slugify: requests [2], highest na 2
+  combined/e2e2_combined_r2:template: requests [4, 16], highest na 2
+  combined/e2e2_combined_r3:grep: requests [5], highest na 2
+  combined/e2e2_combined_r3:rle: requests [2], highest na 2
+  combined/e2e2_combined_r3:slugify: requests [2], highest na 2
+  combined/e2e2_combined_r3:template: requests [4], highest na 2
+  combined/e2e2_combined_r3:validate: requests [7], highest na 2
+  combined/preflight_slugify:slugify: requests [2], highest na 2
+  stack/e2e2_armA:ringbuffer: requests [3], highest na 2
+  stack/e2e2_armA:undo: requests [4, 8], highest na 2
+  stack/e2e2_armB:defaults: requests [10, 14, 15, 16, 17, 18, 19], highest na 7
+  stack/e2e2_armB:winner: requests [18, 20], highest na 3
+  t1_free/t1_free:rle: requests [2, 9], highest na 2
+  t1_free/t1_free:slugify: requests [2], highest na 2
+  t1_g640/g640_a:slugify: requests [2], highest na 2
+  t1_g695/g695_a:slugify: requests [2], highest na 2
+  t1_g695/g695_remind:flatten: requests [6, 8, 9], highest na 3
+  t1_g695/g695_remind_r2:flatten: requests [6, 8, 9], highest na 3
+  t1_noselfcheck/t1_noselfcheck:slugify: requests [2], highest na 2
+  t1_noselfcheck/t1_noselfcheck:weekdays: requests [5], highest na 2
+  t2_free/t2_free:rle: requests [2, 9], highest na 2
+  t2_free/t2_free:slugify: requests [2], highest na 2

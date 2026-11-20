@@ -304,6 +304,11 @@ def rejected_of(delta: dict[str, float]) -> dict[str, int]:
     return out
 
 
+def canon_sha256(obj: Any) -> str:
+    """sha256 of an object's canonical JSON: equal exactly for equal content, whatever its size."""
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
 def turn_record(t_req: float, status: int, frames: list, delta: dict[str, float], body: dict | None) -> dict:
     """One /v1/messages turn from its timed SSE frames and the server's metric deltas."""
     rec: dict[str, Any] = {"http_status": status}
@@ -314,8 +319,11 @@ def turn_record(t_req: float, status: int, frames: list, delta: dict[str, float]
             if isinstance(last.get("content"), list) else []
         rec["request"] = {"messages": len(msgs), "max_tokens": body.get("max_tokens"), "model": body.get("model"),
                           "tools": [t.get("name") for t in body.get("tools") or []],
-                          "tool_results": [{"is_error": bool(r.get("is_error")),
-                                            "content": snippet(r.get("content"))} for r in results]}
+                          "tool_results": [{"is_error": bool(r.get("is_error")), "id": r.get("tool_use_id"),
+                                            "sha256": canon_sha256(r.get("content")),  # of the whole result (G705)
+                                            "content": snippet(r.get("content"))} for r in results],
+                          # what the model is asked: two requests are equal exactly when these are (G705)
+                          "sha256": canon_sha256({k: body.get(k) for k in ("system", "messages", "tools")})}
     start = next(((t, d) for t, e, d in frames if e == "message_start"), None)
     mdelta = next(((t, d) for t, e, d in frames if e == "message_delta"), None)
     blocks: dict[int, dict] = {}

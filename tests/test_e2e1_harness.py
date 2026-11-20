@@ -117,7 +117,17 @@ def test_turn_record_timings_tools_and_getter_ok():
     assert r["text"] == "Listing." and r["stop_reason"] == "tool_use" and r["output_tokens"] == 21
     assert r["text_sha256"] == hashlib.sha256(b"Listing.").hexdigest()  # the whole answer, not the cut snippet
     assert r["getter_ok"] is True and r["reused_metric_delta"] == 1024 and r["prompt_tokens"] == 1124
-    assert r["request"]["tool_results"] == [{"is_error": True, "content": "a.py"}]
+    assert r["request"]["tool_results"] == [{"is_error": True, "id": "t", "content": "a.py",
+                                             "sha256": hashlib.sha256(b'"a.py"').hexdigest()}]
+    # G705: the request's hash moves with any byte the model is asked, also past a snippet's cut
+    long = dict(BODY, messages=[BODY["messages"][0], {"role": "user", "content": [
+        {"type": "tool_result", "tool_use_id": "t", "content": "x" * 5000 + "1"}]}])
+    r1 = e2e1.turn_record(0.1, 200, frames(), delta(), long)["request"]
+    long2 = json.loads(json.dumps(long).replace("x1", "x2"))
+    r2 = e2e1.turn_record(0.1, 200, frames(), delta(), long2)["request"]
+    assert r1["tool_results"][0]["content"] == r2["tool_results"][0]["content"]  # the snippets cannot tell
+    assert r1["tool_results"][0]["sha256"] != r2["tool_results"][0]["sha256"] and r1["sha256"] != r2["sha256"]
+    assert r1["sha256"] == e2e1.turn_record(0.1, 200, frames(), delta(), json.loads(json.dumps(long)))["request"]["sha256"]
     assert r["message_delta_usage_keys"] == ["output_tokens"]
 
 
