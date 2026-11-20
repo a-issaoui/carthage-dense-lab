@@ -2096,7 +2096,7 @@ class _Breaker:
     def __init__(self, tmp: Path, replies: list[list[int]], *extra: str, fault: str = "", max_len: int = 16384,
                  unedited: str | None = "end"):
         # unedited: --repeat-turn-unedited (N5 G695). The G532 tests' histories hold no edit and test the rule as G532
-        # defined it ("end"); G695's own tests pass "remind", or None for the server's default.
+        # defined it ("end"); G695's own tests pass "remind", G719's "hold", or None for the server's default (hold).
         if unedited is not None:
             extra += ("--repeat-turn-unedited", unedited)
         require_server()
@@ -2627,15 +2627,6 @@ def test_g695_the_configured_repeat_moves_both_ends(tmp_path):
         assert _g695_counts(s) == (2, 1, 1)
 
 
-def test_g695_remind_is_the_default(tmp_path):
-    """A server without the flags reminds. The startup line's fields (repeat_unedited, edit_tools) are printed by a
-    real engine's load only: tests/test_server_recurrent_reuse.py reads them, default and overridden."""
-    reply = ids(QWEN25, LOOP_CALL)
-    with _Breaker(tmp_path, [reply], unedited=None) as s:
-        assert [s.ask(loop_body(p))["stop_reason"] for p in (0, 1, 2)] == ["tool_use", "tool_use", "end_turn"]
-        assert _g695_counts(s) == (1, 1, 1)
-
-
 def test_g695_text_only_repeats_and_count_tokens(tmp_path):
     """Codex on the plan (#5): with no tool result in the history the reminder is still one user message at the tail;
     count_tokens counts the client's conversation as sent; the other modes never remind or spare."""
@@ -2678,13 +2669,263 @@ def test_g695_the_reminder_changes_only_the_tail_so_reuse_restores_the_prefix(tm
 
 def test_g695_values_refused_by_name():
     base = ("--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
-    for flag, bad, want in (("--repeat-turn-unedited", "nudge", "remind or end"), ("--edit-tools", "", "at least one"),
+    for flag, bad, want in (("--repeat-turn-unedited", "nudge", "hold, remind or end"), ("--edit-tools", "", "at least one"),
                             ("--edit-tools", "Edit,,Write", "at least one")):
         r = _run_server(flag, bad, *base)
         assert r.returncode == 2 and flag in r.stderr and want in r.stderr, (flag, bad, r.stderr)
     out = _run_server("--help").stdout
     for flag in ("--repeat-turn-unedited", "--edit-tools"):
         assert re.search(HELP_LINE.format(re.escape(flag)), out, re.MULTILINE), out
+
+
+# ---------------------------------------------------------------- N5 G719: --repeat-turn-unedited hold
+# research/n5/plans/2026-11-20_g719_no_end_before_edit.md (Revision 1's event table). While the history holds no
+# successful edit, an identical answer is served and the next request reminded, up to the cap H
+# (--repeat-turn-unedited-limit, default 5): the H-th identical answer in a row ends the turn with a text that says no
+# file was changed. The first reminder is G695's; every later one is one stable second text. After an edit: G532's
+# rule. remind and end are the servers before this change.
+LATER_TEXT = ("<system-reminder>The same answer was sent again and gave the same result. Do something different now: a "
+              "different command, a file change, or your final answer.</system-reminder>")
+
+
+def hold_end_text(h: int) -> str:
+    return f"The server ended this turn: the same answer was given {h} times in a row and no file was changed."
+
+
+def _g719_counts(s: "_Breaker") -> tuple[float, ...]:
+    """ended, spared, reminded (G695's three), then the reminders after the first and the turns ended at the cap."""
+    return _g695_counts(s) + tuple(s.metric("carthage_repeat_turn_" + n + "_total") for n in ("reminded_later", "ended_unedited"))
+
+
+def _g719_ask(s: "_Breaker", b: dict[str, Any], streamed: bool = False) -> tuple[list[dict[str, Any]], str, int]:
+    if streamed:
+        blocks, stop, usage = s.stream(b)
+    else:
+        j = s.ask(b)
+        blocks, stop, usage = j["content"], j["stop_reason"], j["usage"]
+    return blocks, stop, prompt_of(usage)
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+@pytest.mark.parametrize("mutant", ["", "edited_always"])
+def test_g719_before_any_edit_a_repeat_is_held_to_the_cap(tmp_path, streamed, mutant):
+    """The event table at N = 2, H = 5 (the defaults), no edit: answers 1 to 4 in a row are served whole (2 to 4
+    spared), the requests after answers 2, 3 and 4 carry one reminder as their last user text (G695's text first, the
+    second text after), and answer 5 ends the turn with the text that names the count and "no file was changed". The
+    mutant (every history counts as edited) ends at the second, as G532."""
+    reply = ids(QWEN25, LOOP_CALL)
+    with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--reuse", "512", unedited="hold", fault=mutant) as s:
+        stops, prompts, ends = [], [], []
+        for pairs in range(5):
+            blocks, stop, prompt = _g719_ask(s, loop_body(pairs), streamed)
+            stops.append(stop)
+            prompts.append(prompt)
+            if stop == "tool_use":
+                assert _plain(blocks) == [{"type": "tool_use", "name": "Bash", "input": LOOP_CMD}], blocks
+            else:
+                ends.append(blocks)
+        plain = [s.tokens(loop_body(p)) for p in range(5)]
+        want = plain[:2] + [s.tokens(with_text(loop_body(2), UNEDITED_TEXT))] + \
+            [s.tokens(with_text(loop_body(p), LATER_TEXT)) for p in (3, 4)]
+        other = s.tokens(with_text(loop_body(3), UNEDITED_TEXT))
+        counts = _g719_counts(s)
+    if mutant:
+        assert stops == ["tool_use"] + ["end_turn"] * 4 and prompts == plain and counts == (4, 0, 0, 0, 0), (stops, counts)
+        assert ends == [[{"type": "text", "text": REPEAT_END_TEXT}]] * 4, ends
+        return
+    assert stops == ["tool_use"] * 4 + ["end_turn"], stops
+    assert ends == [[{"type": "text", "text": hold_end_text(5)}]], ends
+    assert prompts == want and all(w > p for w, p in zip(want[2:], plain[2:], strict=True)), (prompts, want, plain)
+    assert other != want[3], other  # the two texts differ in tokens, so the counts above tell them apart
+    assert counts == (1, 3, 3, 2, 1), counts
+    log = s.log.read_text()
+    assert log.count("repeat turn spared") == 3 and log.count("repeat turn reminder") == 3, log
+    assert log.count("repeat turn ended") == 1 and "no file was changed" in log, log
+
+
+def test_g719_hold_is_the_default(tmp_path):
+    """A server without the flags holds, with the cap 5. The startup line's fields (repeat_unedited, edit_tools) are
+    printed by a real engine's load only: tests/test_server_recurrent_reuse.py reads them, default and overridden."""
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], unedited=None) as s:
+        stops = [s.ask(loop_body(p))["stop_reason"] for p in range(5)]
+        assert stops == ["tool_use"] * 4 + ["end_turn"], stops
+        assert _g719_counts(s) == (1, 3, 3, 2, 1)
+
+
+@pytest.mark.parametrize("flags, served, first", [
+    (("--repeat-turn-unedited-limit", "3"), 2, 2),
+    (("--repeat-turn-after", "3", "--repeat-turn-unedited-limit", "4"), 3, 3),
+    (("--repeat-turn-after", "3", "--repeat-turn-unedited-limit", "6"), 5, 3)])
+def test_g719_the_limit_and_the_repeat_move_the_cap(tmp_path, flags, served, first):
+    """The cap is --repeat-turn-unedited-limit H and the first reminder comes at --repeat-turn-after N: answers 1 to
+    H - 1 are served, the H-th ends (its text names H); the request whose history ends with exactly N identical
+    answers gets G695's text, each one after it the second text, none before."""
+    h = served + 1
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", *flags, unedited="hold") as s:
+        for pairs in range(h):
+            b = loop_body(pairs)
+            blocks, stop, prompt = _g719_ask(s, b)
+            text = None if pairs < first else UNEDITED_TEXT if pairs == first else LATER_TEXT
+            assert prompt == (s.tokens(with_text(b, text)) if text else s.tokens(b)), (pairs, text)
+            if pairs < served:
+                assert stop == "tool_use", (pairs, stop)
+            else:
+                assert (stop, blocks) == ("end_turn", [{"type": "text", "text": hold_end_text(h)}]), (pairs, blocks)
+        assert _g719_counts(s) == (1, h - first, h - first, h - first - 1, 1)
+
+
+@pytest.mark.parametrize("is_error", [False, True])
+def test_g719_after_an_edit_the_rule_is_g532s_and_a_failed_edit_is_no_edit(tmp_path, is_error):
+    """An edit succeeded (the table's right column): the second identical answer ends with G532's text, no reminder,
+    nothing spared. An Edit whose result is an error is no edit: the conversation is held to the cap."""
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", unedited="hold") as s:
+        seen = []
+        for pairs in range(5):
+            b = edit_body(pairs, is_error=is_error)
+            blocks, stop, prompt = _g719_ask(s, b)
+            seen.append((stop, prompt > s.tokens(b), blocks[-1].get("text")))
+        counts = _g719_counts(s)
+    if is_error:
+        assert [x[0] for x in seen] == ["tool_use"] * 4 + ["end_turn"] and seen[4][2] == hold_end_text(5), seen
+        assert [x[1] for x in seen] == [False, False, True, True, True] and counts == (1, 3, 3, 2, 1), (seen, counts)
+    else:
+        assert seen == [("tool_use", False, None)] + [("end_turn", False, REPEAT_END_TEXT)] * 4, seen
+        assert counts == (4, 0, 0, 0, 0), counts
+
+
+def test_g719_remind_and_end_are_the_servers_before_hold(tmp_path):
+    """The other two values, golden: remind serves the second identical answer, reminds with G695's one text on every
+    later request and ends from the third with G532's text; end ends from the second and never reminds. Neither counts
+    a later reminder or a turn ended at the cap."""
+    reply = ids(QWEN25, LOOP_CALL)
+    seen: dict[str, Any] = {}
+    for mode in ("remind", "end"):
+        d = tmp_path / mode
+        d.mkdir()
+        with _Breaker(d, [reply], "--repeat-turn", "end", unedited=mode) as s:
+            rows = []
+            for pairs in range(5):
+                b = loop_body(pairs)
+                blocks, stop, prompt = _g719_ask(s, b)
+                extra = "" if prompt == s.tokens(b) else "first" if prompt == s.tokens(with_text(b, UNEDITED_TEXT)) else "?"
+                rows.append((stop, extra, blocks[-1].get("text")))
+            seen[mode] = (rows, _g719_counts(s))
+    served, ended = ("tool_use", "", None), ("end_turn", "", REPEAT_END_TEXT)
+    assert seen["end"] == ([served] + [ended] * 4, (4, 0, 0, 0, 0)), seen["end"]
+    assert seen["remind"] == ([served, served] + [("end_turn", "first", REPEAT_END_TEXT)] * 3, (3, 1, 3, 0, 0)), seen["remind"]
+
+
+def test_g719_an_alternation_is_not_a_run(tmp_path):
+    """Documented limit (G707 / G721 own it): after the answers A, B, A, B nothing is reminded or ended. A next is no
+    repeat at all; B next is a first repeat (a run of 2), spared as any other."""
+    for n, text in enumerate((DUP_A, DUP_B)):
+        b = loop_body(4)
+        for i in (3, 7):  # pairs 2 and 4 are the other command
+            b["messages"][i]["content"][0]["input"] = DUP_OTHER_CMD
+        d = tmp_path / str(n)
+        d.mkdir()
+        with _Breaker(d, [ids(QWEN25, text)], "--repeat-turn", "end", unedited="hold") as s:
+            blocks, stop, prompt = _g719_ask(s, b)
+            assert stop == "tool_use" and prompt == s.tokens(b), (n, blocks)
+            assert _g719_counts(s) == ((0, 1, 0, 0, 0) if n else (0, 0, 0, 0, 0)), n
+
+
+def test_g719_text_only_repeats_count_tokens_and_the_other_modes(tmp_path):
+    """With no tool result in the history the reminder is still one user message at the tail and the capped answer
+    keeps its text before the notice; count_tokens counts the client's conversation as sent; a history that ends with
+    an assistant message is refused before any reminder (this route takes no prefill); count, nudge and off never
+    hold."""
+    done = ids(QWEN25, "Done.")
+    ms: list[dict[str, Any]] = [{"role": "user", "content": "Fix ring.py."}]
+    for _ in range(4):
+        ms += [{"role": "assistant", "content": [{"type": "text", "text": "Done."}]}, {"role": "user", "content": "Go on."}]
+    b = _bare(messages=ms, max_tokens=64)
+    with _Breaker(tmp_path, [done], "--repeat-turn", "end", unedited="hold") as s:
+        plain = s.tokens(b)
+        j = s.ask(b)
+        assert prompt_of(j["usage"]) == s.tokens(with_text(b, LATER_TEXT)) > plain, j["usage"]
+        assert j["stop_reason"] == "end_turn", j
+        assert j["content"] == [{"type": "text", "text": "Done."}, {"type": "text", "text": hold_end_text(5)}], j
+        assert s.tokens(b) == plain and _g719_counts(s) == (1, 0, 1, 1, 1)
+        r = post(s.url, dict(_bare(messages=ms[:-1], max_tokens=64), stream=False))
+        assert r.status_code == 400 and "prefill" in r.text, r.text
+        assert _g719_counts(s) == (1, 0, 1, 1, 1)
+    for mode in ("count", "nudge", "off"):
+        d = tmp_path / mode
+        d.mkdir()
+        with _Breaker(d, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", mode, unedited=None) as s:
+            for p in range(6):
+                assert s.ask(loop_body(p))["stop_reason"] == "tool_use", (mode, p)
+            assert _g719_counts(s) == (0, 0, 0, 0, 0), mode
+
+
+@pytest.mark.parametrize("mutant", ["", "nudge_at_start"])
+def test_g719_each_reminder_changes_only_the_tail_so_reuse_restores_the_prefix(tmp_path, mutant):
+    """Over the held loop (1 to 4 pairs) the server reuses as much as a count server where the previous prompt had no
+    reminder (pairs 2) and at most one --reuse block less where it had one (pairs 3, 4: the cached prompt's reminder is
+    not in the next request); the reminder as the first message (the mutant) reuses almost nothing."""
+    align = 64
+    reused: dict[str, list[int]] = {}
+    for action, un in (("count", "end"), ("end", "hold")):
+        d = tmp_path / action
+        d.mkdir()
+        with _Breaker(d, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", action, "--reuse", str(align), unedited=un,
+                      fault=mutant) as s:
+            reused[action] = [s.ask(loop_body(p))["usage"]["cache_read_input_tokens"] for p in (1, 2, 3, 4)]
+    c, e = reused["count"], reused["end"]
+    assert all(x > 1000 for x in c[1:]), c
+    ok = e[1] == c[1] and all(c[i] - align <= e[i] <= c[i] for i in (2, 3))
+    assert ok == (not mutant), reused
+
+
+def test_g719_the_prompt_before_a_reminder_is_a_token_prefix_of_the_next_request():
+    """Codex on the plan (#12), on token ids from the map binary's prompts: request k's prompt up to its reminder (the
+    client's conversation without the generation prefix) is a prefix of request k + 1's prompt, for the first reminder
+    and the later ones, so only the tail is prefilled again. The reminder is the request's last user text."""
+    def text(b: dict[str, Any]) -> str:
+        got = render(QWEN25, b)
+        assert "error" not in got, got
+        return got["text"]
+
+    def common(a: list[int], b: list[int]) -> int:
+        return next((i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), min(len(a), len(b)))
+
+    texts = {2: UNEDITED_TEXT, 3: LATER_TEXT, 4: LATER_TEXT}
+    gen = len(ids(QWEN25, "<|im_start|>assistant\n"))
+    for k in (2, 3):
+        mine = text(with_text(loop_body(k), texts[k]))
+        assert mine.endswith(texts[k] + "<|im_end|>\n<|im_start|>assistant\n"), mine[-300:]
+        base, cur, nxt = (ids(QWEN25, t) for t in (text(loop_body(k)), mine, text(with_text(loop_body(k + 1), texts[k + 1]))))
+        kept = common(base, cur)  # where the reminder's message starts
+        assert len(base) - gen <= kept < len(base), (k, kept, len(base))
+        assert nxt[:kept] == cur[:kept] and len(nxt) > len(cur), k
+
+
+def test_g719_flags_refused_by_name(tmp_path):
+    """--repeat-turn-unedited-limit is for hold under --repeat-turn end, and H must exceed N (never a silently ignored
+    flag); a nudge server's own N is not held to the cap."""
+    base = ("--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
+    lim = "--repeat-turn-unedited-limit"
+    for flags, want in (((lim, "4", "--repeat-turn-unedited", "remind"), "hold"),
+                        ((lim, "4", "--repeat-turn-unedited", "end"), "hold"),
+                        ((lim, "4", "--repeat-turn", "nudge"), "--repeat-turn end"),
+                        ((lim, "4", "--repeat-turn", "off"), "--repeat-turn end"),
+                        ((lim, "3", "--repeat-turn-after", "3"), "--repeat-turn-after"),
+                        (("--repeat-turn-after", "5"), "--repeat-turn-after"),  # the default cap 5 does not exceed 5
+                        ((lim, "2"), "out of range"), ((lim, "x"), "out of range")):
+        r = _run_server(*flags, *base)
+        assert r.returncode == 2 and lim in r.stderr and want in r.stderr, (flags, r.stderr)
+    # Codex code review 1: a cap whose history the 256-message bound refuses first; an explicit hold outside end
+    r = _run_server("--repeat-turn", "end", lim, "129", *base)
+    assert r.returncode == 2 and lim in r.stderr and "cannot be reached" in r.stderr, r.stderr
+    for mode in ("count", "nudge", "off"):
+        r = _run_server("--repeat-turn", mode, "--repeat-turn-unedited", "hold", *base)
+        assert r.returncode == 2 and "--repeat-turn-unedited hold is for --repeat-turn end" in r.stderr, (mode, r.stderr)
+    out = _run_server("--help").stdout
+    assert re.search(HELP_LINE.format(re.escape(lim)), out, re.MULTILINE), out
+    assert "hold" in out.split("--repeat-turn-unedited", 1)[1].split("\n  --", 1)[0], out
+    with _Breaker(tmp_path, [ids(QWEN25, "Done.")], "--repeat-turn", "nudge", "--repeat-turn-after", "6", unedited=None) as s:
+        assert s.metric("carthage_repeat_turn_ended_unedited_total") == 0
 
 
 def test_g532_repeat_turn_values_refused_by_name():
@@ -3708,7 +3949,7 @@ def test_g629_every_order_of_the_results_renders_the_call_order_prompt():
     seen = set()
     for perm in itertools.permutations(range(ORDER_CALLS)):
         b = order_body(list(perm))
-        got = _order_render(b)  # the default is call
+        got = _order_render(b)  # the seam's own default is call (the server's is client, G700 a)
         assert got["text"] == want["text"] and got["context"] == want["context"], perm
         assert ids(QWEN25, got["text"]) == ids(QWEN25, want["text"])
         assert got["reordered"] == (perm != (0, 1, 2)), perm
@@ -3780,10 +4021,10 @@ REORDERED = "carthage_tool_results_reordered_total"
 
 @pytest.mark.parametrize("streamed", [False, True])
 def test_g629_two_orders_of_the_results_are_one_prompt_to_the_engine(tmp_path, streamed):
-    """The server, both routes: under call (the default) a request whose results arrive in another order reuses exactly
-    what the same request sent again reuses (the cached ids are its ids) and counts the same tokens; under client the
-    prompts part at the first result and the reuse stops there. The counter counts the messages put in order,
-    count_tokens included."""
+    """The server, both routes: under call a request whose results arrive in another order reuses exactly what the
+    same request sent again reuses (the cached ids are its ids) and counts the same tokens; under client (the default
+    since G700 a: the task grep fails 7 of 7 runs in call order) the prompts part at the first result and the reuse
+    stops there. The counter counts the messages put in order, count_tokens included."""
     done = ids(QWEN25, "Done.")
     x, y = order_body([0, 1, 2, "next"]), order_body([2, 0, 1, "next"])
     reused: dict[str, list[int]] = {}
@@ -3800,11 +4041,12 @@ def test_g629_two_orders_of_the_results_are_one_prompt_to_the_engine(tmp_path, s
                 u = s.stream(second)[2] if streamed else s.ask(second)["usage"]
                 assert prompt_of(u) == total, u
                 reused.setdefault(str(order), []).append(u["cache_read_input_tokens"])
-                assert s.metric(REORDERED) == (2 if second is y and order != "client" else 0), (order, second is y)
+                assert s.metric(REORDERED) == (2 if second is y and order == "call" else 0), (order, second is y)
     same = reused["call"][0]
     assert same > 1000 and same == total // 64 * 64, (reused, total)
-    assert reused["None"] == reused["call"] == [same, same], reused
+    assert reused["call"] == [same, same], reused
     assert reused["client"][0] == same and reused["client"][1] < same - 1000, reused
+    assert reused["None"] == reused["client"], reused  # the default
 
 
 def test_g629_values_refused_by_name():

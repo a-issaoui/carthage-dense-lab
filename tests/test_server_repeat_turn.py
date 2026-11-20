@@ -157,3 +157,15 @@ def test_e_an_answer_cut_by_a_stream_overflow_is_not_a_completed_answer(tmp_path
                             args=("--max-len", "16384", "--max-tokens-cap", "16384", "--reply-repeat", "off"))  # the digits repeat (G640)
     assert len(out) == 2 and out[0]["text"] == out[1]["text"] and len(out[0]["text"]) == 12000, len(out)
     assert counted(metrics) == 1, metrics
+
+
+def test_f_every_repeat_family_is_written_at_zero_under_off(tmp_path):
+    """A stable scrape schema (N5 G719 adds two families): every repeat counter is present, a counter, and 0 on a
+    server started with --repeat-turn off, whatever the answers."""
+    _, metrics, err = serve(tmp_path, [[], []], ["Hi", "Hi"], args=("--max-len", "256", "--repeat-turn", "off"))
+    for name in ("carthage_repeat_turn_total", "carthage_repeat_turn_ended_total", "carthage_repeat_nudge_total",
+                 "carthage_repeat_turn_spared_total", "carthage_repeat_turn_reminded_total",
+                 "carthage_repeat_turn_reminded_later_total", "carthage_repeat_turn_ended_unedited_total"):
+        assert f"# TYPE {name} counter" in metrics, name
+        assert [ln for ln in metrics.splitlines() if ln.startswith(name + " ")] == [name + " 0.0"], name
+    assert LINE not in err

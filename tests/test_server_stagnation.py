@@ -17,7 +17,7 @@ from collections.abc import Sequence
 from typing import Any
 
 import pytest
-from test_server_messages import (HELP_LINE, IMAGE, LOOP_CALL, QWEN25, UNEDITED_TEXT, _bare, _Breaker, _run_server, ids,
+from test_server_messages import (HELP_LINE, IMAGE, LATER_TEXT, LOOP_CALL, QWEN25, UNEDITED_TEXT, _bare, _Breaker, _run_server, ids,
                                   loop_body, post, prompt_of, seam, template, with_text)
 
 NOTE = "[Same call and same result as before; no file was edited and no new command was run between them.]"
@@ -547,6 +547,27 @@ def test_g707_the_note_and_the_g695_reminder_in_their_fixed_order(tmp_path):
         assert s.metric("carthage_repeat_turn_reminded_total") == 1 and _levels(s) == (1.0, 0.0, 0.0)
     got = renders([both], None)[0]["text"]
     assert got.index(NOTE) < got.index(UNEDITED_TEXT) and got.endswith(UNEDITED_TEXT + "<|im_end|>\n" + GEN)
+
+
+def test_g707_the_notes_and_the_g719_reminders_in_their_fixed_order(tmp_path):
+    """--repeat-turn-unedited hold (N5 G719) with the note: every stagnant result keeps its note, the reminder (the
+    first text, then the later one) stays the request's last user text, and the turn ends at the cap H = 5, not
+    before. Each family is counted on its own."""
+    reply = ids(QWEN25, LOOP_CALL)
+    with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--stagnation-note", "on", unedited="hold") as s:
+        found = [[4, 0, 2], [6, 0, 3], [8, 0, 4]]
+        want = [loop_body(0), loop_body(1), with_text(noted(loop_body(2), found[:1]), UNEDITED_TEXT),
+                with_text(noted(loop_body(3), found[:2]), LATER_TEXT), with_text(noted(loop_body(4), found), LATER_TEXT)]
+        stops, prompts = [], []
+        for pairs in range(5):
+            j = s.ask(loop_body(pairs))
+            stops.append(j["stop_reason"])
+            prompts.append(prompt_of(j["usage"]))
+        assert stops == ["tool_use"] * 4 + ["end_turn"], stops
+        assert prompts == [s.tokens(w) for w in want], prompts
+        assert s.metric("carthage_repeat_turn_ended_unedited_total") == 1 and _levels(s) == (1.0, 1.0, 1.0)
+    got = renders([want[3]], None)[0]["text"]
+    assert got.index(NOTE) < got.index(LATER_TEXT) and got.endswith(LATER_TEXT + "<|im_end|>\n" + GEN)
 
 
 def test_g707_flag_values_refused_by_name():
