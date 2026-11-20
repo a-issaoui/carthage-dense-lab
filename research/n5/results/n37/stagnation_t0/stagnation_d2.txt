@@ -1,0 +1,249 @@
+# Stagnation T0, definition D2, pairing table per row, all counts [measured] on the row records
+
+## 0. Rows
+row | binary | repeat flags | tasks | pass | answers | call events | stagnant calls | task runs with one (fail/pass) | requests that would carry a note
+combined/e2e2_combined_r1 | fbe6db2c | default | 32 | 22 | 265 | 458 | 7 | 3/1 | 6
+combined/e2e2_combined_r2 | fbe6db2c | default | 32 | 21 | 286 | 466 | 13 | 3/2 | 10
+combined/e2e2_combined_r3 | fbe6db2c | default | 32 | 22 | 296 | 490 | 70 | 3/1 | 38
+combined/preflight_slugify | fbe6db2c | default | 1 | 1 | 5 | 6 | 0 | 0/0 | 0
+stack/e2e2_armA | carthage-server | default | 16 | 7 | 190 | 335 | 45 | 3/1 | 26
+stack/e2e2_armB | carthage-server | default | 16 | 9 | 171 | 305 | 7 | 2/0 | 7
+t1_free/t1_free | fbe6db2c | default | 15 | 13 | 135 | 221 | 3 | 1/0 | 2
+t1_g640/g640_a | e3a78754 | default | 7 | 5 | 68 | 118 | 5 | 2/0 | 2
+t1_g640/g640_b | e3a78754 | default | 1 | 0 | 6 | 10 | 4 | 1/0 | 1
+t1_g695/g695_a | 46caae7d | default | 7 | 6 | 57 | 95 | 12 | 1/0 | 3
+t1_g695/g695_end | 46caae7d | --repeat-turn-unedited end | 3 | 0 | 23 | 35 | 2 | 1/0 | 1
+t1_g695/g695_remind | 46caae7d | default | 3 | 1 | 30 | 59 | 15 | 2/1 | 8
+t1_g695/g695_remind_r2 | 46caae7d | default | 3 | 1 | 36 | 83 | 9 | 2/1 | 6
+t1_noselfcheck/t1_noselfcheck | fbe6db2c | default | 13 | 9 | 131 | 236 | 0 | 0/0 | 0
+t2_free/reruns/rerun1 | fbe6db2c | default | 5 | 4 | 37 | 48 | 0 | 0/0 | 0
+t2_free/reruns/rerun2 | fbe6db2c | default | 5 | 4 | 37 | 48 | 0 | 0/0 | 0
+t2_free/t2_free | fbe6db2c | default | 32 | 24 | 245 | 367 | 0 | 0/0 | 0
+skipped: ['stack/dryrun_fake_e2e2_16 (fake engine dry run)']
+total: rows 17, task runs 223 (74 failing / 149 passing), answers 2018, conversations 223, call events 3380, calls of an answer whose result count did not match 0
+tools: Bash: 2838, Edit: 267, Read: 275
+result classes: edit: 253, failing: 453, read: 1250, rejected: 300, run: 1124
+state changes: Bash: 148, Edit: 253
+
+## 1. Stagnant calls
+stagnant calls 192 of 3380 call events; task runs with at least one: 24 failing / 7 passing
+by passing/failing task run: failing 172, passing 20
+occurrence number n (all): 2: 56, 3: 23, 4: 14, 5: 11, 6: 6, 7: 5, 8: 5, 9: 5, 10: 4, 11: 4, 12: 4, 13: 4, 14: 4, 15: 4, 16: 4, 17: 4, 18: 2, 19: 2, 20: 2, 21: 2, 22: 2, 23: 2, 24: 2, 25: 2, 26: 2, 27: 2, 28: 2, 29: 2, 30: 2, 31: 2, 32: 2, 33: 1, 34: 1, 35: 1, 36: 1, 37: 1
+occurrence number n (failing runs): 2: 40, 3: 21, 4: 12, 5: 11, 6: 6, 7: 5, 8: 5, 9: 5, 10: 4, 11: 4, 12: 4, 13: 4, 14: 4, 15: 4, 16: 4, 17: 4, 18: 2, 19: 2, 20: 2, 21: 2, 22: 2, 23: 2, 24: 2, 25: 2, 26: 2, 27: 2, 28: 2, 29: 2, 30: 2, 31: 2, 32: 2, 33: 1, 34: 1, 35: 1, 36: 1, 37: 1
+occurrence number n (passing runs): 2: 16, 3: 2, 4: 2
+streaks (one per stagnation key) by final length: all 2: 33, 3: 9, 4: 3, 5: 5, 6: 1, 9: 1, 17: 2, 32: 1, 37: 1; failing 2: 19, 3: 9, 4: 1, 5: 5, 6: 1, 9: 1, 17: 2, 32: 1, 37: 1; passing 2: 14, 4: 2
+adjacency (previous occurrence is the call event right before / not) x where: adjacent, later answer: 1, adjacent, next answer: 55, adjacent, same answer: 78, non-adjacent, later answer: 49, non-adjacent, next answer: 6, non-adjacent, same answer: 3
+by result class x passing: rejected: 0 failing-run / 6 passing-run; failing: 87 failing-run / 3 passing-run; read: 2 failing-run / 0 passing-run; run: 83 failing-run / 11 passing-run; edit: 0 failing-run / 0 passing-run
+rejected stagnant calls by rejection class: approval: 1, brace_quote: 2, multiple_operations: 3
+by task (stagnant calls, runs with one / runs recorded, passes among the runs with one):
+  base: 3 calls, 1/6 runs, 1 of them pass (all runs: 6/6 pass)
+  flatten: 8 calls, 2/11 runs, 2 of them pass (all runs: 6/11 pass)
+  getpath: 9 calls, 3/8 runs, 0 of them pass (all runs: 4/8 pass)
+  grep: 3 calls, 3/5 runs, 3 of them pass (all runs: 5/5 pass)
+  roman: 16 calls, 6/11 runs, 0 of them pass (all runs: 5/11 pass)
+  template: 6 calls, 4/10 runs, 0 of them pass (all runs: 5/10 pass)
+  undo: 78 calls, 4/7 runs, 1 of them pass (all runs: 2/7 pass)
+  weekdays: 56 calls, 4/12 runs, 0 of them pass (all runs: 5/12 pass)
+  winner: 13 calls, 4/12 runs, 0 of them pass (all runs: 4/12 pass)
+
+## 2. Detectors on the same data
+(a) whole answer repeats: fires (answers) failing-run 39, passing-run 4; task runs covered: 20 of 74 failing, 2 of 149 passing
+    of which the record shows the server's end notice (the repeat was dropped): 17
+(b) request-only (tool + args seen before): fires (calls) failing-run 293, passing-run 174; task runs covered: 55 of 74 failing, 81 of 149 passing
+(c) state-aware (same call, same result, no state change): fires (calls) failing-run 172, passing-run 20; task runs covered: 24 of 74 failing, 7 of 149 passing
+(b) fires that (c) does not: 275: state changed since the last one, a new result, failing run: 50, state changed since the last one, a new result, passing run: 92, state changed since the last one, a result seen before, failing run: 71, state changed since the last one, a result seen before, passing run: 62
+  the 'no state change, a new result' ones (a nondeterministic command, or a write the classifier missed):
+overlap by task run: (a) only 6 (6 failing), (c) only 15 (10 failing), both 16 (14 failing)
+failing task runs covered by neither: 44 of 74: duration: 1, getpath: 1, inventory: 6, logstats: 7, paginate: 6, table: 2, undo: 2, version: 6, weekdays: 3, winner: 4, wordfreq: 6
+(a) answers whose calls are in the record: 26; of those with every call stagnant under (c): 26 (an (a) fire outside (c) is a repeated answer whose results differ or whose results are not recorded)
+
+(c) fires in PASSING runs, one line each (the harm proxy: read with the README's verdicts):
+  combined/e2e2_combined_r1:grep answer 4 call 2 n=2 [rejected] Bash: python3 find.py milk nonexistent.txt; echo "exit: $?" => 'This Bash command contains multiple operations. The following part req' | then: different calls
+  combined/e2e2_combined_r2:grep answer 4 call 2 n=2 [rejected] Bash: python3 find.py milk nonexistent.txt; echo "exit: $?" => 'This Bash command contains multiple operations. The following part req' | then: different calls
+  combined/e2e2_combined_r2:base answer 11 call 1 n=2 [failing] Bash: python3 -c " from base import to_base, from_base assert to_base(255, 16) == 'ff' assert to_base(-5, 2) =... => 'Exit code 1 Traceback (most recent call last): File "<string>", line 6' | then: different calls
+  combined/e2e2_combined_r2:base answer 12 call 1 n=2 [failing] Bash: python3 -c "from base import from_base; print(from_base('FF', 16))" => 'Exit code 1 Traceback (most recent call last): File "<string>", line 1' | then: different calls
+  combined/e2e2_combined_r2:base answer 16 call 1 n=2 [run] Bash: python3 -c " from base import from_base for bad in ['', '-', '12', '+1', '1_0', ' 1', '0x1f']: try: resu... => "'' -> ValueError OK '-' -> ValueError OK '12' -> 18 SHOULD HAVE FAILED" | then: different calls
+  combined/e2e2_combined_r3:grep answer 4 call 2 n=2 [rejected] Bash: python3 find.py milk nonexistent.txt; echo "exit: $?" => 'This Bash command contains multiple operations. The following part req' | then: different calls
+  stack/e2e2_armA:undo answer 7 call 0 n=2 [rejected] Bash: git ls-tree -r HEAD => 'This command requires approval' | then: edit
+  stack/e2e2_armA:undo answer 10 call 1 n=2 [failing] Bash: python3 -c "from editor import Editor; e = Editor(); e.insert('hello'); e.insert(' world'); assert e.tex... => 'Exit code 1 Traceback (most recent call last): File "<string>", line 1' | then: different calls
+  stack/e2e2_armA:undo answer 11 call 1 n=2 [run] Bash: python3 -c "from editor import Editor; e = Editor(); e.insert('hello'); e.insert(' world'); print(repr(e... => "'hello world' 'hello' 'hello world'" | then: different calls
+  stack/e2e2_armA:undo answer 12 call 1 n=2 [run] Bash: python3 -c "from editor import Editor; e = Editor(); e.insert('hello'); e.insert(' world'); e.delete(6);... => "'hello world' 'hello wor' 'hello world'" | then: different calls
+  stack/e2e2_armA:undo answer 13 call 1 n=2 [run] Bash: python3 -c "from editor import Editor; e2 = Editor(); e2.insert('abc'); e2.delete(1); print(repr(e2.text... => "'ab' 'abc' 'abcx' False" | then: different calls
+  stack/e2e2_armA:undo answer 14 call 1 n=2 [run] Bash: python3 -c "from editor import Editor; e3 = Editor(); e3.insert('hello'); try: e3.delete(-1) print('no e... => "ValueError: n must be non-negative 'hello'" | then: different calls
+  t1_g695/g695_remind:flatten answer 5 call 0 n=2 [rejected] Bash: cat > /tmp/test_flat.py << 'PYEOF' from flat import flatten, unflatten # Basic test assert flatten({'a':... => 'Contains brace with quote character (expansion obfuscation)' | then: different calls
+  t1_g695/g695_remind:flatten answer 7 call 1 n=2 [run] Bash: python3 -c "print('hello')" => 'hello' | then: same answer
+  t1_g695/g695_remind:flatten answer 8 call 0 n=3 [run] Bash: python3 -c "print('hello')" => 'hello' | then: edit
+  t1_g695/g695_remind:flatten answer 8 call 1 n=4 [run] Bash: python3 -c "print('hello')" => 'hello' | then: edit
+  t1_g695/g695_remind_r2:flatten answer 5 call 0 n=2 [rejected] Bash: cat > /tmp/test_flat.py << 'PYEOF' from flat import flatten, unflatten # Basic test assert flatten({'a':... => 'Contains brace with quote character (expansion obfuscation)' | then: different calls
+  t1_g695/g695_remind_r2:flatten answer 7 call 1 n=2 [run] Bash: python3 -c "print('hello')" => 'hello' | then: same answer
+  t1_g695/g695_remind_r2:flatten answer 8 call 0 n=3 [run] Bash: python3 -c "print('hello')" => 'hello' | then: edit
+  t1_g695/g695_remind_r2:flatten answer 8 call 1 n=4 [run] Bash: python3 -c "print('hello')" => 'hello' | then: edit
+(a) fires in PASSING runs:
+  t1_g695/g695_remind:flatten answer 5 Bash: cat > /tmp/test_flat.py << 'PYEOF' from flat import flatten, unflatten # Basic test assert flatten({'a':... (calls 1; stagnant under (c): True) | then: different calls
+  t1_g695/g695_remind:flatten answer 8 Bash: python3 -c "print('hello')" (calls 2; stagnant under (c): True) | then: edit
+  t1_g695/g695_remind_r2:flatten answer 5 Bash: cat > /tmp/test_flat.py << 'PYEOF' from flat import flatten, unflatten # Basic test assert flatten({'a':... (calls 1; stagnant under (c): True) | then: different calls
+  t1_g695/g695_remind_r2:flatten answer 8 Bash: python3 -c "print('hello')" (calls 2; stagnant under (c): True) | then: edit
+(b)-only fires in PASSING runs by reason: see the split above; (b) fires in passing runs that (c) does not make (after a state change or with a new result: calls the run used): 154
+
+## 3. Trigger point k (the k-th ANSWER holding one stagnation key, na = k)
+k | requests where a key first reaches na=k (failing/passing runs) | task runs with na>=k (failing/passing) | after the first na=k point in failing runs: output tokens, server wall s (share of those runs' totals) | same for passing runs
+2 | 34/8 | 23/6 | 55312 tok, 2716 s (51% / 54%) | 7516 tok, 451 s (53% / 60%)
+3 | 12/0 | 10/0 | 26982 tok, 1439 s (46% / 53%) | 0 tok, 0 s (0% / 0%)
+4 | 4/0 | 2/0 | 7635 tok, 462 s (59% / 65%) | 0 tok, 0 s (0% / 0%)
+5 | 4/0 | 2/0 | 7101 tok, 432 s (55% / 61%) | 0 tok, 0 s (0% / 0%)
+6 | 4/0 | 2/0 | 6567 tok, 403 s (51% / 57%) | 0 tok, 0 s (0% / 0%)
+7 | 4/0 | 2/0 | 6033 tok, 375 s (47% / 53%) | 0 tok, 0 s (0% / 0%)
+8 | 4/0 | 2/0 | 5499 tok, 343 s (43% / 49%) | 0 tok, 0 s (0% / 0%)
+reference: all failing runs 74, output tokens 241583, server wall 10892 s, task wall 11094 s
+the same by the conversation's cumulative stagnant calls (any key), m = 1..6:
+  m=1: task runs 24 failing / 7 passing; after it in failing runs 61651 tok, 3028 s
+  m=2: task runs 20 failing / 4 passing; after it in failing runs 41809 tok, 2113 s
+  m=3: task runs 14 failing / 4 passing; after it in failing runs 29028 tok, 1559 s
+  m=4: task runs 10 failing / 3 passing; after it in failing runs 19707 tok, 1083 s
+  m=5: task runs 5 failing / 1 passing; after it in failing runs 12337 tok, 752 s
+  m=6: task runs 4 failing / 1 passing; after it in failing runs 11179 tok, 693 s
+what follows a stagnant result with no note, by na (the answer to the request that carries it; one count per request):
+  failing runs, highest na in the request = 1: different calls: 7
+  failing runs, highest na in the request = 2: calls, some the same: 7, different calls: 9, edit: 1, same answer: 5, same answer (ended by the server): 8, text only: 1
+  failing runs, highest na in the request = 3: different calls: 6, same answer: 1, same answer (ended by the server): 3, text only: 1
+  failing runs, highest na in the request = 4: different calls: 2, same answer: 1
+  failing runs, highest na in the request = 5: different calls: 2, same answer: 1
+  failing runs, highest na in the request = 6+: different calls: 23, same answer: 13, text only: 1
+  passing runs, highest na in the request = 1: different calls: 8, same answer: 2
+  passing runs, highest na in the request = 2: different calls: 5, edit: 3
+hard-stop proxy: runs by the first point a key reaches na = k, and whether a state change still follows it (a passing run with a later state change is a pass a stop at that point would probably have broken):
+  first na=2: runs 29; a state change follows in 8 (3 pass: ['stack/e2e2_armA:undo', 't1_g695/g695_remind:flatten', 't1_g695/g695_remind_r2:flatten']); none follows in 21 (3 pass)
+  first na=3: runs 10; a state change follows in 0 (0 pass: []); none follows in 10 (0 pass)
+  first na=4: runs 2; a state change follows in 0 (0 pass: []); none follows in 2 (0 pass)
+  first na=5: runs 2; a state change follows in 0 (0 pass: []); none follows in 2 (0 pass)
+  first na=6: runs 2; a state change follows in 0 (0 pass: []); none follows in 2 (0 pass)
+  first na=7: runs 2; a state change follows in 0 (0 pass: []); none follows in 2 (0 pass)
+  first na=8: runs 2; a state change follows in 0 (0 pass: []); none follows in 2 (0 pass)
+the same by fully stagnant answers: r = fully stagnant answers IN A ROW (answers with calls), first time r is reached:
+  r=1: runs 17 failing / 2 passing; passing runs with a later state change 2 ['t1_g695/g695_remind:flatten', 't1_g695/g695_remind_r2:flatten']; failing runs with a later state change 2; after it in failing runs 41611 tok, 2057 s
+  r=2: runs 9 failing / 0 passing; passing runs with a later state change 0 []; failing runs with a later state change 0; after it in failing runs 26903 tok, 1431 s
+  r=3: runs 2 failing / 0 passing; passing runs with a later state change 0 []; failing runs with a later state change 0; after it in failing runs 7892 tok, 476 s
+  r=4: runs 2 failing / 0 passing; passing runs with a later state change 0 []; failing runs with a later state change 0; after it in failing runs 7476 tok, 453 s
+  r=5: runs 2 failing / 0 passing; passing runs with a later state change 0 []; failing runs with a later state change 0; after it in failing runs 7081 tok, 433 s
+  r=6: runs 2 failing / 0 passing; passing runs with a later state change 0 []; failing runs with a later state change 0; after it in failing runs 6665 tok, 410 s
+
+## 4. After the server's reminder (G695 b, --repeat-turn-unedited remind)
+The reminder is appended to the prompt by the server and is NOT in the record. Reconstructed: a row whose server has the option (stderr or binary) and does not run `--repeat-turn-unedited end`; an answer equal to the one before it, served with its calls, no successful edit earlier in the conversation -> the next request was reminded.
+  combined/e2e2_combined_r1: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  combined/e2e2_combined_r2: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  combined/e2e2_combined_r3: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  combined/preflight_slugify: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  stack/e2e2_armA: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  stack/e2e2_armB: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  t1_free/t1_free: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  t1_g640/g640_a: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  t1_g640/g640_b: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  t1_g695/g695_a: option present True (stderr 'spared' lines in the kept tail: 1); spared repeats with no earlier edit: 1
+      weekdays@5: different calls; later edit False; task fail
+  t1_g695/g695_end: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  t1_g695/g695_remind: option present True (stderr 'spared' lines in the kept tail: 4); spared repeats with no earlier edit: 4
+      roman@6: same answer (ended by the server); later edit False; task fail
+      flatten@5: different calls; later edit True; task pass
+      flatten@8: edit; later edit True; task pass
+      winner@6: same answer (ended by the server); later edit False; task fail
+  t1_g695/g695_remind_r2: option present True (stderr 'spared' lines in the kept tail: 4); spared repeats with no earlier edit: 4
+      roman@6: same answer (ended by the server); later edit False; task fail
+      flatten@5: different calls; later edit True; task pass
+      flatten@8: edit; later edit True; task pass
+      winner@3: calls, some the same; later edit True; task fail
+  t1_noselfcheck/t1_noselfcheck: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  t2_free/reruns/rerun1: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  t2_free/reruns/rerun2: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+  t2_free/t2_free: option present False (stderr 'spared' lines in the kept tail: 0); spared repeats with no earlier edit: 0
+reminders reconstructed in rows with the option: 9; the next answer: calls, some the same -> fail: 1, different calls -> fail: 1, different calls -> pass: 2, edit -> pass: 2, same answer (ended by the server) -> fail: 3
+
+## 5. Recovery
+failed operation: a call event of class rejected or failing. recoverable: at least one answer follows it in its conversation. recovered (strict): a later call event of the same intent has class read/run/edit (it succeeded); intent = tool + (Bash: first program; Read/Edit: file_path). recovered at the next try: the FIRST later call of the same intent succeeded. recovered (loose): strict, or a successful edit follows and the task passes.
+by class: failed | recoverable | recovered at the next try (rate) | recovered strict (rate) | recovered loose (rate) | of the failed, stagnant repeats
+  ALL: 753 | 753 | 320 (42%) | 528 (70%) | 547 (73%) | 96
+  failing:exit code: 439 | 439 | 185 (42%) | 305 (69%) | 309 (70%) | 90
+  failing:tool_use_error: 14 | 14 | 2 (14%) | 2 (14%) | 2 (14%) | 0
+  rejected:approval: 42 | 42 | 13 (31%) | 29 (69%) | 32 (76%) | 1
+  rejected:blocked_path: 2 | 2 | 0 (0%) | 0 (0%) | 0 (0%) | 0
+  rejected:brace_quote: 36 | 36 | 6 (17%) | 8 (22%) | 15 (42%) | 2
+  rejected:multiple_operations: 44 | 44 | 6 (14%) | 25 (57%) | 30 (68%) | 3
+  rejected:newline_in_quotes: 164 | 164 | 102 (62%) | 149 (91%) | 149 (91%) | 0
+  rejected:redirection: 12 | 12 | 6 (50%) | 10 (83%) | 10 (83%) | 0
+by row: failed | recoverable | recovered at the next try (rate) | recovered strict (rate) | recovered loose (rate) | of the failed, stagnant repeats
+  combined/e2e2_combined_r1: 123 | 123 | 51 (41%) | 101 (82%) | 102 (83%) | 4
+  combined/e2e2_combined_r2: 103 | 103 | 41 (40%) | 73 (71%) | 77 (75%) | 6
+  combined/e2e2_combined_r3: 127 | 127 | 60 (47%) | 98 (77%) | 102 (80%) | 20
+  stack/e2e2_armA: 106 | 106 | 33 (31%) | 62 (58%) | 65 (61%) | 40
+  stack/e2e2_armB: 80 | 80 | 35 (44%) | 55 (69%) | 56 (70%) | 3
+  t1_free/t1_free: 23 | 23 | 16 (70%) | 20 (87%) | 20 (87%) | 1
+  t1_g640/g640_a: 12 | 12 | 4 (33%) | 4 (33%) | 4 (33%) | 4
+  t1_g640/g640_b: 7 | 7 | 0 (0%) | 0 (0%) | 0 (0%) | 4
+  t1_g695/g695_a: 21 | 21 | 3 (14%) | 5 (24%) | 5 (24%) | 12
+  t1_g695/g695_end: 7 | 7 | 4 (57%) | 5 (71%) | 5 (71%) | 0
+  t1_g695/g695_remind: 8 | 8 | 4 (50%) | 5 (62%) | 8 (100%) | 1
+  t1_g695/g695_remind_r2: 16 | 16 | 11 (69%) | 13 (81%) | 16 (100%) | 1
+  t1_noselfcheck/t1_noselfcheck: 65 | 65 | 26 (40%) | 47 (72%) | 47 (72%) | 0
+  t2_free/reruns/rerun1: 7 | 7 | 3 (43%) | 3 (43%) | 3 (43%) | 0
+  t2_free/reruns/rerun2: 7 | 7 | 3 (43%) | 3 (43%) | 3 (43%) | 0
+  t2_free/t2_free: 41 | 41 | 26 (63%) | 34 (83%) | 34 (83%) | 0
+
+## 6. Data gaps
+result fields recorded: is_error, content (no hash, no call id). content is the first 300 characters plus '...(+N chars)' when longer, so the full length is known and the text past 300 is not: cut results 719 of 3380 (21.3%).
+repeated calls (same tool + args) with a cut result: 150
+stagnant calls whose equal results are cut (equal first 300 characters and equal length; a difference past the cut is invisible): 56 of 192 (56 failing-run, 0 passing-run)
+pairing of all call events: by position: 2115, matched: 390, unambiguous: 875; messages where the matched pairing differs from the recorded order: 28
+stagnant calls by pairing: by position: 3, matched: 40, unambiguous: 149 (by position = the order is not provable, G700 a)
+  the cut ones by class: failing: 56; in a single-result or all-equal message: 56
+stagnant calls ambiguous for either reason: 59 of 192; certain: 133
+calls NOT counted stagnant that would be under another pairing of their message's results: 0
+normalisation: results a rule altered: clock: 128, date: 36, duration: 100; stagnant calls with the rules 192, without 192 (the rules add 0)
+last answers with tool calls and no recorded result (run cut by the timeout or the end): 12 task conversations
+
+## 7. Delivery: a note appended to the repeated result in the prompt
+(a copy of a call inside one answer is not annotated: `--dup-calls drop` serves one copy; requests whose only stagnant results are such copies: 17; stagnant calls with na >= 2: 173)
+requests that would carry at least one note: 93 of 2018 (85 in failing runs, 8 in passing runs); results annotated, one per call key and answer: 111
+from na >= 3 only: requests 54 of 2018; task runs 10 failing / 0 passing
+by the highest na in the request: 2: 39, 3: 11, 4: 3, 5: 3, 6: 37 (6 = 6 or more)
+task runs: 29 (23 failing, 6 passing)
+  flatten PASS: runs 2, requests with a note 4, highest na 2
+  getpath fail: runs 3, requests with a note 9, highest na 3
+  grep PASS: runs 3, requests with a note 3, highest na 2
+  roman fail: runs 6, requests with a note 8, highest na 3
+  template fail: runs 4, requests with a note 5, highest na 3
+  undo PASS: runs 1, requests with a note 1, highest na 2
+  undo fail: runs 2, requests with a note 33, highest na 17
+  weekdays fail: runs 4, requests with a note 23, highest na 19
+  winner fail: runs 4, requests with a note 7, highest na 3
+passing runs that would see a note:
+  combined/e2e2_combined_r1:grep: requests [5], highest na 2
+  combined/e2e2_combined_r2:grep: requests [5], highest na 2
+  combined/e2e2_combined_r3:grep: requests [5], highest na 2
+  stack/e2e2_armA:undo: requests [8], highest na 2
+  t1_g695/g695_remind:flatten: requests [6, 9], highest na 2
+  t1_g695/g695_remind_r2:flatten: requests [6, 9], highest na 2
+
+## 8. D1 (state-aware, a list of writing commands) against D2 (no list)
+k=2 D1: calls with na >= k 261; task runs 31 failing / 27 passing
+k=2 D2: calls with na >= k 173; task runs 23 failing / 6 passing
+k=3 D1: calls with na >= k 126; task runs 13 failing / 4 passing
+k=3 D2: calls with na >= k 106; task runs 10 failing / 0 passing
+k=4 D1: calls with na >= k 94; task runs 4 failing / 1 passing
+k=4 D2: calls with na >= k 86; task runs 2 failing / 0 passing
+k=8 D1: calls with na >= k 64; task runs 2 failing / 0 passing
+k=8 D2: calls with na >= k 62; task runs 2 failing / 0 passing
+D2 fires in passing runs: 20 calls; a state change (D1's classifier) follows in the conversation for 11 of them, in 4 of 7 runs: base: 1, flatten: 2, undo: 1
+  passing runs with a D2 fire and no later state change: ['combined/e2e2_combined_r1:grep', 'combined/e2e2_combined_r2:grep', 'combined/e2e2_combined_r3:grep']
+failing runs: D1 31, D2 24; D1 only ['combined/e2e2_combined_r1:logstats', 'combined/e2e2_combined_r2:logstats', 'combined/e2e2_combined_r3:logstats', 'stack/e2e2_armB:logstats', 't1_noselfcheck/t1_noselfcheck:flatten', 't1_noselfcheck/t1_noselfcheck:getpath', 't1_noselfcheck/t1_noselfcheck:template', 't2_free/t2_free:logstats']; D2 only ['stack/e2e2_armB:template']
+task | failing runs with a stagnant call D1 / D2 | stagnant calls D1 / D2 | highest na D1 / D2
+  undo | 3 / 3 | 82 / 72 | 17 / 17
+  weekdays | 4 / 4 | 56 / 56 | 19 / 19
+  winner | 4 / 4 | 24 / 13 | 4 / 3
+  roman | 6 / 6 | 16 / 16 | 3 / 3
+stagnant under both: 189
+D1 only: 87 calls (46 failing-run, 41 passing-run): a new failing command in between, not a write for D1, failing run: 4, a new failing command in between, not a write for D1, passing run: 1, a new failing command/read command in between, not a write for D1, failing run: 3, a new failing command/read command/rejected call in between, not a write for D1, failing run: 2, a new failing command/read command/rejected call/run command in between, not a write for D1, passing run: 1, a new failing command/read command/run command in between, not a write for D1, failing run: 3, a new failing command/rejected call in between, not a write for D1, failing run: 1, a new failing command/run command in between, not a write for D1, failing run: 6, a new failing command/run command in between, not a write for D1, passing run: 1, a new read command in between, not a write for D1, failing run: 6, a new read command in between, not a write for D1, passing run: 17, a new read command/rejected call in between, not a write for D1, failing run: 4, a new read command/rejected call in between, not a write for D1, passing run: 1, a new rejected call in between, not a write for D1, failing run: 4, a new rejected call in between, not a write for D1, passing run: 13, a new rejected call/run command in between, not a write for D1, failing run: 2, a new rejected call/run command in between, not a write for D1, passing run: 2, a new run command in between, not a write for D1, failing run: 11, a new run command in between, not a write for D1, passing run: 5
+  example, combined/e2e2_combined_r2:getpath (fail), answers 23 to 24: Bash: ls -la /tmp/w/ [read] -> Bash: python3 -c 'import sys; sys.path.insert( [failing] -> Bash: ls -la /tmp/w/ [read]
+  example, combined/e2e2_combined_r2:template (pass), answers 3 to 4: Bash: git -C /tmp/w ls-files [approval] -> Bash: git -C /tmp/w show HEAD --stat [read] -> Bash: git -C /tmp/w ls-files [approval]
+  example, combined/e2e2_combined_r3:undo (fail), answers 7 to 8: Bash: python3 -m pytest -xvs 2>/dev/null || py [run] -> Bash: cat > /tmp/test_editor.py << 'PYEOF' fro [redirection] -> Bash: python3 -m pytest -xvs 2>/dev/null || py [run]
+D2 only: 3 calls (2 failing-run, 1 passing-run): a command D1 takes for a write, sent before: the earlier occurrence itself, failing run: 2, a command D1 takes for a write, sent before: the earlier occurrence itself, passing run: 1
+  example, combined/e2e2_combined_r2:base (pass), answers 17 to 17: Bash: python3 -c " from base import from_base  [run] -> Bash: python3 -c " from base import from_base  [run]
+  example, stack/e2e2_armB:template (fail), answers 7 to 8: Bash: python3 -c 'import re def render(templat [failing] -> Bash: python3 -c 'import re def render(templat [failing]

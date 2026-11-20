@@ -262,3 +262,95 @@ compares full results, not snippets, so the 26% snippet ambiguity does not exist
 
 A hard stop is revisited only with rows served without the `end` rule; record r (consecutive fully stagnant answers)
 in the T1 for that.
+
+## Addendum 1: the pairing table is now built per row
+
+Found by the coordinator: `stack/e2e2_armA` gave 50 or 49 stagnant calls depending on which rows were loaded.
+Cause: the co-occurrence table that pairs a result with its call (no call id in the records) was built over every
+loaded row, so a row's pairing depended on the other rows. It also imported wrong evidence: the same command returns
+another result in a row whose model edited the file differently (winner: `draw` in one run, `X` in another).
+
+Fix: the table is built from the row alone (`--pairing row`, the default). `--pairing all` reproduces the numbers of
+sections 1 to 7 above exactly (checked by diff; they are kept as first written). `stagnation.txt` is now the per-row
+output. What moves under D1:
+
+| Count | Pairing over all rows (sections 1 to 7) | Per row (`stagnation.txt`) |
+|---|---|---|
+| stagnant calls | 271 (212 failing-run, 59 passing-run) | 276 (216, 60) |
+| runs with one, failing / passing | 31 / 28 | 31 / 28 |
+| runs at k = 2, 3, 4, 8 | 31/27, 13/4, 4/1, 2/0 | the same |
+| tokens after k = 2 in failing runs | 69,608 | 70,345 |
+| requests with a note from k = 2 | 155 (7.7%) | 160 (7.9%) |
+| "new result with no state change" (visible mispairings) | 5 | 0 |
+| verdicts resting on a snippet | 70 | 72 |
+| stagnant calls paired by position | 7 | 9 |
+| stack/e2e2_armA, combined r3, g695_remind_r2, t1_noselfcheck | 50, 81, 14, 9 | 51, 82, 16, 10 |
+
+No conclusion changes. The per-row table has less evidence (390 calls matched against 825, the rest by position), but
+it removes all five visible mispairings.
+
+## Addendum 2: D2, a definition with no list of writing commands
+
+D2: call j is stagnant if an earlier call i of the conversation has the same tool, arguments and result, and between
+them there is no successful edit-tool call and no call outside {Read, Glob, Grep} whose (tool, arguments) appears for
+the first time after i. Any new Bash command makes the repeat legitimate. Run with `--definition d2`; output
+`stagnation_d2.txt` (sections 0 to 7 in the same form, section 8 = D1 against D2). Per-row pairing, all [measured].
+
+| | D1 | D2 |
+|---|---|---|
+| stagnant calls (failing-run / passing-run) | 276 (216 / 60) | 192 (172 / 20) |
+| runs with one, failing / passing | 31 / 28 | 24 / 7 |
+| runs at k = 2 | 31 / 27 | 23 / 6 |
+| runs at k = 3 | 13 / 4 | 10 / 0 |
+| runs at k = 4 | 4 / 1 | 2 / 0 |
+| runs at k = 8 | 2 / 0 | 2 / 0 |
+| tokens after k = 2 in failing runs | 70,345 (29.1%) | 55,312 (22.9%) |
+| tokens after k = 3 in failing runs | 31,975 (13.2%) | 26,982 (11.2%) |
+| requests with a note from k = 2 | 160 of 2,018 (7.9%) | 93 (4.6%): 85 failing-run, 8 passing-run |
+| requests with a note from k = 3 | 70 (3.5%) | 54 (2.7%), all in failing runs |
+| verdicts resting on a snippet | 72 | 56 of 192 (all failing-run) |
+| paired by position | 9 | 3 |
+
+Harm proxy for D2: 20 fires in 7 passing runs. A state change follows 11 of them, in 4 runs: flatten (both reminder
+rows), base (combined r2), undo (stack armA). The 3 others are grep in the three combined rows (rejected calls resent
+once, no later change). At k = 3 no passing run is touched; in the hard-stop proxy no run of either kind changes state
+after its first k = 3 point (10 runs).
+
+Failing runs: D1 catches 8 that D2 misses: logstats 5 (combined r1, r2, r3, stack armB, t2_free) and t1_noselfcheck
+flatten, getpath, template. D2 catches 1 that D1 misses (stack armB template).
+
+| Task (failing runs) | Runs D1 / D2 | Stagnant calls D1 / D2 | Highest k D1 / D2 |
+|---|---|---|---|
+| undo | 3 / 3 | 82 / 72 | 17 / 17 |
+| weekdays | 4 / 4 | 56 / 56 | 19 / 19 |
+| winner | 4 / 4 | 24 / 13 | 4 / 3 |
+| roman | 6 / 6 | 16 / 16 | 3 / 3 |
+
+Call by call: 189 stagnant under both, 87 under D1 only (46 failing-run, 41 passing-run), 3 under D2 only. Examples:
+- D1 only, getpath (fail): `ls -la /tmp/w/` [read] -> `python3 -c 'import sys; sys.path.insert(` [failing] -> `ls -la /tmp/w/`
+  [read]. A new command ran in between; D1 knows it writes nothing, D2 does not.
+- D1 only, template (pass): `git -C /tmp/w ls-files` [rejected: approval] -> `git -C /tmp/w show HEAD --stat` [read] ->
+  `git -C /tmp/w ls-files` [rejected: approval].
+- D1 only, undo (fail): `python3 -m pytest -xvs 2>/dev/null || py` [run] -> `cat > /tmp/test_editor.py << 'PYEOF'`
+  [rejected: redirection] -> the same pytest [run]. The new command was refused by the client and never ran; D2 still
+  counts it as new.
+- D2 only, template (fail, stack armB): `python3 -c 'import re def render(templat` [failing] sent twice in a row with the
+  same result. D1's write rule sees a `>` inside the Python code and calls the first one a state change.
+- D2 only, base (pass): `python3 -c " from base import from_base` [run] twice in one answer, same cause.
+
+Reading:
+- D2 is the stricter detector and loses little of the target: the four loop tasks keep every failing run, and the long
+  streaks (undo 17, weekdays 19) are intact. It gives up 8 of 31 failing runs, 5 of them logstats.
+- It removes most of the exposure of passing runs: 27 to 6 at k = 2, 4 to 0 at k = 3. The slugify and rle second reads
+  disappear, because a new command stands between the two reads.
+- It needs no command classifier, and it repairs the over-conservative `>` rule in passing (the 3 D2-only calls).
+- Its blind spot: a rejected or failed new command also resets the count (third example). Counting only new calls
+  that were executed would close it; not measured here.
+- Same limits as D1: 56 of 192 verdicts rest on a 300-character snippet, the reminder evidence is unchanged, and 14 of
+  17 rows ran the `end` rule.
+
+Revised proposal: use D2 as the key of the ladder. Level 1 (fact) at k = 2: 4.6% of requests, 6 passing runs exposed.
+Level 2 (directive) at k = 3: 2.7% of requests, 0 passing runs exposed on this data. A hard stop is still not proposed:
+k = 3 under D2 touches 10 failing runs and no passing one, which is the first separating threshold found, but it rests
+on 10 runs from rows censored by the `end` rule. Record it in the T1 and decide there. The T1 note-share prediction
+becomes 4.6% (k = 2) or 2.7% (k = 3) [calc].

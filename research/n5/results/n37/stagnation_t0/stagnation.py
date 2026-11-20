@@ -2,6 +2,10 @@
 
 Run from the repository root, single thread:
   nice -n 19 python3 -I research/n5/results/n37/stagnation_t0/stagnation.py > research/n5/results/n37/stagnation_t0/stagnation.txt
+  nice -n 19 python3 -I research/n5/results/n37/stagnation_t0/stagnation.py --definition d2 > .../stagnation_d2.txt
+Options: --definition d1 (default, the state-aware one below) or d2; --pairing row (default: the pairing table of a
+row is built from that row alone, so a row's counts do not depend on the other rows loaded) or all (the table over
+every loaded row: the first version of this study, kept to reproduce its numbers).
 Held-out paths are never opened (excluded by path before any open). Every count printed is [measured] on the records.
 
 Definitions
@@ -19,6 +23,12 @@ Definitions
   state epoch of a conversation is the number of state changes so far. Calls of one answer are taken in answer order.
 - stagnation key: (call key, normalised result, state epoch). Occurrence n of a stagnation key: n >= 2 is STAGNANT
   (same call, same result, nothing changed in between). n is "the n-th occurrence".
+- D2 (--definition d2), what a server can compute with no list of writing commands: call j is stagnant if an earlier
+  call i of the conversation has the same call key and the same normalised result, and between i and j there is
+  (a) no successful call of an edit tool and (b) no call of a tool outside READ_ONLY whose call key appears for the
+  first time after i. Any new Bash command since i makes the repeat legitimate, whatever it does. n = the earlier
+  occurrences reachable under the rule + 1. `writes` (the state change of D1) is still computed and is what the harm
+  proxies use under D2 too. Section 8 compares the two definitions call by call.
 - result class of a call event (exclusive, first match): rejected (the client refused it, tools/t0_replay.py's
   table) > failing (is_error, or the text starts with "Exit code", or holds a traceback / "FAILED (") > read
   (Read, or Bash whose first program is in READ_PROGS) > run (any other Bash) > edit.
@@ -59,6 +69,7 @@ WRITE_RE = re.compile(
     r"\bos\.(?:remove|unlink|rename|replace|makedirs|mkdir)\b|\bshutil\.|\bperl\s+-\w*i|\bawk\s+-i")
 READ_PROGS = {"cat", "ls", "head", "tail", "find", "grep", "rg", "tree", "wc", "file", "stat", "pwd", "diff", "nl",
               "sed", "awk", "git", "echo", "which", "type", "sort", "less", "od", "xxd"}
+READ_ONLY = {"Read", "Glob", "Grep"}  # D2: a new call of any other tool makes a later repeat legitimate
 CLASSES = ("rejected", "failing", "read", "run", "edit")
 
 
@@ -248,7 +259,7 @@ def pair(task: str, uses: list[dict], res: list[dict], known: Known) -> list[tup
     return [out[j] for j in range(len(uses))]
 
 
-def build(row: str, t: dict, norm_hits: collections.Counter[str], known: Known) -> Task:
+def build(row: str, t: dict, norm_hits: collections.Counter[str], known: Known, definition: str = "d1") -> Task:
     turns = t.get("turns") or []
     task = Task(row, str(t.get("name")), bool(t.get("success")), bool(t.get("timeout")), turns)
     starts = [i for i, u in enumerate(turns) if i == 0 or (u.get("request") or {}).get("messages") == 1]
@@ -292,8 +303,16 @@ def build(row: str, t: dict, norm_hits: collections.Counter[str], known: Known) 
                 seen_req[ev.key] += 1
                 ev.n_req = seen_req[ev.key]
                 calls.append(ev)
-                if writes:
+                if definition == "d1":
+                    bound = writes
+                else:
+                    bound = (tool in EDIT_TOOLS and not err) or (tool not in READ_ONLY and ev.n_req == 1)
+                if bound:
                     epoch += 1
+                    if definition == "d2":  # the boundary call itself is reachable from a later repeat
+                        k2, kr2 = (ev.key, ev.norm, epoch), (ev.key, f"{int(err)}|" + text, epoch)
+                        seen[k2], seen_raw[kr2], last[k2] = 1, 1, ev.idx
+                        answers[k2].add(i)
         task.calls.append(calls)
     return task
 
@@ -328,23 +347,36 @@ def hist(c: collections.Counter) -> str:
     return ", ".join(f"{k}: {v}" for k, v in sorted(c.items(), key=lambda kv: (isinstance(kv[0], str), kv[0]))) or "-"
 
 
+def option(name: str, choices: tuple[str, ...]) -> str:
+    v = sys.argv[sys.argv.index(name) + 1] if name in sys.argv else choices[0]
+    if v not in choices:
+        sys.exit(f"{name}: one of {choices}")
+    return v
+
+
 def main() -> None:
+    definition, pairing = option("--definition", ("d1", "d2")), option("--pairing", ("row", "all"))
     rows, skipped = load()
-    known = known_results(rows)
+    known_all = known_results(rows)
+    d1_tasks: list[Task] = []
     norm_hits: collections.Counter[str] = collections.Counter()
     tasks: list[Task] = []
     by_row: dict[str, list[Task]] = collections.defaultdict(list)
     meta: dict[str, dict] = {}
     for name, d in rows:
         meta[name] = d
+        known = known_all if pairing == "all" else known_results([(name, d)])
         for t in d["tasks"]:
-            tk = build(name, t, norm_hits, known)
+            tk = build(name, t, norm_hits, known, definition)
+            if definition == "d2":
+                d1_tasks.append(build(name, t, collections.Counter(), known, "d1"))
             tasks.append(tk)
             by_row[name].append(tk)
     allc = [(t, c) for t in tasks for cs in t.calls for c in cs]
     stag = [(t, c) for t, c in allc if c.n >= 2]
 
-    print("# Stagnation T0, all counts [measured] on the row records\n")
+    print(f"# Stagnation T0, definition {definition.upper()}, pairing table per {pairing}, all counts [measured] on the "
+          f"row records\n")
     print("## 0. Rows")
     print("row | binary | repeat flags | tasks | pass | answers | call events | stagnant calls | "
           "task runs with one (fail/pass) | requests that would carry a note")
@@ -705,6 +737,8 @@ def main() -> None:
           f"({sum(not tag_ok[k[0]] for k in req)} in failing runs, {sum(tag_ok[k[0]] for k in req)} in passing runs); "
           f"results annotated, one per call key and answer: "
           f"{len({(t.tag, c.turn, c.key) for t, c in stag if c.na >= 2})}")
+    print(f"from na >= 3 only: requests {sum(v >= 3 for v in req.values())} of {sum(len(t.turns) for t in tasks)}; task "
+          f"runs {pf([t for t in tasks if any(k[0] == t.tag and v >= 3 for k, v in req.items())])}")
     print(f"by the highest na in the request: {hist(collections.Counter(min(v, 6) for v in req.values()))} (6 = 6 or more)")
     print(f"task runs: {len({k[0] for k in req})} ({len({k[0] for k in req if not tag_ok[k[0]]})} failing, "
           f"{len({k[0] for k in req if tag_ok[k[0]]})} passing)")
@@ -720,6 +754,76 @@ def main() -> None:
     print("passing runs that would see a note:")
     for tag in sorted({k[0] for k in req if tag_ok[k[0]]}):
         print(f"  {tag}: requests {sorted(k[1] + 1 for k in req if k[0] == tag)}, highest na {max(v for k, v in req.items() if k[0] == tag)}")
+    if definition == "d2":
+        compare(d1_tasks, tasks)
+
+
+def seq(cs: list[Call], a: int, b: int) -> str:
+    part = cs[a:b + 1]
+    if len(part) > 7:
+        part = part[:3] + part[-3:]
+    return " -> ".join(f"{c.cmd[:46]} [{c.rejected or c.cls}{', edit ok' if c.tool in EDIT_TOOLS and not c.is_error else ''}]"
+                       for c in part) + (f" ({b - a + 1} calls, middle left out)" if b - a + 1 > 7 else "")
+
+
+def compare(d1: list[Task], d2: list[Task]) -> None:
+    """Section 8: D1 against D2, call by call (the two builds hold the same call events in the same order)."""
+    print("\n## 8. D1 (state-aware, a list of writing commands) against D2 (no list)")
+    for k in (2, 3, 4, 8):
+        for label, ts in (("D1", d1), ("D2", d2)):
+            hit = [t for t in ts if any(c.na >= k for cs in t.calls for c in cs)]
+            calls = sum(c.na >= k for t in ts for cs in t.calls for c in cs)
+            print(f"k={k} {label}: calls with na >= k {calls}; task runs {pf(hit)}")
+    fires = [(t, ci, c) for t in d2 for ci, cs in enumerate(t.calls) for c in cs if c.n >= 2 and t.ok]
+    later = [(t, c) for t, ci, c in fires if any(x.writes for x in t.calls[ci][c.idx + 1:])]
+    print(f"D2 fires in passing runs: {len(fires)} calls; a state change (D1's classifier) follows in the conversation "
+          f"for {len(later)} of them, in {len({t.tag for t, _ in later})} of {len({t.tag for t, _, _ in fires})} runs: "
+          f"{hist(collections.Counter(t.name for t in {t.tag: t for t, _ in later}.values()))}")
+    print(f"  passing runs with a D2 fire and no later state change: "
+          f"{sorted({t.tag for t, _, _ in fires} - {t.tag for t, _ in later})}")
+    f1 = {t.tag for t in d1 if not t.ok and any(c.n >= 2 for cs in t.calls for c in cs)}
+    f2 = {t.tag for t in d2 if not t.ok and any(c.n >= 2 for cs in t.calls for c in cs)}
+    print(f"failing runs: D1 {len(f1)}, D2 {len(f2)}; D1 only {sorted(f1 - f2)}; D2 only {sorted(f2 - f1)}")
+    print("task | failing runs with a stagnant call D1 / D2 | stagnant calls D1 / D2 | highest na D1 / D2")
+    for name in ("undo", "weekdays", "winner", "roman"):
+        cell = []
+        for ts in (d1, d2):
+            sel = [t for t in ts if t.name == name and not t.ok]
+            cs = [c for t in sel for x in t.calls for c in x if c.n >= 2]
+            cell.append((sum(any(c.n >= 2 for x in t.calls for c in x) for t in sel), len(cs), max((c.na for c in cs), default=0)))
+        print(f"  {name} | {cell[0][0]} / {cell[1][0]} | {cell[0][1]} / {cell[1][1]} | {cell[0][2]} / {cell[1][2]}")
+    only: dict[str, list[tuple[Task, list[Call], Call]]] = {"D1 only": [], "D2 only": []}
+    both = 0
+    for t1, t2 in zip(d1, d2, strict=True):
+        for cs1, cs2 in zip(t1.calls, t2.calls, strict=True):
+            for c1, c2 in zip(cs1, cs2, strict=True):
+                both += c1.n >= 2 and c2.n >= 2
+                if c1.n >= 2 and c2.n < 2:
+                    only["D1 only"].append((t1, cs1, c1))
+                elif c2.n >= 2 and c1.n < 2:
+                    only["D2 only"].append((t2, cs2, c2))
+    print(f"stagnant under both: {both}")
+    for label, lst in only.items():
+        why: collections.Counter[str] = collections.Counter()
+        for t, cs, c in lst:
+            mid = cs[c.prev_idx + 1:c.idx]
+            if label == "D1 only":
+                new = [x for x in mid if x.tool not in READ_ONLY and x.n_req == 1]
+                r = ("a new " + "/".join(sorted({"rejected call" if x.rejected else x.cls + " command" for x in new}))
+                     + " in between, not a write for D1") if new else "other"
+            else:
+                r = "a command D1 takes for a write, sent before: " + "/".join(
+                    sorted({x.cls for x in mid if x.writes} or {"the earlier occurrence itself"}))
+            why[r + (", passing run" if t.ok else ", failing run")] += 1
+        print(f"{label}: {len(lst)} calls ({sum(not t.ok for t, _, _ in lst)} failing-run, {sum(t.ok for t, _, _ in lst)} "
+              f"passing-run): {hist(why)}")
+        shown: set[str] = set()
+        for t, cs, c in sorted(lst, key=lambda x: (x[2].idx - x[2].prev_idx, x[0].tag)):
+            if t.name in shown or len(shown) >= 3:
+                continue
+            shown.add(t.name)
+            print(f"  example, {t.tag} ({'pass' if t.ok else 'fail'}), answers {cs[c.prev_idx].turn + 1} to {c.turn + 1}: "
+                  f"{seq(cs, c.prev_idx, c.idx)}")
 
 
 if __name__ == "__main__":
