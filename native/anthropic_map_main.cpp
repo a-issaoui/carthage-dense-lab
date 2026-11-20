@@ -2,6 +2,12 @@
 //   build/anthropic_map   stdin: JSON array of cases; stdout: JSON array, one result per case (the module docstring of
 //                         tests/test_server_messages.py fixes the protocol):
 //     {"op": "render", "template": T, "body": B}  -> {"context": C, "text": S} | {"error": {"status", "type", "message"}}
+//                                                 with "stagnation_note": "on" | "off" (N5 G707; optional "edit_tools",
+//                                                 "readonly_tools": [name]) the result gains "stagnant": [[message
+//                                                 index, block index, n]], the results that carry a note (off: none),
+//                                                 "compared": the payload bytes the detector compared, and "steps":
+//                                                 its id and result lookups; an option
+//                                                 of another kind is that case's error, type "invalid_case"
 //     {"op": "family", "template": T}             -> {"family": "hermes" | "xml" | "none"}
 //     {"op": "parse", "family": F, "tools": [...], "tool_choice": "auto" | "none", "chunks": [str], "finish": "eos" | "length"}
 //                                                 -> {"blocks": [...], "stop_reason", "rejected": [reason], "text_deltas": [str],
@@ -25,9 +31,12 @@
 #include <cstdio>
 #include <iostream>
 #include <iterator>
+#include <set>
 #include <string>
+#include <vector>
 
 #include "anthropic_map.h"
+#include "stagnation.h"
 
 namespace am = carthage::anthropic;
 
@@ -49,18 +58,49 @@ am::Cut cut_of(const cj::Value& c) {
 
 std::string render(const cj::Value& c) {
     const std::string& src = c["template"].s();
+    // N5 G707: "stagnation_note" is the server's --stagnation-note, with its --edit-tools and --readonly-tools; an
+    // option of the wrong kind is this case's error, the batch goes on
+    if (c.has("stagnation_note") && (c["stagnation_note"].kind != cj::Value::Str ||
+                                     (c["stagnation_note"].str != "on" && c["stagnation_note"].str != "off")))
+        return error(400, "invalid_case", "stagnation_note must be \"on\" or \"off\"");
+    for (const char* k : {"edit_tools", "readonly_tools"}) {
+        bool ok = !c.has(k) || c[k].kind == cj::Value::Arr;
+        if (ok && c.has(k))
+            for (const cj::Value& n : c[k].arr) ok = ok && n.kind == cj::Value::Str;
+        if (!ok) return error(400, "invalid_case", std::string(k) + " must be a list of strings");
+    }
     try {
         // N5 G629: "tool_result_order": "client" maps the tool results as sent (the server's --tool-result-order)
         if (c.has("tool_result_order") && c["tool_result_order"].s() != "call" && c["tool_result_order"].s() != "client")
             throw std::runtime_error("tool_result_order must be call or client");
+        const auto names = [&](const char* k, std::set<std::string> d) {
+            if (!c.has(k)) return d;
+            d.clear();
+            for (const cj::Value& n : c[k].arr) d.insert(n.s());
+            return d;
+        };
+        std::vector<am::Stagnant> found;
+        size_t compared = 0, steps = 0;
+        if (c.has("stagnation_note") && c["stagnation_note"].s() == "on")
+            found = am::stagnant(c["body"], names("edit_tools", {"Edit", "MultiEdit", "NotebookEdit", "Write"}),
+                                 names("readonly_tools", {"Read", "Glob", "Grep"}), &compared, &steps);
+        const am::ResultNotes notes = am::stagnation_notes(found);
         const am::Mapped m = am::map_request(c["body"], am::format_of(src), false,
                                              !c.has("tool_result_order") || c["tool_result_order"].s() == "call",
-                                             cut_of(c));
+                                             cut_of(c), &notes);
+        std::string stagnant;
+        for (const am::Stagnant& s : found)
+            stagnant += (stagnant.empty() ? "[" : ", [") + std::to_string(s.msg) + ", " + std::to_string(s.block) + ", " +
+                        std::to_string(s.n) + "]";
         const std::string ctx = m.context();
         const carthage::tmpl::Value v = carthage::tmpl::from_json(cj::parse(ctx));  // as the server's ctok_chat reads it
         return "{\"context\": " + ctx + ", \"text\": " + am::quote(carthage::tmpl::Template(src).render(*v.m)) +
                ", \"reordered\": " + std::to_string(m.reordered) + ", \"cut_notes\": " + std::to_string(m.cut_notes) +
-               ", \"cut_run\": " + std::to_string(am::cut_run(c["body"])) + "}";
+               ", \"cut_run\": " + std::to_string(am::cut_run(c["body"])) +
+               (c.has("stagnation_note")
+                    ? ", \"stagnant\": [" + stagnant + "], \"compared\": " + std::to_string(compared) +
+                          ", \"steps\": " + std::to_string(steps)
+                    : "") + "}";
     } catch (const am::MapError& e) {
         return error(e.status, e.type, e.what());
     } catch (const std::invalid_argument& e) {  // TemplateError: the template refused this context

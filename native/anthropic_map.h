@@ -22,10 +22,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <map>
 #include <random>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -422,12 +425,15 @@ inline Value assistant_message(const cj::Value& c, const std::string& cat, bool 
 // Anything else (an unmatched or repeated id, one result, no assistant message before it) is the identity: the
 // client's order. Never throws on a malformed body (map_request refuses those by name afterwards); *moved is set when
 // the order returned is not the identity.
-inline std::vector<size_t> result_order(const cj::Value& ms, size_t i, bool call_order, bool* moved) {
+// result_calls is the id rule alone, for any number of results (N5 G707: native/stagnation.h pairs each result with
+// its call through it): per tool_result of ms[i], in block order, (the call's position among the assistant message's
+// tool_use blocks, the result's block index), and *asst the index of that assistant message; empty when the rule does
+// not hold. One id lookup per call and per result (a hash of the call ids), whatever their number; *steps, if given,
+// counts them (tests: the seam's "steps").
+inline std::vector<std::pair<size_t, size_t>> result_calls(const cj::Value& ms, size_t i, size_t* asst,
+                                                           size_t* steps = nullptr) {
+    if (!ms.arr[i].has("content") || ms.arr[i]["content"].kind != cj::Value::Arr) return {};
     const cj::Value& c = ms.arr[i]["content"];
-    std::vector<size_t> ord(c.arr.size());
-    for (size_t k = 0; k < ord.size(); ++k) ord[k] = k;
-    *moved = false;
-    if (!call_order) return ord;
     const auto str_at = [](const cj::Value& v, const char* k) -> const std::string* {
         return v.has(k) && v[k].kind == cj::Value::Str ? &v[k].str : nullptr;
     };
@@ -435,35 +441,46 @@ inline std::vector<size_t> result_order(const cj::Value& ms, size_t i, bool call
         const std::string* s = str_at(v, k);
         return s && *s == want;
     };
-    std::vector<size_t> slots;  // the positions of the tool_result blocks, ascending
-    for (size_t k = 0; k < c.arr.size(); ++k)
-        if (is(c.arr[k], "type", "tool_result")) slots.push_back(k);
-    if (slots.size() < 2) return ord;
     size_t a = i;  // the assistant message whose calls these answer is ms[a - 1]
     while (a > 0 && is(ms.arr[a - 1], "role", "system")) --a;
-    if (a == 0 || !is(ms.arr[a - 1], "role", "assistant")) return ord;
-    const cj::Value& asst = ms.arr[a - 1];
-    if (!asst.has("content") || asst["content"].kind != cj::Value::Arr) return ord;
-    std::vector<const std::string*> calls;  // the tool_use ids in call order
-    for (const cj::Value& blk : asst["content"].arr) {
+    if (a == 0 || !is(ms.arr[a - 1], "role", "assistant")) return {};
+    const cj::Value& x = ms.arr[a - 1];
+    if (!x.has("content") || x["content"].kind != cj::Value::Arr) return {};
+    std::unordered_map<std::string_view, size_t> calls;  // tool_use id -> its position in call order
+    for (const cj::Value& blk : x["content"].arr) {
         if (!is(blk, "type", "tool_use")) continue;
         const std::string* id = str_at(blk, "id");
-        if (!id) return ord;
-        for (const std::string* seen : calls)
-            if (*seen == *id) return ord;
-        calls.push_back(id);
+        if (!id) return {};
+        if (steps) ++*steps;
+        if (!calls.emplace(*id, calls.size()).second) return {};
     }
-    std::vector<std::pair<size_t, size_t>> by_call;  // (the call's position, the result's block index)
-    for (size_t k : slots) {
+    std::vector<char> answered(calls.size(), 0);
+    std::vector<std::pair<size_t, size_t>> by_call;
+    for (size_t k = 0; k < c.arr.size(); ++k) {
+        if (!is(c.arr[k], "type", "tool_result")) continue;
         const std::string* id = str_at(c.arr[k], "tool_use_id");
-        if (!id) return ord;
-        size_t at = 0;
-        while (at < calls.size() && *calls[at] != *id) ++at;
-        if (at == calls.size()) return ord;
-        for (const auto& p : by_call)
-            if (p.first == at) return ord;
-        by_call.emplace_back(at, k);
+        if (!id) return {};
+        if (steps) ++*steps;
+        const auto at = calls.find(*id);
+        if (at == calls.end() || answered[at->second]) return {};
+        answered[at->second] = 1;
+        by_call.emplace_back(at->second, k);
     }
+    *asst = a - 1;
+    return by_call;
+}
+
+inline std::vector<size_t> result_order(const cj::Value& ms, size_t i, bool call_order, bool* moved) {
+    const cj::Value& c = ms.arr[i]["content"];
+    std::vector<size_t> ord(c.arr.size());
+    for (size_t k = 0; k < ord.size(); ++k) ord[k] = k;
+    *moved = false;
+    if (!call_order) return ord;
+    size_t asst = 0;
+    std::vector<std::pair<size_t, size_t>> by_call = result_calls(ms, i, &asst);
+    if (by_call.size() < 2) return ord;
+    std::vector<size_t> slots;  // the positions of the tool_result blocks, ascending
+    for (const auto& p : by_call) slots.push_back(p.second);
     std::sort(by_call.begin(), by_call.end());  // the positions are distinct: no tie to break
     for (size_t n = 0; n < slots.size(); ++n) {
         ord[slots[n]] = by_call[n].second;
@@ -472,13 +489,18 @@ inline std::vector<size_t> result_order(const cj::Value& ms, size_t i, bool call
     return ord;
 }
 
+// N5 G707: text the server appends to tool results when it renders the prompt, by (message index, block index) as the
+// client sent them (native/stagnation.h builds it; the client's history is never changed).
+using ResultNotes = std::map<std::pair<size_t, size_t>, std::string>;
+
 // call_order: N5 G629, the tool results of one user message in the order of their calls (result_order); false: as sent
 // cut: other than Cut::raw, the note of a cut reply (cut_reply: CUT_NOTE or CUT_NOTE_AFTER) is written at the end of
 // the user message that follows it, after all its tool results: as the last line of that message's closing text, or
 // as one user message when it ends with a tool result. On every request that holds that reply, so the prompt of a
 // history is the same on every later turn (raw: none)
+// notes: N5 G707, each rendered as a final text block of its tool result would be (N5 G416: on its own line)
 inline Mapped map_request(const cj::Value& b, const Format& fmt, bool count, bool call_order = true,
-                          Cut cut = Cut::raw) {
+                          Cut cut = Cut::raw, const ResultNotes* notes = nullptr) {
     const std::string& family = fmt.family;
     if (b.kind != cj::Value::Obj) refuse("the request body must be a JSON object");
     // used, then the Claude Code fields accepted and ignored by name (no effect on a non-thinking model)
@@ -608,7 +630,8 @@ inline Mapped map_request(const cj::Value& b, const Format& fmt, bool count, boo
             in_run = false;
             only_keys(blk, {"type", "tool_use_id", "content", "is_error", "cache_control"}, bat);
             str_field(blk, "tool_use_id", bat);
-            const std::string out = blk.has("content") ? text_of(blk["content"], "\n", bat + "content.") : "";  // G416
+            std::string out = blk.has("content") ? text_of(blk["content"], "\n", bat + "content.") : "";  // G416
+            if (notes && notes->count({i, k})) out += "\n" + notes->at({i, k});
             if (blk.has("is_error") && blk["is_error"].kind != cj::Value::Bool) refuse(bat + "is_error: Input should be a valid boolean");
             m.messages.push_back(msg("tool", blk.has("is_error") && blk["is_error"].b ? "Error: " + out : out));
         }

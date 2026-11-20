@@ -130,6 +130,7 @@
 #include <vector>
 
 #include "anthropic_map.h"  // POST /v1/messages: the request mapping and the tool-call parser
+#include "stagnation.h"     // N5 G707: the stagnation note of a repeated call with the same result
 #include "chat_template.h"  // tmpl::json_str / py_float (Python's float repr) for the JSON writer
 #include "json.h"
 #include "engine_internal.h"  // GRAPH_MAX_ROWS: a policy's verify pass stays inside the CUDA graphs (N5 G163)
@@ -584,6 +585,13 @@ struct Config {
     // between runs of one conversation, and with it the prompt and the greedy reply); client, as sent
     bool result_call_order = true;
     std::set<std::string> edit_tools = {"Edit", "MultiEdit", "NotebookEdit", "Write"};  // Claude Code's file-writing tools
+    // --stagnation-note off|on (N5 G707, native/stagnation.h): on, a tool result that repeats an earlier call and its
+    // result, with no successful edit and no new command between the two, carries a note as its last text in the
+    // prompt (generation only; the client's history is untouched). Off until its T1 rows decide the default.
+    bool stagnation_note = false;
+    // --readonly-tools: the tools whose calls try nothing new for that rule; the default is Claude Code's, a
+    // declaration per client like --edit-tools (a tool in both lists is an edit tool)
+    std::set<std::string> readonly_tools = {"Read", "Glob", "Grep"};
     int warm_delay_ms = 200;  // idle time before a warm starts (a request arriving first skips it)
     size_t max_body = 1 << 20, stream_buffer = 1 << 20, max_messages = 256;
     // the /v1/messages routes: the client's own request limit (Claude Code reports 'Request too large (max 32MB)'): a
@@ -615,6 +623,7 @@ struct Metrics {
     bool snap_on = false;
     long long snap[Backend::REUSE_STATS] = {};
     long repeat_turn = 0, repeat_ended = 0, repeat_nudged = 0, repeat_spared = 0, repeat_reminded = 0, results_reordered = 0;
+    long stagnation_notes[3] = {};  // N5 G707, by level (am::stagnation_level)
     long dup_calls = 0;  // N5 G695 a: the calls dropped as copies of the call before them
     long reply_repeat_stopped = 0;  // N5 G640
     long truncated_calls = 0;  // --truncated-call: replies the length limit ended inside a tool call (note and raw)
@@ -706,6 +715,13 @@ struct Metrics {
         o << "# HELP carthage_truncated_calls_total /v1/messages replies the length limit ended inside a tool call "
              "(--truncated-call: not served under note, sent as text under raw)\n"
              "# TYPE carthage_truncated_calls_total counter\ncarthage_truncated_calls_total " << truncated_calls << ".0\n";
+        o << "# HELP carthage_stagnation_notes_total stagnation notes on the last user message of a /v1/messages "
+             "request (--stagnation-note on, N5 G707): level 1 the second occurrence, 2 the third, 3 later ones; the "
+             "notes of earlier messages, rendered again with the history, are not counted, nor any when the history "
+             "ends with an assistant message; a request sent again is counted again\n"
+             "# TYPE carthage_stagnation_notes_total counter\n";
+        for (int l = 0; l < 3; ++l)  // always written, 0 when off: a stable scrape schema
+            o << "carthage_stagnation_notes_total{level=\"" << l + 1 << "\"} " << stagnation_notes[l] << ".0\n";
         o << "# HELP carthage_reply_repeat_stopped_total replies stopped because they repeated themselves "
              "(--reply-repeat stop, N5 G640)\n# TYPE carthage_reply_repeat_stopped_total counter\n"
              "carthage_reply_repeat_stopped_total " << reply_repeat_stopped << ".0\n";
@@ -2223,9 +2239,14 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
         throw bad("invalid request: the body is not valid JSON");
     }
     am::Mapped m;
+    // N5 G707, --stagnation-note on: the notes are a function of the history alone, added while it is mapped and kept
+    // nowhere; generation only (count_tokens counts the client's conversation, as for the reminders below)
+    std::vector<am::Stagnant> stagnant;
+    if (srv.cfg.stagnation_note && !count) stagnant = am::stagnant(j, srv.cfg.edit_tools, srv.cfg.readonly_tools);
+    const am::ResultNotes notes = am::stagnation_notes(stagnant);
     try {
         m = am::map_request(j, srv.tok.fmt, count, srv.cfg.result_call_order,
-                            srv.cfg.truncated_note ? am::Cut::note : am::Cut::raw);
+                            srv.cfg.truncated_note ? am::Cut::note : am::Cut::raw, &notes);
         m.cut = cut_mode(srv.cfg, j);
         if (srv.cfg.thinking >= 0 && srv.tok.fmt.enable_kwarg) m.thinking = srv.cfg.thinking;  // N5 G621 c: --thinking
     } catch (const am::MapError& e) {
@@ -2237,6 +2258,25 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
         std::lock_guard<std::mutex> g(srv.metrics.mu);
         srv.metrics.results_reordered += m.reordered;
     }
+    // N5 G707: the notes of the last user message (a system message may follow it) are this request's own; the
+    // earlier ones were counted by the requests that ended there. Nothing is kept between requests, as for G695's
+    // reminder below: a request sent again (a client's retry) is counted and logged again, and none is counted when
+    // the history ends with an assistant message (a prefill continues an answer to a result already counted).
+    size_t last_user = j["messages"].arr.size();  // the effective tail: a trailing system message is skipped (R4-1)
+    while (last_user > 0 && j["messages"].arr[last_user - 1]["role"].str == "system") --last_user;
+    if (last_user && j["messages"].arr[last_user - 1]["role"].str != "user") last_user = 0;
+    int fresh = 0, top = 0;
+    for (const am::Stagnant& s : stagnant)
+        if (s.msg + 1 == last_user) {
+            std::lock_guard<std::mutex> g(srv.metrics.mu);
+            ++srv.metrics.stagnation_notes[am::stagnation_level(s.n) - 1];
+            ++fresh;
+            top = std::max(top, s.n);
+        }
+    if (fresh)
+        std::fprintf(stderr, "carthage-server: stagnation note: %d tool result(s) of the last user message repeat an earlier "
+                     "call and its result with no edit and no new command between them, occurrence %d at most; %zu "
+                     "note(s) in the prompt (N5 G707, --stagnation-note on)\n", fresh, top, stagnant.size());
     if (!m.ignored.empty()) {  // a label is the key's path in [A-Za-z0-9_.], at most 64 characters, 64 distinct, else "other"
         std::lock_guard<std::mutex> g(srv.metrics.mu);
         for (const std::string& k : m.ignored) {
@@ -2463,7 +2503,7 @@ std::string header_fnv(const std::string& path, long long* bytes) {
 // device memory before / after load with the engine's measured and predicted allocation, and the decision (with the
 // refusal reason and the stage it happened at: plan / cap / pre-load / post-load)
 struct Startup {
-    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse, thinking = "request", repeat = "count", reply_repeat = "off", unedited = "end", dup_calls = "keep", edit_tools, result_order = "call", truncated = "raw";
+    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse, thinking = "request", repeat = "count", reply_repeat = "off", unedited = "end", dup_calls = "keep", edit_tools, result_order = "call", truncated = "raw", stagnation = "off", readonly_tools;
     double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1, tau = -1;
     int slots = 1, max_len = 0, stream = -1, piece = -1, lookup_k = 0, lookup_ngram = 0, draft_k = 0, warm_ms = -1;
     long long expert_blocks = -1;  // N5 G360: the MoE expert cache the load fitted under the cap (-1: not asked)
@@ -2479,7 +2519,8 @@ struct Startup {
                      "\"draft_k\": %d, \"spec_policy\": %s, \"reuse\": %s, \"warm\": %s, \"warm_delay_ms\": %s, "
                      "\"expert_cache_blocks\": %s, \"kv_mode\": \"%s\", \"kv_cap\": %lld, \"thinking\": \"%s\", \"repeat_turn\": \"%s\", "
                      "\"reply_repeat\": \"%s\", \"repeat_unedited\": \"%s\", \"edit_tools\": %s, \"dup_calls\": \"%s\", "
-                     "\"tool_result_order\": \"%s\", \"truncated_call\": \"%s\"}\n",
+                     "\"tool_result_order\": \"%s\", \"truncated_call\": \"%s\", \"stagnation_note\": \"%s\", "
+                     "\"readonly_tools\": %s}\n",
                      decision, stage.c_str(), str(why).c_str(), str(plan).c_str(), str(preset).c_str(), str(gpu).c_str(),
                      cap == 0 ? "0" : num(cap).c_str(), str(cap_src).c_str(), slots, max_len, num(lo).c_str(),
                      stream < 0 ? "null" : std::to_string(stream).c_str(), piece < 0 ? "null" : std::to_string(piece).c_str(),
@@ -2492,7 +2533,7 @@ struct Startup {
                      expert_blocks < 0 ? "null" : std::to_string(expert_blocks).c_str(), kv_cap < 0 ? "fixed" : "elastic",
                      kv_cap < 0 ? (long long)max_len : kv_cap, thinking.c_str(), repeat.c_str(), reply_repeat.c_str(),
                      unedited.c_str(), jstr(edit_tools).c_str(), dup_calls.c_str(), result_order.c_str(),
-                     truncated.c_str());
+                     truncated.c_str(), stagnation.c_str(), jstr(readonly_tools).c_str());
     }
     [[noreturn]] void refuse(const std::string& why) const {
         print("refused", why);
@@ -2685,6 +2726,11 @@ constexpr Option OPTIONS[] = {
                                            "matches one call of the assistant message before it and no id repeats; "
                                            "else as sent) or client (always as sent)"},
     {"--edit-tools", "A,B,..", "the tools whose successful call is an edit (default Edit,MultiEdit,NotebookEdit,Write)"},
+    {"--stagnation-note", "off|on", "a /v1/messages tool result that repeats an earlier call and its result with no "
+                                    "successful edit and no new command between them (N5 G707): on, it carries a "
+                                    "note as its last text in the prompt (the client's history is unchanged); off "
+                                    "(default), the server without the rule"},
+    {"--readonly-tools", "A,B,..", "the tools whose calls try nothing new for --stagnation-note (default Glob,Grep,Read)"},
     {"--dup-calls", "drop|keep", "a /v1/messages reply's tool call that is the call right before it again, same tool "
                                  "and same input (N5 G695 a): drop it, the first one is served (default), or keep "
                                  "(the server without the rule)"},
@@ -2834,15 +2880,21 @@ int main(int argc, char** argv) {
             if (v != "call" && v != "client") usage(("--tool-result-order " + v + ": must be call or client").c_str());
             cfg.result_call_order = v == "call";
         }
-        else if (a == "--edit-tools") {
+        else if (a == "--edit-tools" || a == "--readonly-tools") {
             const std::string v = str(i);
-            cfg.edit_tools.clear();
+            std::set<std::string>& names = a == "--edit-tools" ? cfg.edit_tools : cfg.readonly_tools;
+            names.clear();
             for (size_t at = 0; at <= v.size();) {
                 const size_t e = std::min(v.find(',', at), v.size());
-                if (e == at) usage(("--edit-tools " + v + ": at least one name, none empty").c_str());
-                cfg.edit_tools.insert(v.substr(at, e - at));
+                if (e == at) usage((a + " " + v + ": at least one name, none empty").c_str());
+                names.insert(v.substr(at, e - at));
                 at = e + 1;
             }
+        }
+        else if (a == "--stagnation-note") {
+            const std::string v = str(i);
+            if (v != "off" && v != "on") usage(("--stagnation-note " + v + ": must be off or on").c_str());
+            cfg.stagnation_note = v == "on";
         }
         else if (a == "--reply-repeat") {
             const std::string v = str(i);
@@ -2940,6 +2992,8 @@ int main(int argc, char** argv) {
     if (cfg.truncated_note) su.truncated = "note:" + std::to_string(cfg.truncated_notes);
     su.result_order = cfg.result_call_order ? "call" : "client";
     for (const std::string& t : cfg.edit_tools) su.edit_tools += (su.edit_tools.empty() ? "" : ",") + t;
+    su.stagnation = cfg.stagnation_note ? "on" : "off";
+    for (const std::string& t : cfg.readonly_tools) su.readonly_tools += (su.readonly_tools.empty() ? "" : ",") + t;
     su.repeat = cfg.repeat == Config::Repeat::nudge || given.count("--repeat-turn-after")
                     ? repeat_name(cfg.repeat) + (":" + std::to_string(cfg.repeat_after)) : repeat_name(cfg.repeat);
     // N5 G117: the 7B's draft tau is the measured 0.4 (TAU30 x1.048, exact: it only shortens drafts; docs/HWTUNE.md),
