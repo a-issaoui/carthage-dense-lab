@@ -429,3 +429,140 @@ def test_truncated_shard_is_refused_before_any_work(tmp_path: Path) -> None:
         f.truncate(shard.stat().st_size - 64)
     with pytest.raises(ValueError, match="beyond the file"):
         cq.convert(str(src), str(tmp_path / "out.cbin"), max_len=MAX_LEN)
+
+
+# ---- the error-minimising quantiser and its importance file (N5 KAT format study) --------------------------------
+def importance_file(src: dict, path: Path, seed: int = 7, skip_expert: tuple = (0, 1)) -> dict:
+    """An input-moment file over the tiny checkpoint: per linear input, a sum of squares and a row count; one expert
+    (`skip_expert`: layer, expert) has no rows, as an expert the calibration text never routed to."""
+    g = torch.Generator().manual_seed(seed)
+    sums, ns = {}, {}
+    for name, t in src.items():
+        if not name.endswith(".weight") or t.dim() != 2 or name.endswith(("up_proj.weight", "mlp.gate.weight")):
+            continue
+        if name.endswith(("in_proj_a.weight", "in_proj_b.weight", "shared_expert_gate.weight", "embed_tokens.weight")):
+            continue
+        n = int(torch.randint(3, 40, (1,), generator=g))
+        name = "model." + name[len(PRE):] if name.startswith(PRE) else name  # the converter's canonical names
+        if name == f"model.layers.{skip_expert[0]}.mlp.experts.{skip_expert[1]}.gate_proj.weight":
+            n = 0
+        sums[name] = torch.rand(t.shape[1], generator=g, dtype=torch.float64) * n * (0.1 + 10 * (torch.rand(1, generator=g) > 0.5))
+        ns[name] = n
+    blob = {"format": cq.IMPORTANCE_FORMAT, "sum": sums, "n": ns, "meta": {"texts": ["synthetic"], "tokens": 123}}
+    torch.save(blob, path)
+    return blob
+
+
+def test_importance_reader_pools_experts_and_shares_the_gate_up_input(tiny, tmp_path):
+    blob = importance_file(tiny[1], tmp_path / "imp.pt")
+    imp = cq.Importance(str(tmp_path / "imp.pt"))
+    p = "model.layers.0."
+    # dense: the mean square; up_proj and q / q_gate read their input's entry
+    want = blob["sum"][p + "mlp.shared_expert.gate_proj.weight"] / blob["n"][p + "mlp.shared_expert.gate_proj.weight"]
+    assert torch.allclose(imp.dense(p + "mlp.shared_expert.up_proj.weight", H), want)
+    # experts: (S_e + n0 mu) / (n_e + n0), mu the layer's pooled mean, n0 the mean row count of the layer's experts
+    S = [blob["sum"][f"{p}mlp.experts.{e}.down_proj.weight"] for e in range(NEXP)]
+    n = [blob["n"][f"{p}mlp.experts.{e}.down_proj.weight"] for e in range(NEXP)]
+    mu, n0 = sum(S) / sum(n), sum(n) / NEXP
+    assert torch.allclose(imp.expert(0, 2, "down", INTER, NEXP), (S[2] + n0 * mu) / (n[2] + n0))
+    # the expert with no rows takes the layer's mean
+    Sg = [blob["sum"][f"{p}mlp.experts.{e}.gate_proj.weight"] for e in range(NEXP)]
+    ng = [blob["n"][f"{p}mlp.experts.{e}.gate_proj.weight"] for e in range(NEXP)]
+    assert torch.allclose(imp.expert(0, 1, "up", H, NEXP), torch.stack(Sg).sum(0) / sum(ng))
+    with pytest.raises(ValueError):
+        imp.dense(p + "mlp.shared_expert.up_proj.weight", H + 1)  # a length other than the input's
+    with pytest.raises(ValueError):
+        imp.dense("model.layers.9.linear_attn.out_proj.weight", H)  # not in the file
+
+
+def test_search_widths_write_the_search_quantiser(tiny, tmp_path):
+    importance_file(tiny[1], tmp_path / "imp.pt")
+    out = tmp_path / "s.cbin"
+    widths = {"experts": {"search": True}, "head": {"search": True}, "dn_out": {"search": True}, "q_gate": {"search": True}}
+    cq.convert(str(tiny[0]), str(out), max_len=MAX_LEN, threads=2, widths=widths, importance=str(tmp_path / "imp.pt"))
+    c = Cbin(out)
+    imp = cq.Importance(str(tmp_path / "imp.pt"))
+    w = tiny[1]["lm_head.weight"].float()
+    assert torch.equal(c.get("lm_head.qweight"), quantize_weight(w, 4, 128, imp=imp.dense("lm_head.weight", H), search=True)[0])
+    assert not torch.equal(c.get("lm_head.qweight"), quantize_weight(w, 4, 128)[0]) or \
+        not torch.equal(c.get("lm_head.scales"), quantize_weight(w, 4, 128)[1])
+    w = f32(tiny[1], "layers.0.linear_attn.out_proj.weight")
+    got = quantize_weight(w, 4, 128, imp=imp.dense("model.layers.0.linear_attn.out_proj.weight", w.shape[1]), search=True)
+    assert got[2] is not None
+    assert torch.equal(c.get("layers.0.dn_out.scales"), got[1]) and torch.equal(c.get("layers.0.dn_out.offsets"), got[2])
+    qg = f32(tiny[1], "layers.1.self_attn.q_proj.weight")[q_rows(True)]
+    got = quantize_weight(qg, 4, 128, imp=imp.dense("model.layers.1.self_attn.q_proj.weight", H), search=True)
+    assert torch.equal(c.get("layers.1.q_gate.scales"), got[1])
+    # a class without the search keeps the min-max bytes
+    k = f32(tiny[1], "layers.1.self_attn.k_proj.weight")
+    assert torch.equal(c.get("layers.1.k.scales"), quantize_weight(k, 4, 128)[1])
+    # every expert slot: the search with that expert's pooled importance, per part
+    slot = c.config["moe"]["slot_bytes"]
+    for li in range(LAYERS):
+        raw = c.raw(f"layers.{li}.experts")
+        for e in range(NEXP):
+            cpu = [to_cpu_layout(*quantize_weight(f32(tiny[1], f"layers.{li}.mlp.experts.{e}.{m}_proj.weight"), 4, 128,
+                                                  imp=imp.expert(li, e, m, INTER if m == "down" else H, NEXP), search=True), 4)
+                   for m in PARTS]
+            want = b"".join(x.numpy().tobytes() for x, _, _ in cpu)
+            want += b"".join(s.numpy().tobytes() + o.numpy().tobytes() for _, s, o in cpu)
+            assert raw[e * slot:(e + 1) * slot] == want + b"\0" * (-len(want) % 256), (li, e)
+    q = c.header["quant"]
+    assert q["classes"]["experts"] == {"bits": 4, "group": 128, "symmetric": False, "search": True}
+    assert q["classes"]["k"] == {"bits": 4, "group": 128, "symmetric": False}  # unchanged where not searched
+    assert q["importance"]["sha256"] == cq.file_sha256(str(tmp_path / "imp.pt"))
+    assert q["importance"]["meta"] == {"texts": ["synthetic"], "tokens": 123}
+    assert str(tmp_path) not in json.dumps(c.header)
+    assert cbin_checksum.verify(str(out)) is True
+
+
+def test_search_without_importance_is_unweighted(tiny, tmp_path):
+    out = tmp_path / "u.cbin"
+    cq.convert(str(tiny[0]), str(out), max_len=MAX_LEN, threads=2, widths={"o": {"search": True}})
+    c = Cbin(out)
+    o = f32(tiny[1], "layers.1.self_attn.o_proj.weight")
+    assert torch.equal(c.get("layers.1.o.scales"), quantize_weight(o, 4, 128, search=True)[1])
+    assert "importance" not in c.header["quant"]
+
+
+def test_search_widths_refused(tiny, tmp_path):
+    importance_file(tiny[1], tmp_path / "imp.pt")
+    for bad in ({"v": {"search": True}}, {"embed": {"search": True}}, {"head": {"search": 1}},
+                {"head": {"bits": 8, "search": True}}):
+        with pytest.raises(ValueError):
+            cq.convert(str(tiny[0]), str(tmp_path / "bad.cbin"), max_len=MAX_LEN, widths=bad)
+    with pytest.raises(ValueError, match="importance"):  # an importance file no class would read
+        cq.convert(str(tiny[0]), str(tmp_path / "bad.cbin"), max_len=MAX_LEN, importance=str(tmp_path / "imp.pt"))
+    blob = torch.load(tmp_path / "imp.pt", weights_only=True)
+    k0 = next(iter(blob["n"]))
+    for bad_n in (1.9, True):  # a row count that is not an integer is refused, not truncated
+        torch.save({**blob, "n": {**blob["n"], k0: bad_n}}, tmp_path / "badn.pt")
+        with pytest.raises(ValueError, match="integer"):
+            cq.Importance(str(tmp_path / "badn.pt"))
+    zero = next(k for k, v in blob["n"].items() if v == 0)  # the expert with no rows: its sum must be zero
+    torch.save({**blob, "sum": {**blob["sum"], zero: blob["sum"][zero] + 1.0}}, tmp_path / "zero.pt")
+    with pytest.raises(ValueError, match="zero rows"):
+        cq.Importance(str(tmp_path / "zero.pt"))
+    # a stray expert id (beyond the model's experts) is never pooled
+    stray = "model.layers.0.mlp.experts.999.down_proj.weight"
+    torch.save({**blob, "sum": {**blob["sum"], stray: torch.full((INTER,), 1e6, dtype=torch.float64)},
+                "n": {**blob["n"], stray: 1000}}, tmp_path / "stray.pt")
+    assert torch.equal(cq.Importance(str(tmp_path / "stray.pt")).expert(0, 2, "down", INTER, NEXP),
+                       cq.Importance(str(tmp_path / "imp.pt")).expert(0, 2, "down", INTER, NEXP))
+    # moments beyond float32's range are read as float64 (the search normalises them)
+    big = {k: v * 1e100 for k, v in blob["sum"].items()}
+    torch.save({**blob, "sum": big}, tmp_path / "big.pt")
+    ib = cq.Importance(str(tmp_path / "big.pt"))
+    w = f32(tiny[1], "layers.0.linear_attn.out_proj.weight")
+    v = ib.dense("model.layers.0.linear_attn.out_proj.weight", w.shape[1])
+    assert bool(torch.isfinite(v).all()) and bool(torch.isfinite(ib.expert(0, 2, "down", INTER, NEXP)).all())
+    quantize_weight(w, 4, 128, imp=v, search=True)
+    # a partial file whose planned tensors have no searched class does not take the importance (layer 0 is DeltaNet)
+    with pytest.raises(ValueError, match="nothing would read it"):
+        cq.convert(str(tiny[0]), str(tmp_path / "bad.cbin"), max_len=MAX_LEN, n_layers=1,
+                   widths={"q": {"search": True}}, importance=str(tmp_path / "imp.pt"))
+    torch.save({"format": "other", "sum": {}, "n": {}, "meta": {}}, tmp_path / "wrong.pt")
+    with pytest.raises(ValueError, match="format"):
+        cq.convert(str(tiny[0]), str(tmp_path / "bad.cbin"), max_len=MAX_LEN, widths={"o": {"search": True}},
+                   importance=str(tmp_path / "wrong.pt"))
+    assert not (tmp_path / "bad.cbin").exists()

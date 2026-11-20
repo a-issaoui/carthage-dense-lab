@@ -68,11 +68,72 @@ def hadamard_rotate(t: torch.Tensor) -> torch.Tensor:
     return (t.reshape(*shp[:-1], shp[-1] // 64, 64) @ (h / 8.0)).reshape(shp)
 
 
-def quantize_weight(W: torch.Tensor, bits: int = 4, group: int = 128
-                    ) -> Tuple[torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
-    """W: [N, K] (nn.Linear layout). Returns (qweight, scales [K/g, N] fp16, offsets [K/g, N] fp16 or None)."""
+SEARCH_STEPS = 20     # inverse scales tried per group around the min-max one: (15 + RDELTA * i - 1) / range
+SEARCH_RDELTA = 0.1   # i = 0 .. SEARCH_STEPS, the grid of llama.cpp's make_qkx2_quants (Q4_K); then one refinement
+
+
+def _w4_search(Wg: torch.Tensor, a: torch.Tensor, scale: torch.Tensor, off: torch.Tensor
+               ) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Per group of Wg [G, group, N] (weights a, broadcastable): the (scale, offset) of least sum a (w - s q - m)^2
+    over a grid of inverse scales, each with the weighted least-squares (s, m) for its codes, then one re-round and
+    re-solve. Returns fp32 (scale, offset) [G, 1, N] before fp16 rounding; `scale`, `off` (min-max) are kept where
+    nothing is better or the system is degenerate."""
+    wmin, wmax = Wg.amin(1, keepdim=True), Wg.amax(1, keepdim=True)
+    rng = (wmax - wmin).clamp(min=1e-12)
+    # in coordinates shifted by the group's min: the moment sums below cancel nothing when the weights sit far from 0
+    Wg, off = Wg - wmin, off - wmin
+    A = a.expand_as(Wg).sum(1, keepdim=True)
+    D = (a * Wg).sum(1, keepdim=True)
+    F2 = (a * Wg * Wg).sum(1, keepdim=True)
+
+    def solve(q: torch.Tensor, s_c: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """The weighted least-squares (s, m) for codes q; where the system is singular (the weight sits on inputs
+        that share one code, e.g. a single input carries it) the candidate scale s_c is kept and only m is fitted."""
+        aq = a * q
+        B, C, E = aq.sum(1, keepdim=True), (aq * q).sum(1, keepdim=True), (aq * Wg).sum(1, keepdim=True)
+        det = A * C - B * B
+        ok = det > 1e-12 * (A * C).clamp(min=1e-30)
+        safe = torch.where(ok, det, torch.ones_like(det))
+        s, m = (A * E - B * D) / safe, (C * D - B * E) / safe
+        ok = ok & (s > 0)
+        e = F2 - s * E - m * D  # the residual of the least-squares fit (orthogonal to q and 1): one pass less
+        m1 = (D - s_c * B) / A.clamp(min=1e-30)  # the singular case: s fixed, m fitted
+        e1 = F2 - 2 * s_c * E - 2 * m1 * D + s_c * s_c * C + 2 * s_c * m1 * B + m1 * m1 * A
+        one = ~ok & (A > 0)
+        inf = torch.full_like(e, float("inf"))
+        return (torch.where(ok, s, torch.where(one, s_c, scale)), torch.where(ok, m, torch.where(one, m1, off)),
+                torch.where(ok, e, torch.where(one, e1, inf)))
+
+    best_s, best_m = scale, off
+    best_e = (a * (scale * torch.clamp(torch.round((Wg - off) / scale), 0, 15) + off - Wg) ** 2).sum(1, keepdim=True)
+    for i in range(SEARCH_STEPS + 1):
+        inv = (15.0 - 1.0 + SEARCH_RDELTA * i) / rng
+        q = torch.clamp(torch.round(Wg * inv), 0, 15)
+        s, m, e = solve(q, 1.0 / inv)
+        better = e < best_e
+        best_e, best_s, best_m = torch.where(better, e, best_e), torch.where(better, s, best_s), torch.where(better, m, best_m)
+    s, m, e = solve(torch.clamp(torch.round((Wg - best_m) / best_s), 0, 15), best_s)
+    better = e < best_e
+    return torch.where(better, s, best_s), torch.where(better, m, best_m) + wmin
+
+
+def quantize_weight(W: torch.Tensor, bits: int = 4, group: int = 128, imp: Optional[torch.Tensor] = None,
+                    search: bool = False) -> Tuple[torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
+    """W: [N, K] (nn.Linear layout). Returns (qweight, scales [K/g, N] fp16, offsets [K/g, N] fp16 or None).
+
+    search (W4 only): each group's (scale, offset) minimises sum_k imp_k (w_k - w^_k)^2 instead of spanning the
+    group's min and max (the format and the kernels are unchanged); imp [K] >= 0 is the input's second moment
+    E[x_k^2] (the output-error energy of independent inputs), None weighs every input alike. Per group the stored
+    fp16 parameters are never worse in that error than the min-max ones (both are evaluated after fp16 rounding)."""
     N, K = W.shape
     assert K % group == 0 and group % 64 == 0, f"K={K} must be divisible by group={group} (multiple of 64)"
+    if search and bits != 4:
+        raise ValueError(f"quantize_weight: the error-minimising search is a W4 option, not W{bits}")
+    if imp is not None:
+        if not search:
+            raise ValueError("quantize_weight: an importance weights the search: pass search=True")
+        if imp.shape != (K,) or not bool(torch.isfinite(imp).all()) or bool((imp < 0).any()):
+            raise ValueError(f"quantize_weight: imp must be [K={K}] finite and >= 0, got {tuple(imp.shape)}")
     Wg = W.detach().float().t().contiguous().view(K // group, group, N)  # [G, group, N]
     if bits == 4:
         wmin = Wg.amin(1, keepdim=True)
@@ -96,6 +157,26 @@ def quantize_weight(W: torch.Tensor, bits: int = 4, group: int = 128
         # fp16 round-trip of scale/offset before computing q, so q matches what the kernel will use
         scale = scale.half().float().clamp(min=6e-8)
         off = wmin.half().float()
+        if search:
+            # the objective's own weights (no floor: a floor would change what "never worse" measures); a zero
+            # importance weighs every input alike
+            # normalised by its maximum (the minimiser is invariant to a positive scale; fp32 sums are not)
+            a = (torch.ones(1, 1, 1) if imp is None or float(imp.double().max()) <= 0 else
+                 (imp.double() / float(imp.double().max())).float().view(K // group, group, 1)).to(Wg.device)
+            s2, m2 = _w4_search(Wg, a, scale, off)
+            m2 = m2.half().float()  # the offset as stored, then the scale refitted to it (fp16 steps of a large
+            q2 = torch.clamp(torch.round((Wg - m2) / s2), 0, 15)  # offset are coarse), then stored too
+            aq2 = a * q2
+            den = (aq2 * q2).sum(1, keepdim=True)
+            s2 = torch.where(den > 0, (aq2 * (Wg - m2)).sum(1, keepdim=True) / den.clamp(min=1e-30), s2)
+            s2 = s2.clamp(min=6e-8).half().float()  # an fp16 value (the floor is fp16's 2^-24), as stored
+
+            def werr(s: torch.Tensor, m: torch.Tensor) -> torch.Tensor:
+                """The weighted error of the weights as stored: codes rounded against s, dequantised with fp16 s."""
+                q = torch.clamp(torch.round((Wg - m) / s), 0, 15)
+                return (a * (q * s.half().float() + m - Wg) ** 2).sum(1, keepdim=True)
+            better = werr(s2, m2) < werr(scale, off)  # after fp16 rounding: never worse than min-max
+            scale, off = torch.where(better, s2, scale), torch.where(better, m2, off)
         q = torch.clamp(torch.round((Wg - off) / scale), 0, 15).view(K, N)
         return pack_w4(q), scale.view(K // group, N).half(), off.view(K // group, N).half()
     if bits == 8:

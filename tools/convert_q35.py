@@ -14,6 +14,12 @@ conv, the shared-expert gate and the RoPE tables in fp32; each layer's experts a
 file by name.
 
     python3 tools/convert_q35.py CHECKPOINT_DIR OUT.cbin [--layers N] [--widths JSON] [--threads T] [--max-len L]
+                                 [--importance MOMENTS.pt]
+
+A class's width may carry "search": true (W4 only): each group's scale and offset minimise the importance-weighted
+rounding error (runtime.qlinear.quantize_weight(search=True)) instead of spanning the group's min and max; the format
+and the kernels are unchanged. --importance names the input second moments that weight it (IMPORTANCE_FORMAT,
+measured on general text, never on evaluation tasks); without it the search weighs every input alike.
 
 --layers N writes the first N layers only, as a file marked partial (the first-layer check). OUT.cbin.convert.json
 records the peak RSS after each stage and the seconds per stage.
@@ -47,6 +53,7 @@ PARTS = ("gate", "up", "down")
 # and attention v W8 (symmetric)
 DEFAULT_WIDTHS = {c: {"bits": 8 if c in ("embed", "v") else 4, "group": 128} for c in (
     "head", "embed", "experts", "shared", "q", "q_gate", "k", "v", "o", "dn_qkv", "dn_z", "dn_out")}
+IMPORTANCE_FORMAT = "carthage-input-moments/1"
 SOURCE_FILES = ("generation_config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja")
 ZERO_SHA = "0" * 64
 
@@ -66,9 +73,16 @@ def resolve_widths(spec: Optional[dict]) -> Dict[str, dict]:
     for cls, d in DEFAULT_WIDTHS.items():
         w = dict(d)
         over = (spec or {}).get(cls, {})
-        if set(over) - {"bits", "group", "symmetric"}:
-            raise ValueError(f"widths: {cls}: unknown keys {sorted(set(over) - {'bits', 'group', 'symmetric'})}")
+        if set(over) - {"bits", "group", "symmetric", "search"}:
+            raise ValueError(f"widths: {cls}: unknown keys {sorted(set(over) - {'bits', 'group', 'symmetric', 'search'})}")
         w.update(over)
+        if "search" in w:  # written only when on, so a file without it has the header it always had
+            if not isinstance(w["search"], bool):
+                raise ValueError(f"widths: {cls}: search must be true or false")
+            if w["search"] and w["bits"] != 4:
+                raise ValueError(f"widths: {cls}: the error-minimising search is a W4 option")
+            if not w["search"]:
+                del w["search"]
         if w["bits"] not in (4, 8):
             raise ValueError(f"widths: {cls}: bits must be 4 or 8, got {w['bits']}")
         if w["group"] <= 0 or w["group"] % 64:
@@ -86,16 +100,16 @@ def resolve_widths(spec: Optional[dict]) -> Dict[str, dict]:
     return out
 
 
-def quantize_rows(W: torch.Tensor, bits: int, group: int, rows: int = ROWS
-                  ) -> Tuple[torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
-    """quantize_weight(W, bits, group), `rows` output rows at a time: a group lies along one row, so the chunks are
-    independent and the result is the same bytes."""
+def quantize_rows(W: torch.Tensor, bits: int, group: int, rows: int = ROWS, imp: Optional[torch.Tensor] = None,
+                  search: bool = False) -> Tuple[torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
+    """quantize_weight(W, bits, group, imp, search), `rows` output rows at a time: a group lies along one row, so the
+    chunks are independent and the result is the same bytes."""
     n = W.shape[0]
     if n <= rows:
-        return quantize_weight(W, bits, group)
+        return quantize_weight(W, bits, group, imp=imp, search=search)
     out: List[Optional[torch.Tensor]] = []
     for n0 in range(0, n, rows):
-        part = quantize_weight(W[n0:n0 + rows], bits, group)
+        part = quantize_weight(W[n0:n0 + rows], bits, group, imp=imp, search=search)
         if not out:
             out = [None if t is None else torch.empty(t.shape[0], n, dtype=t.dtype) for t in part]
         for dst, t in zip(out, part, strict=True):
@@ -104,6 +118,63 @@ def quantize_rows(W: torch.Tensor, bits: int, group: int, rows: int = ROWS
     qw, sc, off = out
     assert qw is not None and sc is not None
     return qw, sc, off
+
+
+class Importance:
+    """An input-moment file (IMPORTANCE_FORMAT): {"sum": {source weight name: float64 [K] sum of x_k^2 over the rows
+    that reached that linear}, "n": {name: rows}, "meta": {...}}. The gate and up projections share one input, stored
+    under gate_proj's name. A dense linear's importance is its mean square; a routed expert's is pooled with its
+    layer's (empirical Bayes, the prior weighted as the layer's mean row count per expert), so an expert the text
+    rarely reached takes mostly the layer's moments and one it never reached exactly them."""
+
+    def __init__(self, path: str):
+        import io
+        with open(path, "rb") as f:
+            data = f.read()  # one read: the bytes hashed are the bytes loaded
+        blob = torch.load(io.BytesIO(data), map_location="cpu", weights_only=True)
+        if not isinstance(blob, dict) or blob.get("format") != IMPORTANCE_FORMAT:
+            raise ValueError(f"{path}: not an importance file of format {IMPORTANCE_FORMAT}")
+        self.sum: Dict[str, torch.Tensor] = blob["sum"]
+        if any(isinstance(v, bool) or not isinstance(v, int) for v in blob["n"].values()):
+            raise ValueError(f"{path}: a row count that is not an integer")
+        self.n: Dict[str, int] = dict(blob["n"])
+        if set(self.sum) != set(self.n) or any(v < 0 for v in self.n.values()) or any(
+                t.dim() != 1 or not bool(torch.isfinite(t).all()) or bool((t < 0).any()) for t in self.sum.values()):
+            raise ValueError(f"{path}: the sums and the row counts do not form an importance file")
+        if any(self.n[k] == 0 and bool((t != 0).any()) for k, t in self.sum.items()):
+            raise ValueError(f"{path}: a non-zero sum over zero rows")
+        meta = blob.get("meta", {})
+        self.record = {"sha256": hashlib.sha256(data).hexdigest(), "meta": {k: meta[k] for k in ("texts", "tokens") if k in meta}}
+        self._pooled: Dict[Tuple[int, str], Tuple[torch.Tensor, float]] = {}
+
+    @staticmethod
+    def _key(name: str) -> str:
+        return name.replace("up_proj.weight", "gate_proj.weight")
+
+    def dense(self, name: str, k: int) -> torch.Tensor:
+        key = self._key(name)
+        if key not in self.sum or self.n[key] == 0:
+            raise ValueError(f"importance: no rows for {name}")
+        if self.sum[key].shape != (k,):
+            raise ValueError(f"importance: {name}: {tuple(self.sum[key].shape)} for {k} inputs")
+        return self.sum[key] / self.n[key]  # float64: quantize_weight normalises before narrowing
+
+    def expert(self, li: int, e: int, part: str, k: int, n_experts: int) -> torch.Tensor:
+        key = self._key(f"model.layers.{li}.mlp.experts.{e}.{part}_proj.weight")
+        pk = (li, "down" if part == "down" else "gate")
+        if pk not in self._pooled:
+            own = [k_ for k_ in (f"model.layers.{li}.mlp.experts.{j}.{pk[1]}_proj.weight" for j in range(n_experts))
+                   if k_ in self.sum]  # exactly the model's experts: a stray entry is never pooled
+            rows = sum(self.n[k_] for k_ in own)
+            if not rows:
+                raise ValueError(f"importance: no expert rows in layer {li} ({pk[1]})")
+            self._pooled[pk] = (torch.stack([self.sum[k_] for k_ in own]).sum(0) / rows, rows / n_experts)
+        mu, n0 = self._pooled[pk]
+        s, n = self.sum.get(key), self.n.get(key, 0)
+        v = mu if s is None or n == 0 else (s + n0 * mu) / (n + n0)
+        if v.shape != (k,):
+            raise ValueError(f"importance: layer {li} expert {e} {part}: {tuple(v.shape)} for {k} inputs")
+        return v
 
 
 def split_q(qp: torch.Tensor, heads: int, head_dim: int) -> Tuple[torch.Tensor, torch.Tensor]:
@@ -116,8 +187,9 @@ def split_q(qp: torch.Tensor, heads: int, head_dim: int) -> Tuple[torch.Tensor, 
 class Model:
     """What the plan and the writer share: the configuration, the widths and the tensors to store, in file order."""
 
-    def __init__(self, path: str, widths: Optional[dict], max_len: int, n_layers: Optional[int]):
-        self.path, self.max_len = path, max_len
+    def __init__(self, path: str, widths: Optional[dict], max_len: int, n_layers: Optional[int],
+                 importance: Optional[Importance] = None):
+        self.path, self.max_len, self.importance = path, max_len, importance
         self.cfg = cfg = ModelConfig.from_dir(path)
         refused = [name for name, on in (
             (f"model_type {cfg.model_type!r}", cfg.model_type != "qwen3_5_moe"), ("tied embeddings", cfg.tie_embeddings),
@@ -142,7 +214,10 @@ class Model:
         self.slot_offs = expert_cpu_offs(cfg.hidden, cfg.intermediate, eg, symmetric=False)
         self.linears: Dict[str, dict] = {}
         self.entries: List[Entry] = []
+        self.planned: set = {"experts"}  # the classes of the planned tensors (every layer has its experts' slots)
         self._plan()
+        if importance is not None and not any(self.widths[c].get("search") for c in self.planned):
+            raise ValueError("an importance file is given, but no planned tensor has the search on: nothing would read it")
 
     # ---- the source: every checkpoint tensor and its shape, from the configuration --------------------------------
     def layer_linears(self, li: int) -> List[Tuple[str, str, str, int, int]]:
@@ -212,6 +287,7 @@ class Model:
     # ---- the plan ---------------------------------------------------------------------------------------------------
     def _linear(self, name: str, cls: str, n: int, k: int) -> None:
         w = self.widths[cls]
+        self.planned.add(cls)
         if k % w["group"]:
             raise ValueError(f"widths: {cls}: group {w['group']} does not divide {name}'s {k} inputs")
         self.linears[name] = {"bits": w["bits"], "group": w["group"], "n": n, "k": k, "has_offsets": w["bits"] == 4,
@@ -274,15 +350,24 @@ class Model:
         if self.n_layers != cfg.layers:  # not the model: no reader may load it as one
             head["requires"] = requires + ["partial_layers"]
             head["partial_layers"] = self.n_layers
-        head.update({"source": source, "config": config,
-                     "quant": {"table_sha256": None, "classes": {c: dict(w[c]) for c in sorted(w)}},
+        quant: dict = {"table_sha256": None, "classes": {c: dict(w[c]) for c in sorted(w)}}
+        if self.importance is not None:
+            quant["importance"] = self.importance.record
+        head.update({"source": source, "config": config, "quant": quant,
                      "linears": self.linears, "tensors": self.table()[0], "blob_sha256": ZERO_SHA})
         return head
 
     # ---- the tensors, in the plan's order -----------------------------------------------------------------------------
-    def _quantised(self, name: str, cls: str, W: torch.Tensor) -> Iterator[Tuple[str, torch.Tensor]]:
+    def _imp(self, cls: str, source: str, k: int) -> Optional[torch.Tensor]:
+        """The importance a class's search weighs `source` (a checkpoint name) by; None: no search, or unweighted."""
+        if not self.widths[cls].get("search") or self.importance is None:
+            return None
+        return self.importance.dense(source, k)
+
+    def _quantised(self, name: str, cls: str, W: torch.Tensor, source: str) -> Iterator[Tuple[str, torch.Tensor]]:
         w = self.widths[cls]
-        qw, sc, off = quantize_rows(W, w["bits"], w["group"])
+        qw, sc, off = quantize_rows(W, w["bits"], w["group"], imp=self._imp(cls, source, W.shape[1]),
+                                    search=bool(w.get("search")))
         yield f"{name}.qweight", qw
         yield f"{name}.scales", sc
         if off is not None:
@@ -292,10 +377,17 @@ class Model:
         """Layer li's experts, one CPU-layout slot at a time (native/engine_load.cu's order: the three weight blocks,
         then scales and offsets per part)."""
         import carthage_cpu  # the engines' own repacking (kernels/cpu_moe.cpp cm_to_cpu_layout)
-        g = self.widths["experts"]["group"]
-        for e in range(self.cfg.num_experts):
+        g, search = self.widths["experts"]["group"], bool(self.widths["experts"].get("search"))
+        cfg = self.cfg
+
+        def imp(e: int, m: str) -> Optional[torch.Tensor]:
+            if not search or self.importance is None:
+                return None
+            return self.importance.expert(li, e, m, cfg.intermediate if m == "down" else cfg.hidden, cfg.num_experts)
+        for e in range(cfg.num_experts):
             cpu = [carthage_cpu.to_cpu_layout(
-                *quantize_weight(ckpt.get(f"model.layers.{li}.mlp.experts.{e}.{m}_proj.weight"), 4, g), g, False)
+                *quantize_weight(ckpt.get(f"model.layers.{li}.mlp.experts.{e}.{m}_proj.weight"), 4, g,
+                                 imp=imp(e, m), search=search), g, False)
                 for m in PARTS]
             raw = b"".join(c[0].numpy().tobytes() for c in cpu)
             raw += b"".join(c[1].numpy().tobytes() + c[2].numpy().tobytes() for c in cpu)
@@ -307,9 +399,9 @@ class Model:
         """what: lm_head | embed (with the final norm and the RoPE tables after it)."""
         cfg = self.cfg
         if what == "lm_head":
-            yield from self._quantised("lm_head", "head", ckpt.get("lm_head.weight"))
+            yield from self._quantised("lm_head", "head", ckpt.get("lm_head.weight"), "lm_head.weight")
             return
-        yield from self._quantised("embed", "embed", ckpt.get("model.embed_tokens.weight"))
+        yield from self._quantised("embed", "embed", ckpt.get("model.embed_tokens.weight"), "model.embed_tokens.weight")
         yield "final_norm", 1.0 + ckpt.get("model.norm.weight").float()
         cos, sin = rope_tables(cfg, cfg.rope_theta, cfg.raw.get("rope_scaling"), self.max_len, "cpu", torch.float32)
         yield "rope_cos", cos
@@ -325,11 +417,11 @@ class Model:
             W = ckpt.get(src + name)
             if stored in ("q", "q_gate"):
                 W = split_q(W, cfg.heads, cfg.head_dim)[stored == "q_gate"]
-            yield from self._quantised(p + stored, cls, W)
+            yield from self._quantised(p + stored, cls, W, src + name)
         yield p + "router", ckpt.get(src + "mlp.gate.weight").float()
         yield p + "experts", self._slots(ckpt, li)
         for stored, cls, name, _, _ in lin[-3:]:
-            yield from self._quantised(p + stored, cls, ckpt.get(src + name))
+            yield from self._quantised(p + stored, cls, ckpt.get(src + name), src + name)
         yield p + "sh_router", ckpt.get(src + "mlp.shared_expert_gate.weight").float().reshape(-1)
 
 
@@ -351,12 +443,12 @@ def source_record(path: str) -> dict:
 
 
 def convert(src: str, out: str, max_len: int = 32768, threads: int = 8, n_layers: Optional[int] = None,
-            widths: Optional[dict] = None) -> dict:
+            widths: Optional[dict] = None, importance: Optional[str] = None) -> dict:
     """Writes `out` (through out + ".tmp", renamed when complete and verified); returns the run's statistics."""
     import carthage_cpu
     if not 1 <= threads <= (os.cpu_count() or 1):
         raise ValueError(f"--threads {threads} is outside 1 .. {os.cpu_count()}")
-    model = Model(src, widths, max_len, n_layers)
+    model = Model(src, widths, max_len, n_layers, Importance(importance) if importance else None)
     ckpt = FloatCheckpoint(src)
     model.check_source(ckpt)
     torch.set_num_threads(threads)
@@ -444,9 +536,10 @@ def main() -> None:
     ap.add_argument("--widths", default=None, help='JSON over the defaults, e.g. {"head": {"bits": 8}}')
     ap.add_argument("--threads", type=int, default=min(8, os.cpu_count() or 1))
     ap.add_argument("--max-len", type=int, default=32768, help="positions covered by the stored RoPE tables")
+    ap.add_argument("--importance", default=None, help=f"input second moments ({IMPORTANCE_FORMAT}) for the search")
     a = ap.parse_args()
     stats = convert(a.checkpoint, a.out, max_len=a.max_len, threads=a.threads, n_layers=a.layers,
-                    widths=json.loads(a.widths) if a.widths else None)
+                    widths=json.loads(a.widths) if a.widths else None, importance=a.importance)
     with open(a.out + ".convert.json", "w") as f:
         json.dump(stats, f, indent=1)
     print(f"wrote {a.out}: {stats['tensors']} tensors, {stats['file_bytes'] / 2**20:.1f} MB, "
