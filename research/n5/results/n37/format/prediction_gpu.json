@@ -1,0 +1,9 @@
+{"label": "calc / estimate, written 2026-11-19 21:35 before the GPU queue",
+ "levelb_new_vs_bf16": {"kl_pooled": 0.0084, "range": [0.0075, 0.0095],
+   "basis": "evalfit d8_xs fit KL 0.00696 [measured] x held/fit ratio 1.11-1.27 (S3 sets A-D) = 0.0077-0.0088, plus native kernels' KL ~0.0005 on top (G614: native vs W4 oracle 0.0045 KL but native-vs-bf16 0.0280 vs format 0.0275: +0.0005)",
+   "delta_nll_pooled": 0.005, "delta_nll_range": [0.002, 0.009],
+   "delta_nll_note": "the GGUF's -0.0036 is on its own generated tokens; Carthage sets run at 0.44-0.72 x KL"},
+ "levelb_old_vs_bf16_this_binary": {"kl_pooled": 0.028, "delta_nll_pooled": 0.0173, "basis": "G631's native row (G614 binary); same file"},
+ "decode_4096_tok_s": {"old": 30.9, "new": 24.7, "ratio": 0.80,
+   "basis": "decode model t = resident/125.5 GB/s + experts + overhead: +675 MB resident read per token = +5.4 ms; -404 cache blocks (644 MiB / 1.594 MiB) = +2.4..3.3 ms from the sensitivity table; base 32.4 ms (30.9 tok/s, levers 4,096 [measured])"},
+ "gpu_seconds": {"levelb_each": 700, "decode_4_loads": 420}}

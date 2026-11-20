@@ -42,6 +42,7 @@ import tempfile
 import sys
 import threading
 import time
+import types
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -164,6 +165,21 @@ TASKS = [
 ALLOWED = ["Read", "Edit", "Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(find:*)", "Bash(grep:*)", "Bash(tree:*)",
            "Bash(git status:*)", "Bash(git diff:*)", "Bash(git ls-files:*)", "Bash(python3 -m unittest:*)",
            "Bash(python -m unittest:*)", "Bash(pytest:*)", "Bash(python3 -m pytest:*)", "Bash(python -m pytest:*)"]
+# N5 G635: read-only git with -C on the work directory. The client's own read-only check already runs plain git log,
+# show, diff, status, blame and rev-parse (and refuses their writing flags), never one that starts `git -C <dir>`:
+# stage 7 lost two rows to a denied history search. A rule is a prefix, so it would also pass a writing flag after the
+# subcommand: DENIED refuses those (--output writes a file; a deny rule wins over every allow rule). Every other git
+# subcommand stays denied. A shell redirection after an allowed command (`git show ... > file`) is not refused here:
+# the agent already has Write and Edit inside its box, so overwriting a file there is no escalation (coordinator on
+# Codex's finding 5, 2026-11-19).
+GIT_READ = ("log", "show", "diff", "status", "blame", "rev-parse")
+DENIED = ["Bash(git *--output*)", "Bash(git *--ext-diff*)", "Bash(git *--textconv*)", "Bash(git -c *)"]
+
+
+def git_read_rules(short: bool) -> list[str]:
+    """The -C forms of the read-only git subcommands, on the directories the agent starts in: '.', and SHORT inside
+    the box of the 'short' variant (the long work directory of a plain run differs per task: no rule names it)."""
+    return [f"Bash(git -C {d} {sub}:*)" for d in (".", *([SHORT] if short else [])) for sub in GIT_READ]
 
 
 def make_repo(repo: Path, files: dict[str, str] | None = None) -> None:
@@ -427,6 +443,43 @@ def e2e2_tasks() -> Any:
     return beside("e2e2_tasks")
 
 
+# The held-out set (research/n5/results/n37/heldout/README.md): the Python exercises of the Aider Polyglot benchmark in
+# E2E-2's shape, run for confirmation only. A JSON file read as data (its content came from outside: nothing of it is
+# imported), refused unless its tasks give HELDOUT_SHA256, the digest it was frozen at, kept here in the code (Codex:
+# a digest inside the file it protects vouches for nothing) and taken over every field the harness uses.
+HELDOUT_TASKS = ROOT / "research/n5/results/n37/heldout/heldout_tasks.json"
+HELDOUT_FIELDS = ("name", "prompt", "files", "hidden", "solution", "editable")
+HELDOUT_SHA256 = "d168388cccb9c65f3e50543303135a1c2a68b73679be46aae3db7cfd4486e111"
+
+
+def heldout_sha256(tasks: list[dict]) -> str:
+    """The held-out set's digest: every HELDOUT_FIELDS field of every task, in order."""
+    return hashlib.sha256(json.dumps([{k: t[k] for k in HELDOUT_FIELDS} for t in tasks],
+                                     sort_keys=True).encode()).hexdigest()
+
+
+def heldout_tasks() -> Any:
+    """The held-out task set, with the names a task set module gives (TASKS, SUITE_SHA256, CONTINUITY)."""
+    data = json.loads(HELDOUT_TASKS.read_text())
+    tasks = data["tasks"]
+    for t in tasks:
+        missing = [k for k in HELDOUT_FIELDS if k not in t]
+        if missing:
+            raise SystemExit(f"{HELDOUT_TASKS.name}: task {t.get('name')!r} has no {', '.join(missing)}")
+        extra = sorted(set(t) - set(HELDOUT_FIELDS))  # Codex on the merge: a field the digest does not cover
+        if extra:
+            raise SystemExit(f"{HELDOUT_TASKS.name}: task {t.get('name')!r} has fields outside the frozen ones: "
+                             f"{', '.join(extra)}")
+    sha = heldout_sha256(tasks)
+    if sha != HELDOUT_SHA256:
+        raise SystemExit(f"{HELDOUT_TASKS.name}: not the frozen set (its tasks hash to {sha}, frozen at "
+                         f"{HELDOUT_SHA256})")
+    return types.SimpleNamespace(TASKS=tasks, SUITE_SHA256=sha, CONTINUITY=(), __file__=str(HELDOUT_TASKS))
+
+
+SUITES = {"e2e2": e2e2_tasks, "heldout": heldout_tasks}  # the hidden-test suites --suite names
+
+
 # The strict test run (Codex round 4), one rule for the hidden scorer and the search loop's shipped-test run: the
 # exact test files given (argv[1], a JSON list of paths), each imported by name and nothing else of the tree (no
 # discovery, which imports every package it walks and every test*.py module: a module that patches the code under
@@ -636,7 +689,7 @@ def strict_results(stdout: str, nonce: str) -> dict[str, list[str]] | None:
 HIDDEN = (Path("/home"), Path("/run"), Path("/tmp"), Path("/var"))  # replaced by empty mounts in every box
 # N5 G563: what no box may show, checked on every box's mount list: the task set (hidden tests and solutions in clear);
 # a caller adds its own (the records, the scoring set). MOUNT_LOG: the mount list of every box built, for the record.
-PROTECTED: list[Path] = [Path(__file__).resolve().with_name("e2e2_tasks.py")]
+PROTECTED: list[Path] = [Path(__file__).resolve().with_name("e2e2_tasks.py"), HELDOUT_TASKS.resolve()]
 MOUNT_LOG: list[list[list[str]]] = []
 Binds = tuple[tuple[str, Path, str], ...] | list[tuple[str, Path, str]]
 
@@ -1249,7 +1302,8 @@ def start_server(engine: str, work: Path, port: int, fake_text: str,
             env["CARTHAGE_LOOKUP_TRACE"] = str(work / "lookup_trace.jsonl")
     elif engine == "kat":
         cmd, env_kat = serve_kat(keyfile, port, MAX_LEN_KAT, thinking)
-        cmd = ["setpriv", "--pdeathsig", "TERM", *cmd]
+        # E2E1_SERVER_ARGS as on the 30B (recorded in server_cmd): e.g. G532's --repeat-turn arms
+        cmd = ["setpriv", "--pdeathsig", "TERM", *cmd, *os.environ.get("E2E1_SERVER_ARGS", "").split()]
         env.update(env_kat)
     elif engine == "llama30b":  # greedy (temperature 0 unless a request sets one); no carthage_* metrics: those fields stay empty
         cmd = ["setpriv", "--pdeathsig", "TERM", str(LLAMA_SERVER), "-m", str(GGUF_30B), "--host", "127.0.0.1", "--port",
@@ -1374,10 +1428,123 @@ HINT = "A python3 -c command must be a single line with no # comments. pytest is
 # block (a billing header whose suffix differs per prompt, so no prefix is shared across tasks); 'nodesc' drops the
 # Bash description nobody reads (7.0% of kat_off's output characters).
 NODESC = "Never fill the description field of a Bash call."
+# N5 G635 (stage 7, research/n5/results/n35/stage7/failures.md): the client's Bash validator rule, stated once. Its two
+# rejections in the stage 7 transcripts: "Newline followed by # inside a quoted argument can hide arguments from path
+# validation" and "Contains brace with quote character (expansion obfuscation)" (a heredoc too). G390's HINT states
+# the first, but its wording names a task word, so it is restated here.
+VALIDATOR = ("Claude Code's Bash tool refuses two shapes of command before they execute: a quoted argument with a "
+             "newline followed by # (so python3 -c code must have no # comments), and a { or } beside a quote "
+             "character, heredocs included. Keep such code in a new .py file (Edit with an old_string of \"\" creates "
+             "it) and execute that file with python3. pytest is not installed.")
+# N5 G636: one general self-check of the stated specification before the end (11 stage 7 task-row failures stopped
+# with a stated rule unchecked). It names no task, file or function (prompt_hygiene below).
+SELFCHECK = ("Before you finish, list every rule that the task statement and the docstrings state (input ranges, "
+             "inputs with nothing in them, boundary inputs, exception types, formatting details), check each rule "
+             "with a quick test, and fix whatever fails.")
+# N5 G533 / G636: the general lessons file (L1-L5 of the stage 7 diagnosis, reworded so that none names a task)
+LESSONS_FILE = ROOT / "research/n5/results/n37/lessons/lessons.md"
+LESSONS = LESSONS_FILE.read_text().strip()
 VARIANT_ENV = {"nohdr": {"CLAUDE_CODE_ATTRIBUTION_HEADER": "0"}}
 VARIANTS = {"run": ["Bash(python3:*)", "Bash(python:*)"], "terse": TERSE, "short": None,
             "open": OPEN, "edits": EDITS, "check": CHECK, "free": None, "verify": VERIFY, "hint": HINT,
-            "nohdr": None, "nodesc": NODESC}
+            "nohdr": None, "nodesc": NODESC, "validator": VALIDATOR, "selfcheck": SELFCHECK, "lessons": LESSONS}
+
+
+# ---------------------------------------------------------------- prompt hygiene (the user, 2026-11-19)
+# Nothing may be tuned to a task set: no task, file or function name of it appears in a prompt, a rule or a lesson.
+# One implementation, shared with the search loop (n36/evolve.py prompt_hygiene and heldout_hygiene).
+HYGIENE_GROUPS = ("files", "hidden", "solution")
+
+
+def task_sets() -> dict[str, Callable[[], list[dict]]]:
+    """The task sets every prompt text is checked against, by name -> a loader: E2E-2 and the held-out set (N5 G633,
+    loaded by heldout_tasks: its digest checked). A test plugs in its own."""
+    return {"e2e2": lambda: e2e2_tasks().TASKS, "heldout": lambda: heldout_tasks().TASKS}
+
+
+def task_words(tasks: list[dict], groups: tuple[str, ...] = HYGIENE_GROUPS) -> set[str]:
+    """Every word that names something of a task: the task, its files (with and without the suffix), and each function
+    and class defined in its files, its hidden tests and its solution (of the given groups)."""
+    words: set[str] = set()
+    for t in tasks:
+        words.add(t["name"])
+        for group in groups:
+            for name, text in t[group].items():
+                words |= {name, Path(name).stem}
+                words |= set(re.findall(r"^\s*(?:async\s+def|def|class)\s+(\w+)", text or "", re.MULTILINE))
+    return words
+
+
+def heldout_words(tasks: list[dict], groups: tuple[str, ...] = HYGIENE_GROUPS) -> set[str]:
+    """What names something of the held-out set (research/n5/results/n37/heldout/README.md): task_words (each task,
+    its files with and without the suffix, every function and class of the given groups) and each task's module
+    name. No word is exempt, plain English ones included (coordinator, after Codex round 2: 'Call verse to construct
+    each stanza' names a held-out reference's function)."""
+    return task_words(tasks, groups) | {t["name"].replace("-", "_") for t in tasks}
+
+
+def set_words(name: str, tasks: list[dict], groups: tuple[str, ...] = HYGIENE_GROUPS) -> set[str]:
+    """The words of a task set by its name: the held-out set's strict rule (heldout_words), task_words otherwise."""
+    return (heldout_words if name == "heldout" else task_words)(tasks, groups)
+
+
+def name_hits(texts: Mapping[str, str], words: Iterable[str]) -> list[str]:
+    """Each word found in a text as a whole word, whatever its case ([] = none), as 'where: word'. The one matcher
+    of every hygiene check (this harness's variants, the search loop's prompts and lessons files)."""
+    ordered = sorted(words)
+    return [f"{where}: {w!r}" for where, text in sorted(texts.items()) for w in words_found(text, ordered)]
+
+
+def words_found(text: str, words: Iterable[str]) -> list[str]:
+    """The words found in the text as whole words, whatever their case, in the given order (name_hits' matcher)."""
+    return [w for w in words if re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text, re.IGNORECASE)]
+
+
+def text_hygiene(texts: Mapping[str, str], tasks: list[dict], groups: tuple[str, ...] = HYGIENE_GROUPS) -> list[str]:
+    """Task-specific text ([] = none): each task word found in a text as a whole word, whatever its case."""
+    return name_hits(texts, task_words(tasks, groups))
+
+
+#   A run refuses a selected variant whose text names something of any task set: every variant with a text, the ones
+# older than the rule too (Codex round 4, #3; several name a common word that is also a task word, such as HINT's
+# 'line': they are refused, not exempt). TASK_BLIND: the variants written under the rule (no hit at all).
+TASK_BLIND = ("validator", "selfcheck", "lessons")
+#   The exemptions, each for one word of one text: (variant, sha256 of its text, word) -> why. A changed text has
+# another digest, so its exemption is gone; any other word of the same text is still refused.
+HYGIENE_EXEMPT = {
+    ("terse", "2c2600e8cbfea911f485cc572f561028835dde7fe384262a84bc93060a982323", "answer"):
+        "TERSE is the stage 7 baseline's text (research/n5/results/n35/stage7: --variant run,short,terse) and the "
+        "experiment's prompts are frozen; 'the final answer' is plain English written before the held-out set "
+        "existed, where `answer` is a function name (coordinator, 2026-11-20, after Codex round 4)",
+}
+
+
+def unexempt_hits(variant: Iterable[str], sets: Mapping[str, Callable[[], list[dict]]] | None = None) -> list[str]:
+    """variant_hygiene's hits without the pinned exemptions (HYGIENE_EXEMPT), in its 'set: variant name: word' form."""
+    sets = task_sets() if sets is None else sets
+    names = sorted(n for n in variant if isinstance(VARIANTS[n], str))
+    digest = {n: hashlib.sha256(VARIANTS[n].encode()).hexdigest() for n in names}
+    return [f"{name}: variant {n}: {w!r}" for name, load in sorted(sets.items())
+            for words in [sorted(set_words(name, load()))] for n in names
+            for w in words_found(VARIANTS[n], words) if (n, digest[n], w) not in HYGIENE_EXEMPT]
+
+
+def refuse_task_names(variant: Iterable[str], sets: Mapping[str, Callable[[], list[dict]]] | None = None) -> None:
+    found = unexempt_hits(variant, sets)
+    if found:
+        raise SystemExit(f"prompt hygiene: a variant names a task: {found}")
+
+
+def variant_texts(variant: Iterable[str]) -> dict[str, str]:
+    """The system-prompt text each named variant adds."""
+    return {f"variant {n}": VARIANTS[n] for n in variant if isinstance(VARIANTS[n], str)}
+
+
+def variant_hygiene(variant: Iterable[str], sets: Mapping[str, Callable[[], list[dict]]] | None = None) -> list[str]:
+    """The variants' texts against every task set (default: task_sets())."""
+    sets = task_sets() if sets is None else sets
+    texts = variant_texts(variant)
+    return [f"{name}: {hit}" for name, load in sorted(sets.items()) for hit in name_hits(texts, set_words(name, load()))]
 
 
 def variant_env(variant: tuple[str, ...]) -> dict[str, str]:
@@ -1403,8 +1570,8 @@ PLAN_PERMISSIONS = ["--permission-mode", "plan", "--allowedTools", "Read",
 
 def claude_cmd(claude: str, prompt: str, strace_log: Path, variant: tuple[str, ...] = (),
                read_only: bool = False) -> list[str]:
-    allowed = ["--permission-mode", "acceptEdits", "--allowedTools", *ALLOWED,
-               *(VARIANTS["run"] if "run" in variant else [])]
+    allowed = ["--permission-mode", "acceptEdits", "--allowedTools", *ALLOWED, *git_read_rules("short" in variant),
+               *(VARIANTS["run"] if "run" in variant else []), "--disallowedTools", *DENIED]
     text = " ".join(v for v in (VARIANTS[n] for n in variant) if isinstance(v, str))
     permissions = PLAN_PERMISSIONS if read_only else \
         ["--permission-mode", "bypassPermissions"] if {"open", "free"} & set(variant) else allowed
@@ -1583,19 +1750,21 @@ def main() -> None:
     r.add_argument("--work", type=Path, required=True, help="throwaway directory (HOME, repo, raw logs)")
     r.add_argument("--out", type=Path, required=True)
     r.add_argument("--fake-text", default="Done.")
-    r.add_argument("--suite", choices=["e2e1", "e2e2"], default="e2e1",
-                   help="e2e1: five steps on one repo; e2e2: independent tasks judged by hidden tests (G371)")
+    r.add_argument("--suite", choices=["e2e1", *SUITES], default="e2e1",
+                   help="e2e1: five steps on one repo; e2e2: independent tasks judged by hidden tests (G371); "
+                        "heldout: the held-out set, same shape, run for confirmation only (n37/heldout/README.md)")
     r.add_argument("--tasks", default="", help="comma-separated task names (default: the whole suite)")
     r.add_argument("--task-timeout", type=float, default=0, help="seconds per task (default: 600 e2e1, 300 e2e2)")
     r.add_argument("--variant", default="", help=f"comma-separated, of {sorted(VARIANTS)} (G372; default: none)")
     a = ap.parse_args()
     variant = parse_variant(a.variant)
+    refuse_task_names(variant)
     claude = find_claude()
     if a.work.exists():
         raise SystemExit(f"{a.work} exists: give a fresh throwaway directory")
     a.work.mkdir(parents=True)
     work, repo, home = a.work.resolve(), a.work.resolve() / "repo", a.work.resolve() / "home"
-    suite = e2e2_tasks() if a.suite == "e2e2" else None
+    suite = SUITES[a.suite]() if a.suite in SUITES else None
     # (name, prompt, its repository, the E2E-2 task or None)
     plan = [(t["name"], t["prompt"], work / f"repo_{t['name']}", t) for t in suite.TASKS] if suite else \
         [(n, p, repo, None) for n, p in TASKS]

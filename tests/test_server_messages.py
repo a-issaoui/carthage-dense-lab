@@ -808,9 +808,13 @@ class Servers:
         if k not in self.procs:
             port = free_port()
             log = self.logs / f"server{len(self.procs)}.log"
+            # one canned reply serves every request, so each answer after the first repeats the previous one: these
+            # servers count repeats (--repeat-turn count) unless a test sets the flag; the default, end (N5 G645), is
+            # tested on its own (test_g532_off_and_count_change_nothing_and_end_is_the_default)
+            repeat = () if "--repeat-turn" in extra else ("--repeat-turn", "count")
             p = subprocess.Popen([*PDEATH, str(SERVER), "--model-dir", str(model), "--fake-engine", reply, "--max-len",
                                   str(max_len), "--api-key-file", str(self.keyfile), "--port", str(port), "--model-id",
-                                  MODEL_ID, "--model-alias", ALIAS, "--rate-per-minute", "0", *extra],
+                                  MODEL_ID, "--model-alias", ALIAS, "--rate-per-minute", "0", *repeat, *extra],
                                  stdout=subprocess.DEVNULL, stderr=log.open("w"))
             url = f"http://127.0.0.1:{port}"
             httpx = pytest.importorskip("httpx")
@@ -2053,3 +2057,444 @@ def test_g621_forced_thinking_refuses_raw_prompts_by_name(serve, kat, mode):
     ok = httpx.post(serve(HELLO, 4096, *kat.flags, model=kat.path) + "/v1/completions", json=b, headers=h, timeout=60)
     assert ok.status_code == 200, ok.text
     assert "/v1/completions" in _run_server("--help").stdout.split("--thinking", 1)[1].split("\n  --", 1)[0]
+
+
+# ---------------------------------------------------------------- N5 G532: the repeat-turn breaker's action
+# --repeat-turn off|count|end|nudge [--repeat-turn-after N] on the fake engine (--fake-reply-ids: its replies as token
+# ids, one list per run in turn). The stage 7 loops (research/n5/results/n35/stage7, ringbuffer / weekdays / movefn /
+# undo): the same assistant turn of tool calls, token for token, with the same tool results, 10 to 48 times. Mutants
+# (CARTHAGE_TEST_FAULT): repeat_one_slot (the link through the server's previous answer), nudge_at_start (the reminder at the start
+# of the prompt instead of its tail).
+REPEAT_END_TEXT = "The server ended this turn: the answer repeated the conversation's previous answer."
+LOOP_CMD = {"command": "python3 -c \"from ring import RingBuffer; print(RingBuffer(3).to_list())\"",
+            "description": "Test RingBuffer"}
+LOOP_CALL = call("Bash", LOOP_CMD)
+LOOP_RESULT = "[]\n"
+
+
+def nudge_text(k: int) -> str:
+    return (f"<system-reminder>The same command has given the same result {k} times. Change the approach or finish "
+            "the task.</system-reminder>")
+
+
+class _Breaker:
+    """One fake server for one test (its 'previous answer' is this test's own), started with a fault if given; no warm,
+    so what the next request reuses is the last prompt only, whatever the timing."""
+
+    def __init__(self, tmp: Path, replies: list[list[int]], *extra: str, fault: str = "", max_len: int = 16384):
+        require_server()
+        assert SERVER.exists(), f"{SERVER} is not built (make build/carthage-server)"
+        httpx = pytest.importorskip("httpx")
+        key = tmp / "key"
+        key.write_text(KEY + "\n")
+        os.chmod(key, 0o600)
+        port = free_port()
+        self.log = tmp / f"server{port}.log"
+        env = {k: v for k, v in os.environ.items() if not k.startswith("CARTHAGE_")}
+        if fault:
+            env["CARTHAGE_TEST_FAULT"] = fault
+        spec = ";".join(",".join(map(str, r)) for r in replies)
+        self.p = subprocess.Popen([*PDEATH, str(SERVER), "--model-dir", str(QWEN25), "--fake-engine", "x",
+                                   "--fake-reply-ids", spec, "--max-len", str(max_len), "--api-key-file", str(key),
+                                   "--port", str(port), "--model-id", MODEL_ID, "--model-alias", ALIAS,
+                                   "--rate-per-minute", "0", "--no-warm", *extra], stdout=subprocess.DEVNULL,
+                                  stderr=self.log.open("w"), env=env)
+        self.url = f"http://127.0.0.1:{port}"
+        for _ in range(100):
+            try:
+                if httpx.get(self.url + "/healthz", timeout=1).status_code == 200:
+                    return
+            except httpx.HTTPError:
+                if self.p.poll() is not None:
+                    raise AssertionError(f"carthage-server exited: {self.log.read_text()}") from None
+                time.sleep(0.1)
+        raise AssertionError("no /healthz")
+
+    def __enter__(self) -> "_Breaker":
+        return self
+
+    def __exit__(self, *_: Any) -> None:
+        self.p.terminate()
+        self.p.wait(10)
+
+    def ask(self, b: dict[str, Any]) -> dict[str, Any]:
+        r = post(self.url, dict(b, stream=False))  # the fixture's body streams
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    def stream(self, b: dict[str, Any]) -> tuple[list[dict[str, Any]], str, dict[str, int]]:
+        status, ev, raw = sse(self.url, dict(b, stream=True))
+        assert status == 200, raw
+        return check_sequence(ev), stop_of(ev), usage_of(ev)
+
+    def tokens(self, b: dict[str, Any]) -> int:
+        r = post(self.url, b, path="/v1/messages/count_tokens")
+        assert r.status_code == 200, r.text
+        return r.json()["input_tokens"]
+
+    def metric(self, name: str) -> float:
+        return metric(self.url, name + " ")
+
+
+def loop_body(pairs: int, last: str | None = None) -> dict[str, Any]:
+    """A task, then `pairs` assistant turns of the same Bash call (fresh tool_use ids, as Claude Code sends them), each
+    followed by its tool result (the last one `last` if given): the request a looping client sends next."""
+    ms: list[dict[str, Any]] = [{"role": "user", "content": [{"type": "text", "text": "Fix ring.py."}]}]
+    for i in range(pairs):
+        tid = f"toolu_{i:024x}"
+        out = last if last is not None and i + 1 == pairs else LOOP_RESULT
+        ms.append({"role": "assistant", "content": [{"type": "tool_use", "id": tid, "name": "Bash", "input": LOOP_CMD}]})
+        ms.append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "content": out}]})
+    return _bare(messages=ms, max_tokens=256)
+
+
+def with_reminder(b: dict[str, Any], k: int) -> dict[str, Any]:
+    """The request as the nudged prompt renders it: the reminder as user text after the last tool result."""
+    c = json.loads(json.dumps(b))
+    c["messages"].append({"role": "user", "content": [{"type": "text", "text": nudge_text(k)}]})
+    return c
+
+
+def _plain(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [{k: v for k, v in b.items() if k != "id"} for b in blocks]
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+def test_g532_end_stops_the_second_identical_answer(tmp_path, streamed):
+    """--repeat-turn end: the first answer (a Bash call) is served; the second, the same token ids, becomes one text
+    block saying the turn repeated, with stop_reason end_turn (Claude Code then finishes); counted as a repeat."""
+    reply = ids(QWEN25, LOOP_CALL)
+    with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--reuse", "512") as s:
+        out = []
+        for pairs in (0, 1):  # the client's first request, then the one that carries the first answer and its result
+            if streamed:
+                blocks, stop, _ = s.stream(loop_body(pairs))
+            else:
+                j = s.ask(loop_body(pairs))
+                blocks, stop = j["content"], j["stop_reason"]
+            out.append((blocks, stop))
+        assert [b["type"] for b in out[0][0]] == ["tool_use"] and out[0][1] == "tool_use", out[0]
+        assert out[0][0][0]["input"] == LOOP_CMD
+        assert out[1] == ([{"type": "text", "text": REPEAT_END_TEXT}], "end_turn"), out[1]
+        assert s.metric("carthage_repeat_turn_total") == 1 and s.metric("carthage_repeat_turn_ended_total") == 1
+    assert "repeat turn" in s.log.read_text() and "turn ended" in s.log.read_text()
+
+
+@pytest.mark.parametrize("mutant", ["", "repeat_one_slot"])
+def test_g532_end_compares_the_message_the_client_holds(tmp_path, mutant):
+    """Codex round 4 (#1): on /v1/messages the answer is compared with the request's own last assistant message, both
+    as the next request maps them, so the decision is a function of the request and the generated tokens. Two token
+    spellings of one text are one message to the client (it holds and returns the text, never the ids): the second is
+    ended. The mutant (repeat_one_slot: the link through the server's last answer's ids) serves both."""
+    text = "Hello world, again"
+    one = ids(QWEN25, text)
+    two = ids(QWEN25, "Hel") + ids(QWEN25, "lo world, again")
+    assert one != two
+    with _Breaker(tmp_path, [one, two], "--repeat-turn", "end", fault=mutant) as s:
+        first = s.ask(_bare(max_tokens=64, messages=_user({"type": "text", "text": "Say it."})))
+        # the second request carries the first answer as its last assistant turn, as a client's next request does
+        again = [*_user({"type": "text", "text": "Say it."}), {"role": "assistant", "content": first["content"]},
+                 *_user({"type": "text", "text": "Again."})]
+        got = [first, s.ask(_bare(max_tokens=64, messages=again))]
+    texts = [[b.get("text") for b in j["content"]] for j in got]
+    assert texts == ([[text], [text]] if mutant else [[text], [text, REPEAT_END_TEXT]]), texts
+
+
+@pytest.mark.parametrize("mutant", ["", "repeat_one_slot"])
+def test_g532_end_survives_another_clients_answer_in_between(tmp_path, mutant):
+    """Codex round 4 (#1): replies A:X, B:Y, A:X. No slot shared by the requests decides the link: client B's answer
+    between A's two does not hide A's repeat, which is ended. The mutant (repeat_one_slot) links through the server's
+    last answer, which B overwrote: A's repeated call is served."""
+    x, y = ids(QWEN25, LOOP_CALL), ids(QWEN25, "Which files?")
+    with _Breaker(tmp_path, [x, y, x], "--repeat-turn", "end", "--reuse", "512", fault=mutant) as s:
+        got = [s.ask(b) for b in (loop_body(0), _conversation("List the files."), loop_body(1))]
+        counted, ended = s.metric("carthage_repeat_turn_total"), s.metric("carthage_repeat_turn_ended_total")
+    stops = [j["stop_reason"] for j in got]
+    assert got[1]["content"] == [{"type": "text", "text": "Which files?"}], got[1]
+    if mutant:
+        assert stops == ["tool_use", "end_turn", "tool_use"] and (counted, ended) == (0, 0), (stops, counted, ended)
+        return
+    assert stops == ["tool_use", "end_turn", "end_turn"] and (counted, ended) == (1, 1), (stops, counted, ended)
+    assert got[2]["content"] == [{"type": "text", "text": REPEAT_END_TEXT}], got[2]
+
+
+CUT = 8  # max_tokens that cuts LOOP_CALL inside its tool call
+
+
+def _cut_ask(s: "_Breaker", b: dict[str, Any], streamed: bool) -> tuple[list[dict[str, Any]], str]:
+    if streamed:
+        blocks, stop, _ = s.stream(b)
+        return _plain(blocks), stop
+    j = s.ask(b)
+    return _plain(j["content"]), j["stop_reason"]
+
+
+def _after(history: list[dict[str, Any]], **kw: Any) -> dict[str, Any]:
+    """The task, one assistant message, and a user turn after it."""
+    return _bare(messages=[{"role": "user", "content": [{"type": "text", "text": "Fix ring.py."}]},
+                           {"role": "assistant", "content": history},
+                           {"role": "user", "content": [{"type": "text", "text": "Go on."}]}], **kw)
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+def test_g532_a_reply_cut_inside_a_tool_call_is_compared_as_the_blocks_the_client_was_sent(tmp_path, streamed):
+    """Codex round 5, #1: the comparison uses exactly the blocks the client was sent (the choice's own finish mode,
+    the writer's). A reply cut by max_tokens inside a tool call is served as its raw text; sent back and cut again
+    at the same place it is a repeat, counted, and served the same."""
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "count", "--reuse", "512") as s:
+        first = _cut_ask(s, _bare(messages=_user({"type": "text", "text": "Fix ring.py."}), max_tokens=CUT), streamed)
+        assert first[1] == "max_tokens" and [b["type"] for b in first[0]] == ["text"], first
+        assert s.metric("carthage_repeat_turn_total") == 0
+        again = _cut_ask(s, _after(first[0], max_tokens=CUT), streamed)
+        assert again == first and s.metric("carthage_repeat_turn_total") == 1, again
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+def test_g532_a_cut_reply_never_equals_the_complete_one_the_client_did_not_receive(tmp_path, streamed):
+    """Codex round 5, #1 (b): a history that ends with the complete tool call and a reply cut inside the same call
+    are different messages, and so are a history that ends with the cut text and the complete call: no repeat, the
+    answers served as they are, under end."""
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", "--reuse", "512") as s:
+        cut = _cut_ask(s, dict(loop_body(1), max_tokens=CUT), streamed)
+        assert cut[1] == "max_tokens" and [b["type"] for b in cut[0]] == ["text"], cut
+        whole = _cut_ask(s, _after(cut[0], max_tokens=256), streamed)
+        assert whole[1] == "tool_use" and [b["type"] for b in whole[0]] == ["tool_use"], whole
+        assert (s.metric("carthage_repeat_turn_total"), s.metric("carthage_repeat_turn_ended_total")) == (0, 0)
+
+
+REPEAT_FAMILIES = ("carthage_repeat_turn_total", "carthage_repeat_turn_ended_total", "carthage_repeat_nudge_total")
+
+
+def test_g532_off_serves_a_repeat_as_its_first_occurrence_and_every_repeat_metric_stays_0(tmp_path):
+    """The contract of --repeat-turn off (Codex round 5, #2): response bodies and token streams are the base's, no
+    repeat counter increments, and the metric families are always present at 0 (a stable scrape schema)."""
+    import httpx
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "off", "--reuse", "512") as s:
+        got = [s.ask(loop_body(2)) for _ in range(3)]
+        streamed = [s.stream(loop_body(2))[:2] for _ in range(2)]
+        text = httpx.get(s.url + "/metrics", headers={"Authorization": f"Bearer {KEY}"}).text
+    bodies = [{k: (_plain(v) if k == "content" else v) for k, v in j.items() if k not in ("id", "usage")} for j in got]
+    assert bodies[0] == bodies[1] == bodies[2] and bodies[0]["stop_reason"] == "tool_use", bodies
+    assert [prompt_of(j["usage"]) for j in got] == [prompt_of(got[0]["usage"])] * 3
+    assert [(_plain(b), stop) for b, stop in streamed] == [(bodies[0]["content"], "tool_use")] * 2, streamed
+    for name in REPEAT_FAMILIES:
+        assert f"# TYPE {name} counter\n{name} 0.0\n" in text and f"# HELP {name} " in text, name
+    assert "repeat turn" not in s.log.read_text()
+
+
+def test_g532_a_history_that_already_ends_with_the_answer_is_a_repeat_on_a_fresh_server(tmp_path):
+    """The rule is a function of the request and the generated tokens (Codex round 4, #1), so it holds on a server
+    that never served the conversation: a first request whose history already ends with the answer the model gives
+    again is a repeat."""
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", "--reuse", "512") as s:
+        j = s.ask(loop_body(1))
+        assert j["stop_reason"] == "end_turn" and s.metric("carthage_repeat_turn_ended_total") == 1, j
+
+
+def _conversation(task: str, *turns: list[dict[str, Any]]) -> dict[str, Any]:
+    """A request of another conversation: its task, then the given assistant turns, each answered by 'Go on.'"""
+    ms: list[dict[str, Any]] = _user({"type": "text", "text": task})
+    for content in turns:
+        ms += [{"role": "assistant", "content": content}, *_user({"type": "text", "text": "Go on."})]
+    return _bare(messages=ms, max_tokens=256)
+
+
+@pytest.mark.parametrize("mutant", ["", "repeat_any_history"])
+def test_g532_end_is_per_conversation_a_side_request_is_never_ended(tmp_path, mutant):
+    """Codex P0 on the breaker: Claude Code interleaves side requests on one server. An answer is a repeat only when
+    the request's own history ends with it (its last assistant turn, mapped as the next request maps the answer;
+    since Codex round 4 nothing of another request takes part). Client B's first answer, token for
+    token client A's last answer, is served; so is B's answer after an assistant turn of its own that differs. A's next
+    request, whose history ends with that call, is ended. The mutant (repeat_any_history) skips the history check."""
+    reply = ids(QWEN25, LOOP_CALL)
+    with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--reuse", "512", fault=mutant) as s:
+        a1 = s.ask(loop_body(0))
+        b1 = s.ask(_conversation("List the files."))
+        b2 = s.ask(_conversation("List the files.", [{"type": "text", "text": "Which files?"}]))
+        a2 = s.ask(loop_body(1))
+        counted, ended = s.metric("carthage_repeat_turn_total"), s.metric("carthage_repeat_turn_ended_total")
+    stops = [j["stop_reason"] for j in (a1, b1, b2, a2)]
+    if mutant:
+        assert stops != ["tool_use", "tool_use", "tool_use", "end_turn"], stops
+        return
+    assert stops == ["tool_use", "tool_use", "tool_use", "end_turn"], stops
+    assert [b["type"] for j in (a1, b1, b2) for b in j["content"]] == ["tool_use"] * 3
+    assert (counted, ended) == (1, 1)
+
+
+def test_g532_end_fires_at_the_configured_repeat(tmp_path):
+    """Codex on the merge (#1): --repeat-turn-after N is accepted for end too (every mode but off): the turn ends once
+    N answers in a row are identical, the new one included. Default 2, what the measured `end` arm ran (G645: the first
+    repeat ends). With 3, the first repeat is served and the second is ended; the startup line names the value."""
+    reply = ids(QWEN25, LOOP_CALL)
+    stops = {}
+    for name, extra in (("default", ()), ("three", ("--repeat-turn-after", "3"))):
+        d = tmp_path / name
+        d.mkdir()
+        with _Breaker(d, [reply], "--repeat-turn", "end", "--reuse", "512", *extra) as s:
+            stops[name] = [s.ask(loop_body(pairs))["stop_reason"] for pairs in (0, 1, 2)]
+            counts = (s.metric("carthage_repeat_turn_total"), s.metric("carthage_repeat_turn_ended_total"))
+        assert counts == ((2, 2) if name == "default" else (2, 1)), (name, counts)
+    assert stops == {"default": ["tool_use", "end_turn", "end_turn"], "three": ["tool_use", "tool_use", "end_turn"]}, stops
+
+
+@pytest.mark.parametrize("mutant", ["", "repeat_global_count"])
+def test_g532_the_repeat_count_is_the_requests_own_history_never_shared(tmp_path, mutant):
+    """Codex on the merge (#2, the coordinator's decision): the count is stateless. It is the run of identical
+    assistant messages at the tail of the request's own history; the stored previous answer only links the new tokens
+    to the last of them. Client A is one repeat short of the end (after 3); unrelated client B, whose history ends
+    with ONE copy of the same answer and who generates it again, is at 2 identical answers, not 3: served. A's next
+    request is ended. The mutant (repeat_global_count) keeps one counter for the server: B is ended."""
+    reply = ids(QWEN25, LOOP_CALL)
+    tid = "toolu_" + "b" * 24
+    b = _bare(max_tokens=256, messages=[
+        *_user({"type": "text", "text": "List the files."}),
+        {"role": "assistant", "content": [{"type": "tool_use", "id": tid, "name": "Bash", "input": LOOP_CMD}]},
+        *_user({"type": "tool_result", "tool_use_id": tid, "content": LOOP_RESULT})])
+    with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--repeat-turn-after", "3", "--reuse", "512",
+                  fault=mutant) as s:
+        stops = [s.ask(body)["stop_reason"] for body in (loop_body(0), loop_body(1), b, loop_body(2))]
+        counted = s.metric("carthage_repeat_turn_total")
+    if mutant:
+        assert stops == ["tool_use", "tool_use", "end_turn", "end_turn"], stops
+        return
+    assert stops == ["tool_use", "tool_use", "tool_use", "end_turn"] and counted == 3, (stops, counted)
+
+
+def test_g532_end_keeps_the_prose_and_drops_only_the_calls_streamed(tmp_path):
+    """The coordinator's spec (2026-11-19, after Codex): an ended answer keeps the text it had before its tool calls;
+    only the calls are dropped, and the notice is appended as the last text block, streamed and not. The stream stays
+    valid: content_block indexes contiguous from 0, every start closed by its stop before the next, exactly one
+    message_delta (stop_reason end_turn), no tool_use block."""
+    reply = ids(QWEN25, "Checking the buffer.\n" + LOOP_CALL)
+    with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--reuse", "512") as s:
+        first, stop, _ = s.stream(_conversation("Fix ring.py."))
+        assert [b["type"] for b in first] == ["text", "tool_use"] and stop == "tool_use", first
+        call_id = first[1]["id"]
+        turn = [{"type": "text", "text": first[0]["text"]},
+                {"type": "tool_use", "id": call_id, "name": "Bash", "input": first[1]["input"]}]
+        body = _bare(max_tokens=256, messages=[*_user({"type": "text", "text": "Fix ring.py."}),
+                                               {"role": "assistant", "content": turn},
+                                               *_user({"type": "tool_result", "tool_use_id": call_id,
+                                                       "content": LOOP_RESULT})])
+        status, ev, raw = sse(s.url, dict(body, stream=True))
+        plain = s.ask(body)
+        ended = s.metric("carthage_repeat_turn_ended_total")
+    assert status == 200, raw
+    blocks = check_sequence(ev)
+    ev = [e for e in ev if e[0] != "ping"]
+    starts = [d["index"] for n, d in ev if n == "content_block_start"]
+    stops = [d["index"] for n, d in ev if n == "content_block_stop"]
+    assert starts == stops == list(range(len(starts))), (starts, stops)
+    order = [(n, d["index"]) for n, d in ev if n in ("content_block_start", "content_block_stop")]
+    assert order == [(n, i) for i in starts for n in ("content_block_start", "content_block_stop")], order
+    deltas = [d for n, d in ev if n == "message_delta"]
+    assert len(deltas) == 1 and deltas[0]["delta"]["stop_reason"] == "end_turn", deltas
+    assert all(d["content_block"]["type"] != "tool_use" for n, d in ev if n == "content_block_start")
+    want = [{"type": "text", "text": first[0]["text"]}, {"type": "text", "text": REPEAT_END_TEXT}]
+    assert [{"type": b["type"], "text": b["text"]} for b in blocks] == want, blocks
+    assert plain["content"] == want and plain["stop_reason"] == "end_turn", plain  # the same, not streamed
+    assert ended == 2
+
+
+def test_g532_off_and_count_change_nothing_and_end_is_the_default(tmp_path):
+    """off and count serve the same: the same blocks, stop reasons and prompt sizes over a loop of 0 to 2 identical
+    pairs, each a tool call; count counts the repeats, off detects nothing. A server without the flag serves as end
+    (the default, N5 G645): the repeats become ends of turn, counted and ended."""
+    reply = ids(QWEN25, LOOP_CALL)
+    runs = {}
+    for name, extra in (("off", ("--repeat-turn", "off")), ("count", ("--repeat-turn", "count")),
+                        ("end", ("--repeat-turn", "end")), ("default", ())):
+        d = tmp_path / name
+        d.mkdir()
+        with _Breaker(d, [reply], "--reuse", "512", *extra) as s:
+            seen = []
+            for pairs in (0, 1, 2):
+                j = s.ask(loop_body(pairs))
+                seen.append((_plain(j["content"]), j["stop_reason"], prompt_of(j["usage"])))
+            runs[name] = (seen, s.metric("carthage_repeat_turn_total"), s.metric("carthage_repeat_turn_ended_total"),
+                          s.metric("carthage_repeat_nudge_total"))
+        runs[name] += ("repeat turn" in s.log.read_text(),)
+    assert runs["off"][0] == runs["count"][0], runs
+    assert [stop for _, stop, _ in runs["count"][0]] == ["tool_use"] * 3, runs["count"]
+    assert runs["count"][1:] == (2, 0, 0, True), runs["count"]
+    assert runs["off"][1:] == (0, 0, 0, False), runs["off"]
+    assert runs["default"] == runs["end"], runs
+    assert [stop for _, stop, _ in runs["end"][0]] == ["tool_use", "end_turn", "end_turn"], runs["end"]
+    assert runs["end"][1:] == (2, 2, 0, True), runs["end"]
+
+
+def test_g532_nudge_appends_the_reminder_once_after_n_pairs(tmp_path):
+    """--repeat-turn nudge --repeat-turn-after 3: with 2 identical call + result pairs the prompt is the client's; with
+    3 and with 4 it is the client's plus exactly one reminder (its count the pairs seen) as user text after the last
+    tool result. A different last result, or a different command, breaks the run. The prompt sizes are checked against
+    count_tokens of the request with the reminder written in by hand."""
+    with _Breaker(tmp_path, [ids(QWEN25, "Done.")], "--repeat-turn", "nudge", "--repeat-turn-after", "3") as s:
+        for pairs, k in ((1, 0), (2, 0), (3, 3), (4, 4)):
+            b = loop_body(pairs)
+            want = s.tokens(with_reminder(b, k)) if k else s.tokens(b)
+            got = prompt_of(s.ask(b)["usage"])
+            assert got == want, (pairs, got, want, s.tokens(b))
+        assert s.metric("carthage_repeat_nudge_total") == 2
+        b = loop_body(3, last="[1]\n")  # the last result differs: no run of 3
+        assert prompt_of(s.ask(b)["usage"]) == s.tokens(b)
+        b = loop_body(4)
+        b["messages"][3]["content"][0]["input"] = {"command": "ls", "description": "List"}  # pair 2 of 4 differs
+        assert prompt_of(s.ask(b)["usage"]) == s.tokens(b)  # the last two pairs agree: 2 < 3
+        assert s.metric("carthage_repeat_nudge_total") == 2
+    lines = [x for x in s.log.read_text().splitlines() if "repeat nudge" in x]
+    assert len(lines) == 2, lines
+
+
+def test_g532_nudge_default_is_two(tmp_path):
+    """The default N is 2: the first retry passes un-nudged (one pair), the second identical pair is nudged."""
+    with _Breaker(tmp_path, [ids(QWEN25, "Done.")], "--repeat-turn", "nudge") as s:
+        b1, b2 = loop_body(1), loop_body(2)
+        assert prompt_of(s.ask(b1)["usage"]) == s.tokens(b1)
+        assert prompt_of(s.ask(b2)["usage"]) == s.tokens(with_reminder(b2, 2))
+
+
+def test_g532_count_tokens_is_not_nudged(tmp_path):
+    """count_tokens counts the client's conversation as sent (the reminder is generation-side only)."""
+    with _Breaker(tmp_path, [ids(QWEN25, "Done.")], "--repeat-turn", "nudge") as s:
+        b = loop_body(3)
+        assert s.tokens(b) < s.tokens(with_reminder(b, 3))
+        assert s.metric("carthage_repeat_nudge_total") == 0
+
+
+@pytest.mark.parametrize("mutant", ["", "nudge_at_start"])
+def test_g532_nudge_changes_only_the_tail_so_reuse_restores_the_prefix(tmp_path, mutant):
+    """The reminder sits after the last tool result, so the cached prefix survives: over the loop 1, 2, 3, 4 pairs the
+    nudged server reuses as much as the count server where the previous prompt had no reminder (pairs 2), and at most
+    one --reuse block less where it had one (pairs 3, 4: the cached prompt's reminder is not in the next request); the
+    reminder at the start of the prompt (the mutant) reuses almost nothing."""
+    align = 64
+    reused: dict[str, list[int]] = {}
+    for action in ("count", "nudge"):
+        d = tmp_path / action
+        d.mkdir()
+        with _Breaker(d, [ids(QWEN25, "Done.")], "--repeat-turn", action, "--reuse", str(align), fault=mutant) as s:
+            reused[action] = [s.ask(loop_body(p))["usage"]["cache_read_input_tokens"] for p in (1, 2, 3, 4)]
+    c, n = reused["count"], reused["nudge"]
+    assert all(x > 1000 for x in c[1:]), c
+    ok = n[1] == c[1] and all(c[i] - align <= n[i] <= c[i] for i in (2, 3))
+    assert ok == (not mutant), reused
+
+
+def test_g532_repeat_turn_values_refused_by_name():
+    for bad in ("stop", "END", ""):
+        r = _run_server("--repeat-turn", bad, "--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
+        assert r.returncode == 2 and "--repeat-turn" in r.stderr and "off, count, end or nudge" in r.stderr, (bad, r.stderr)
+    r = _run_server("--repeat-turn", "nudge", "--repeat-turn-after", "1", "--model-dir", str(QWEN25), "--fake-engine",
+                    "x", "--insecure-local")
+    assert r.returncode == 2 and "--repeat-turn-after" in r.stderr, r.stderr
+    for mode in ("end", "count"):  # at least 2 in every mode: one answer alone is never a repeat
+        r = _run_server("--repeat-turn", mode, "--repeat-turn-after", "1", "--model-dir", str(QWEN25), "--fake-engine",
+                        "x", "--insecure-local")
+        assert r.returncode == 2 and "--repeat-turn-after" in r.stderr, (mode, r.stderr)
+    r = _run_server("--repeat-turn", "off", "--repeat-turn-after", "3", "--model-dir", str(QWEN25), "--fake-engine",
+                    "x", "--insecure-local")
+    assert r.returncode == 2 and "--repeat-turn-after" in r.stderr and "off" in r.stderr, r.stderr
+    out = _run_server("--help").stdout
+    assert re.search(HELP_LINE.format(re.escape("--repeat-turn")), out, re.MULTILINE), out
+    assert re.search(HELP_LINE.format(re.escape("--repeat-turn-after")), out, re.MULTILINE), out

@@ -292,13 +292,16 @@ def test_variants_change_only_their_flags(tmp_path):
     assert wide[wide.index("--permission-mode") + 1] == "bypassPermissions" and "--allowedTools" not in wide
     assert wide.count("--append-system-prompt") == 1 and cmd_tools(wide) == "Bash,Read,Edit"
     assert wide[-1] == " ".join([e2e1.CHECK, e2e1.EDITS, e2e1.OPEN, e2e1.TERSE])
-    assert e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("short",)) == base
+    short = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("short",))  # N5 G635: git -C on SHORT only
+    assert [x for x in short if x not in base] == [r for r in e2e1.git_read_rules(True) if e2e1.SHORT in r]
+    assert [x for x in short if x not in e2e1.git_read_rules(True)] == [x for x in base if x not in e2e1.git_read_rules(True)]
     free = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("free,terse,verify"))  # G378 g
     assert free[free.index("--permission-mode") + 1] == "bypassPermissions" and "--allowedTools" not in free
     assert free[-1] == " ".join([e2e1.TERSE, e2e1.VERIFY]) and cmd_tools(free) == "Bash,Read,Edit"
     assert e2e1.parse_variant("terse,terse,short") == ("short", "terse")
     hint = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("run,short,terse,hint"))  # G390
-    assert hint[-1] == " ".join([e2e1.HINT, e2e1.TERSE]) and [x for x in hint if x not in both_base(tmp_path)] == [hint[-1]]
+    assert hint[-1] == " ".join([e2e1.HINT, e2e1.TERSE]) and \
+        [x for x in hint if x not in both_base(tmp_path) and x not in e2e1.git_read_rules(True)] == [hint[-1]]
     # G461: 'nohdr' is an environment switch only (no flag, no text); 'nodesc' is one sentence
     nohdr = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("run,short,terse,nohdr"))
     assert nohdr == e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("run,short,terse"))
@@ -1565,3 +1568,188 @@ def test_codex9_every_competitor_along_an_ancestor_path(tmp_path):
         (r / extra).write_bytes(b"")
     assert e2e1.shadows(r, files) == ["lib.py", "lib/__init__.pyc", "pkg.py", "pkg/__init__.py", "pkg/sub.so",
                                       "pkg/sub/__init__.so"]
+
+
+# ---------------------------------------------------------------- N5 G635 / G636 / G533: the general stack fixes
+
+NEW = "run,short,terse,validator,selfcheck,lessons"
+# the client's own matcher on these (the real-client test below): read-only git runs, plain or with -C on the work
+# directory; every writing form is denied
+GIT_READ_CMDS = ["git -C /tmp/w log --oneline", "git -C /tmp/w show HEAD:calc.py", "git -C /tmp/w diff",
+                 "git -C /tmp/w status", "git -C /tmp/w blame calc.py", "git -C /tmp/w rev-parse HEAD", "git -C . log",
+                 "git log --oneline", "git show HEAD", "git status"]
+GIT_WRITE_CMDS = ["git -C /tmp/w commit --allow-empty -m x", "git -C /tmp/w checkout -- calc.py", "git reset --hard",
+                  "git -C /tmp/w tag t1", "git -C /tmp/w log --output=o.txt", "git -C /tmp/w diff --output=o.txt",
+                  "git diff --output=o.txt", "git -C . show --output=o.txt HEAD", "git -C /tmp/w log -p --ext-diff",
+                  "git -c core.pager=cat log", "git -C /etc log", "git stash",
+                  "git -C /tmp/w log && git -C /tmp/w commit --allow-empty -m y",
+                  "git -C /tmp/w commit --allow-empty -m log:"]
+
+
+def test_g635_read_only_git_with_dash_c_is_allowed_and_every_writing_form_denied(tmp_path):
+    cmd = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("run,short,terse"))
+    allowed = cmd[cmd.index("--allowedTools") + 1:cmd.index("--disallowedTools")]
+    denied = cmd[cmd.index("--disallowedTools") + 1:cmd.index("--system-prompt-snapshot")]
+    for sub in ("log", "show", "diff", "status", "blame", "rev-parse"):
+        assert f"Bash(git -C . {sub}:*)" in allowed and f"Bash(git -C {e2e1.SHORT} {sub}:*)" in allowed
+    # every git rule names a read-only subcommand (after -C <dir>), nothing else
+    subs = {r[len("Bash("):-len(":*)")].removeprefix("git ").split(" ")[-1] for r in allowed if r.startswith("Bash(git")}
+    assert subs <= {"log", "show", "diff", "status", "blame", "rev-parse", "ls-files"}, subs
+    assert denied == e2e1.DENIED and "Bash(git *--output*)" in denied
+    plain = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("run,terse"))
+    assert f"Bash(git -C {e2e1.SHORT} log:*)" not in plain and "Bash(git -C . log:*)" in plain
+    # the permission bypass and the plan mode are unchanged
+    assert "--disallowedTools" not in e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("free",))
+    plan = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("free",), read_only=True)
+    assert plan[plan.index("--disallowedTools") + 1:plan.index("--disallowedTools") + 5] == \
+        ["Bash", "Edit", "Write", "NotebookEdit"]
+
+
+def test_g635_g636_the_new_variants_reach_the_system_prompt(tmp_path):
+    cmd = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant(NEW))
+    assert cmd.count("--append-system-prompt") == 1
+    assert cmd[-1] == " ".join([e2e1.LESSONS, e2e1.SELFCHECK, e2e1.TERSE, e2e1.VALIDATOR])
+    for name in e2e1.TASK_BLIND:  # each one alone adds exactly its text
+        one = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", (name,))
+        assert one[-2:] == ["--append-system-prompt", e2e1.VARIANTS[name]]
+    assert e2e1.LESSONS == e2e1.LESSONS_FILE.read_text().strip()
+    assert [ln.split(":")[0] for ln in e2e1.LESSONS.splitlines()[1:]] == [f"- L{i}" for i in range(1, 6)]
+    assert "newline followed by #" in e2e1.VALIDATOR and "{ or }" in e2e1.VALIDATOR
+
+
+def test_g636_prompt_hygiene_passes_on_every_task_blind_variant():
+    sets = e2e1.task_sets()
+    assert "e2e2" in sets and len(sets["e2e2"]()) == 32
+    assert e2e1.variant_hygiene(e2e1.TASK_BLIND) == []
+    e2e1.refuse_task_names(e2e1.parse_variant(NEW))  # no refusal
+    e2e1.refuse_task_names(e2e1.parse_variant("run,short,terse"))  # the stage 7 baseline: its one pinned exemption
+
+
+TEXT_VARIANTS = sorted(n for n, v in e2e1.VARIANTS.items() if isinstance(v, str))
+# what the check over every text variant finds in the texts older than the rule (Codex round 4, #3): refused, not exempt
+OLDER_HITS = {
+    "open": ["e2e2: variant open: 'line'", "e2e2: variant open: 'put'", "e2e2: variant open: 'run'"],
+    "edits": ["e2e2: variant edits: 'change'", "e2e2: variant edits: 'unique'", "heldout: variant edits: 'send'"],
+    "check": ["e2e2: variant check: 'run'", "heldout: variant check: 'answer'"],
+    "verify": ["e2e2: variant verify: 'grep'", "e2e2: variant verify: 'rename'", "e2e2: variant verify: 'run'",
+               "heldout: variant verify: 'answer'", "heldout: variant verify: 'grep'", "heldout: variant verify: 'write'"],
+    "hint": ["e2e2: variant hint: 'line'"],
+    "nodesc": ["e2e2: variant nodesc: 'field'", "heldout: variant nodesc: 'fill'"],
+}
+
+
+@pytest.mark.parametrize("name", TEXT_VARIANTS)
+def test_g636_every_selected_text_variant_is_checked_an_unlisted_hit_is_refused(monkeypatch, name):
+    """Codex round 4 (#3): every selected variant with a text is checked, the older ones too. One that names a task
+    is refused unless that exact (variant, text, word) is in the exemption table."""
+    assert set(TEXT_VARIANTS) == {"terse", *OLDER_HITS, *e2e1.TASK_BLIND}
+    if name in OLDER_HITS:
+        assert e2e1.variant_hygiene((name,)) == OLDER_HITS[name]
+        with pytest.raises(SystemExit, match="prompt hygiene") as stop:
+            e2e1.refuse_task_names(e2e1.parse_variant(f"run,short,{name}"))
+        assert all(h in str(stop.value) for h in OLDER_HITS[name])
+        return
+    e2e1.refuse_task_names(e2e1.parse_variant(f"run,short,{name}"))
+    task = e2e1.e2e2_tasks().TASKS[0]["name"]
+    monkeypatch.setitem(e2e1.VARIANTS, name, f"{e2e1.VARIANTS[name]} Mind {task} first.")
+    with pytest.raises(SystemExit, match=f"variant {name}: '{task}'"):
+        e2e1.refuse_task_names(e2e1.parse_variant(f"run,short,{name}"))
+
+
+def test_g636_the_one_exemption_is_pinned_to_its_text_and_its_word(monkeypatch):
+    """`terse` is the stage 7 baseline's text and the experiment's prompts are frozen, so its one hit ('answer', a
+    held-out function name) is exempt by (variant, sha256 of the text, word), with its reason. Another text, another
+    word or another variant is not covered."""
+    import hashlib
+    sha = hashlib.sha256(e2e1.TERSE.encode()).hexdigest()
+    assert list(e2e1.HYGIENE_EXEMPT) == [("terse", sha, "answer")] and len(e2e1.HYGIENE_EXEMPT["terse", sha, "answer"]) > 40
+    assert e2e1.variant_hygiene(("terse",)) == ["heldout: variant terse: 'answer'"]  # found, then exempt
+    assert e2e1.unexempt_hits(("terse",)) == []
+    e2e1.refuse_task_names(("terse",))
+    monkeypatch.setitem(e2e1.VARIANTS, "terse", e2e1.TERSE + " Thanks.")  # the text changed: the exemption is gone
+    with pytest.raises(SystemExit, match="variant terse: 'answer'"):
+        e2e1.refuse_task_names(("terse",))
+    monkeypatch.setitem(e2e1.VARIANTS, "terse", e2e1.TERSE)
+    monkeypatch.setitem(e2e1.VARIANTS, "selfcheck", e2e1.TERSE)  # the same text under another name: not covered
+    with pytest.raises(SystemExit, match="variant selfcheck: 'answer'"):
+        e2e1.refuse_task_names(("selfcheck",))
+    held = [{"name": "zzq", "prompt": "p", "files": {"zzq.py": "def narrate(x):\n    return x\n"}, "hidden": {},
+             "solution": {}}]
+    assert e2e1.unexempt_hits(("terse",), {"mine": lambda: held}) == ["mine: variant terse: 'narrate'"]  # another word
+
+
+@pytest.mark.parametrize("name", e2e1.TASK_BLIND)
+def test_g636_a_variant_that_names_a_task_is_refused(monkeypatch, name):
+    suite = e2e1.e2e2_tasks().TASKS
+    words = e2e1.task_words(suite)
+    function = next(w for w in sorted(words) if w not in {t["name"] for t in suite} and "." not in w and len(w) > 6
+                    and not w.startswith(("test", "Test")))
+    file_name = next(iter(suite[3]["files"]))
+    text = e2e1.VARIANTS[name]
+    for word in (suite[0]["name"], suite[0]["name"].upper(), function, file_name):
+        monkeypatch.setitem(e2e1.VARIANTS, name, f"{text} Mind {word} first.")
+        hits = e2e1.variant_hygiene((name,))
+        assert hits and all(h.startswith(f"e2e2: variant {name}: ") for h in hits), (name, word)
+        with pytest.raises(SystemExit, match="prompt hygiene"):
+            e2e1.refuse_task_names(e2e1.parse_variant(f"run,short,terse,{name}"))
+    monkeypatch.setitem(e2e1.VARIANTS, name, f"{text} Try {suite[0]['name']}ing.")  # whole words only
+    assert e2e1.variant_hygiene((name,)) == []
+
+
+def test_g636_the_task_sets_are_pluggable_and_the_held_out_set_is_always_checked(monkeypatch):
+    real = e2e1.task_sets()
+    assert sorted(real) == ["e2e2", "heldout"] and len(real["heldout"]()) >= 30  # the digest-checked loader
+    held = [{"name": "zzq-task", "prompt": "p", "files": {"zzqmod.py": "def frobnicate(x):\n    return x\n"},
+             "hidden": {"zzqmod_test.py": "class ZzqCase:\n    pass\n"}, "solution": {"zzqmod.py": ""}}]
+    monkeypatch.setattr(e2e1, "heldout_tasks", lambda: e2e1.types.SimpleNamespace(TASKS=held))
+    assert e2e1.task_sets()["heldout"]() == held
+    assert e2e1.variant_hygiene(e2e1.TASK_BLIND) == []
+    # the held-out set's strict rule: its module name (zzq_task) counts too, though no file is named so
+    for word in ("frobnicate", "zzq-task", "zzq_task", "zzqmod", "zzqmod_test.py", "ZzqCase"):
+        monkeypatch.setitem(e2e1.VARIANTS, "lessons", f"{e2e1.LESSONS}\n- L6: see {word}.")
+        hits = e2e1.variant_hygiene(("lessons",))
+        assert hits and all(h.startswith("heldout: variant lessons: ") for h in hits), word
+        with pytest.raises(SystemExit, match="prompt hygiene"):
+            e2e1.refuse_task_names(("lessons",))
+    assert e2e1.variant_hygiene(("lessons",), {"mine": lambda: held}) != []  # an explicit set replaces the registry
+    assert e2e1.variant_hygiene(("selfcheck",), {"mine": lambda: held}) == []
+
+
+def _ran(content):
+    return "requires approval" not in content and "has been denied" not in content
+
+
+@pytest.mark.skipif(not (e2e1.SERVER.exists() and e2e1.TOKDIR.exists() and e2e1.shutil.which("claude")
+                         and e2e1.shutil.which("bwrap") and e2e1.shutil.which("strace")),
+                    reason="needs build/carthage-server (or E2E1_SERVER), the Qwen2.5 tokenizer, claude, bwrap, strace")
+def test_g635_the_clients_own_matcher_runs_read_only_git_and_denies_every_writing_form():
+    """The real client on the fake engine (CPU only), in the stage 7 variant: one reply carries every command of
+    GIT_READ_CMDS and GIT_WRITE_CMDS (each its own Bash call, results in call order); the read-only ones run, the
+    writing ones are refused and the repository keeps its one commit and no o.txt. The same reply carries an Edit that
+    creates a file from an empty old_string (the route VALIDATOR names), and the system prompt of the full variant
+    carries each task-blind text."""
+    import tempfile
+    cmds = GIT_READ_CMDS + GIT_WRITE_CMDS
+    calls = [("Bash", {"command": c}) for c in cmds] + [
+        ("Edit", {"file_path": f"{e2e1.SHORT}/made.py", "old_string": "", "new_string": "print(1)\n"})]
+    text = "".join(f"<tool_call>\n{json.dumps({'name': n, 'arguments': a})}\n</tool_call>\n" for n, a in calls)
+    work = Path(tempfile.mkdtemp(prefix="e2e1-git-", dir="/var/tmp"))
+    try:
+        repo = work / "repo"
+        e2e1.make_repo(repo, {"calc.py": "x = 1\n"})
+        variant = e2e1.parse_variant(NEW)
+        with e2e1.stack("fake", work, text, e2e1.find_claude()) as st:
+            row = st.session("g", "Go.", repo, st.env(work / "home", variant), 20.0, None, variant, scored=False)
+        later = [t for t in row["turns"] if t.get("request", {}).get("tool_results")]
+        assert later, row["claude_stderr"]
+        results = [str(r["content"]) for r in later[0]["request"]["tool_results"]]
+        assert len(results) == len(calls), results
+        assert [_ran(r) for r in results] == [True] * len(GIT_READ_CMDS) + [False] * len(GIT_WRITE_CMDS) + [True], \
+            list(zip([*cmds, "Edit"], results, strict=True))
+        log = subprocess.run(["git", "log", "--oneline"], cwd=repo, capture_output=True, text=True).stdout
+        assert len(log.splitlines()) == 1 and not (repo / "o.txt").exists() and (repo / "made.py").exists()
+        system = json.loads((work / "raw_turns.jsonl").read_text().splitlines()[0])["request"]["system"]
+        prompt = " ".join(b.get("text", "") for b in system)
+        assert all(e2e1.VARIANTS[n] in prompt for n in e2e1.TASK_BLIND)
+    finally:
+        e2e1.shutil.rmtree(work, ignore_errors=True)

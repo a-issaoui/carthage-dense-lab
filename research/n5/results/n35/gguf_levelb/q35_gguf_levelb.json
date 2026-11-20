@@ -1,0 +1,417 @@
+{
+ "what": "N5 G631: llama.cpp's KAT GGUF (Q4_K_M, the 26/32 row's file and flags) and native Carthage, each teacher-forced in Level B's serve schedule on the five held-out tasks, against the bf16 model's fp32 oracle and against Level B's W4 oracle; delta-NLL of the next token on the 7,766 output tokens, nats",
+ "label": "every figure is [measured] unless its key says prediction",
+ "prediction": {
+  "label": "estimate, written 2026-11-19 before any GGUF run",
+  "gguf_vs_bf16": {
+   "output_delta_nll_pooled": 0.012,
+   "range": [
+    0.005,
+    0.04
+   ],
+   "output_kl_pooled": 0.022,
+   "top1_agreement": 0.975
+  },
+  "native_vs_bf16": {
+   "output_delta_nll_pooled": 0.017,
+   "range": [
+    0.01,
+    0.03
+   ],
+   "output_kl_pooled": 0.028,
+   "top1_agreement": 0.972
+  },
+  "gguf_vs_w4": {
+   "output_kl_pooled": 0.045
+  },
+  "basis": "S3 held out (fp32 emulation against the bf16 oracle): set A +0.0216, KL 0.030; set D +0.0115, KL 0.022 [measured]; native adds its kernels, +0.0032 / KL 0.0045 against its own W4 oracle [measured, G614]. Q4_K_M keeps more bits than the cbin (21.39 GB against 18.77 GB; Q6_K for part of ffn_down and attn_v, the head at Q6_K): a smaller format error, so GGUF a little closer [estimate]. Against the w4 oracle the two formats' errors are independent, so the KLs add [estimate].",
+  "gpu_run": {
+   "seconds": 600,
+   "basis": "7,736 one-token decodes at 52.8 ms (the n39 fit's 18.92 tok/s [measured]) = 409 s, 9,214 prefill rows about 90 s, load about 60 s [calc]"
+  },
+  "miss_rule": "a delta-NLL more than 0.0075 nats (15% of the 0.05 gate) from its prediction is explained before the verdict is claimed"
+ },
+ "references": {
+  "bf16": "fp32 FloatOracle over the bf16 safetensors: S3's held-out reference final hidden states",
+  "w4": "fp32 oracle over kat-dev.cbin's dequantised weights: Level B's reference (G544, G614)"
+ },
+ "sources": {
+  "native": "G614's gate run (levelb_native_levers.f32: build/carthage-native tfdump, serve)",
+  "gguf": "Kwaipilot_KAT-Coder-V2.5-Dev-Q4_K_M.gguf through tf_llama (libllama 5a4afd8), flags -c 24576 -np 1 --temp 0 --seed 0 -ngl 99 --n-cpu-moe 39",
+  "w4oracle": "the W4 oracle's own head on its hidden states: the cbin format without kernels"
+ },
+ "scorer_proof": {
+  "label": "measured, 2026-11-19",
+  "g614": "tests/test_q35_gguf_levelb.py::test_scorer_reproduces_g614_from_its_logits (G631_SCORER=1): score_runs + output_summary on levelb_native_levers.f32 against the W4 oracle equal research/n5/results/n35/levers/results/levelb_score_levers.json serve.output and serve.output_classes exactly (dict equality, every float): pooled +0.0032107207499633807, ci95_t [0.0014041728273627373, 0.008129798692494628], KL 0.004517718272558367, top-1 0.9922740149369045; 103.6 s, peak RSS 7.8 GiB",
+  "g544": "tests/test_q35_gguf_levelb.py::test_summary_reproduces_g544_from_its_tokens: output_summary on levelb_tokens_full.npz equals research/n5/results/n35/p11/q35_levelb_native.json serve.output exactly: pooled +0.0026437228840499377 (its logits were not kept, so this proves the summary stage only)"
+ },
+ "gguf_meta": {
+  "file": "Kwaipilot_KAT-Coder-V2.5-Dev-Q4_K_M.gguf",
+  "bytes": 21391448480,
+  "version": 3,
+  "architecture": "qwen35moe",
+  "n_tokens_vocab": 248320,
+  "tensors": 733,
+  "tensor_types": {
+   "Q6_K": 116,
+   "F32": 361,
+   "Q4_K": 152,
+   "Q8_0": 94,
+   "Q5_K": 10
+  },
+  "head_type": "Q6_K",
+  "ids_used": 1113,
+  "ids_used_mismatched": [],
+  "n_mismatched": 0,
+  "metadata": {
+   "general.architecture": "qwen35moe",
+   "general.type": "model",
+   "general.sampling.top_k": 20,
+   "general.sampling.top_p": 0.949999988079071,
+   "general.sampling.temp": 1.0,
+   "general.size_label": "256x2.6B",
+   "general.license": "apache-2.0",
+   "general.base_model.count": 1,
+   "general.base_model.0.name": "Qwen3.6 35B A3B",
+   "qwen35moe.block_count": 40,
+   "qwen35moe.context_length": 262144,
+   "qwen35moe.embedding_length": 2048,
+   "qwen35moe.attention.head_count": 16,
+   "qwen35moe.attention.head_count_kv": 2,
+   "qwen35moe.rope.freq_base": 10000000.0,
+   "qwen35moe.attention.layer_norm_rms_epsilon": 9.999999974752427e-07,
+   "qwen35moe.expert_count": 256,
+   "qwen35moe.expert_used_count": 8,
+   "qwen35moe.attention.key_length": 256,
+   "qwen35moe.attention.value_length": 256,
+   "qwen35moe.expert_feed_forward_length": 512,
+   "qwen35moe.expert_shared_feed_forward_length": 512,
+   "qwen35moe.ssm.conv_kernel": 4,
+   "qwen35moe.ssm.state_size": 128,
+   "qwen35moe.ssm.group_count": 16,
+   "qwen35moe.ssm.time_step_rank": 32,
+   "qwen35moe.ssm.inner_size": 4096,
+   "qwen35moe.full_attention_interval": 4,
+   "qwen35moe.rope.dimension_count": 64,
+   "tokenizer.ggml.model": "gpt2",
+   "tokenizer.ggml.pre": "qwen35",
+   "general.quantization_version": 2,
+   "general.file_type": 15
+  }
+ },
+ "gguf_run": {
+  "context": {
+   "n_vocab": 248320,
+   "n_ctx": 24576,
+   "n_batch": 2048,
+   "n_ubatch": 512,
+   "n_threads": 6,
+   "n_threads_batch": 6,
+   "n_parallel": 1,
+   "n_outputs_max": 1,
+   "flash_attn_type": -1,
+   "type_k": 1,
+   "type_v": 1,
+   "n_gpu_layers": 99,
+   "buft_overrides": 4095
+  },
+  "ready_seconds": 12.8,
+  "seconds": 782.2,
+  "peak_rss_gib": 19.256,
+  "smi_peak_sampled_mib": 3134,
+  "rows": 7766,
+  "status_ready_gib": {
+   "VmLck": 0.0,
+   "VmPin": 0.0,
+   "VmHWM": 18.71,
+   "VmRSS": 17.475,
+   "RssAnon": 0.296,
+   "RssFile": 17.126,
+   "RssShmem": 0.053
+  },
+  "host_before": {
+   "loadavg": 2.609375,
+   "mem_available_gib": 21.1
+  },
+  "host_after": {
+   "loadavg": 11.28955078125,
+   "mem_available_gib": 20.85
+  }
+ },
+ "table": {
+  "gguf_vs_bf16": {
+   "n": 7766,
+   "pooled": -0.0035602821372893957,
+   "ci95_t": [
+    -0.007813227277053969,
+    -0.0003881345385391673
+   ],
+   "ci95_boot_pooled": [
+    -0.0064893425738856945,
+    -0.00166236071990362
+   ],
+   "mean_of_tasks": -0.004100680907796569,
+   "kl_pooled": 0.007624659044721503,
+   "top1_agreement": 0.9877671903167654,
+   "ref_nll": 0.11788327985447687,
+   "tasks": {
+    "movefn": {
+     "n": 1185,
+     "delta_nll": -0.00664245199838789,
+     "kl": 0.008643739364746432,
+     "top1_agreement": 0.9907172995780591,
+     "ref_nll": 0.08145927803849345
+    },
+    "roman": {
+     "n": 968,
+     "delta_nll": -0.007144058827012122,
+     "kl": 0.008696128048559407,
+     "top1_agreement": 0.9865702479338843,
+     "ref_nll": 0.10045013721980217
+    },
+    "undo": {
+     "n": 3539,
+     "delta_nll": -0.0011634110455983017,
+     "kl": 0.008068895749875698,
+     "top1_agreement": 0.9872845436564001,
+     "ref_nll": 0.13203117512122065
+    },
+    "unique": {
+     "n": 286,
+     "delta_nll": -0.0007886432657634267,
+     "kl": 0.006223070536390356,
+     "top1_agreement": 0.986013986013986,
+     "ref_nll": 0.03721729417744885
+    },
+    "weekdays": {
+     "n": 1788,
+     "delta_nll": -0.004764839402221104,
+     "kl": 0.0057140932946641125,
+     "top1_agreement": 0.9876957494407159,
+     "ref_nll": 0.13636135299593616
+    }
+   }
+  },
+  "gguf_vs_w4": {
+   "n": 7766,
+   "pooled": -0.017633640303751568,
+   "ci95_t": [
+    -0.02824974126544633,
+    -0.003063463022455793
+   ],
+   "ci95_boot_pooled": [
+    -0.021297718446027288,
+    -0.014227358671918485
+   ],
+   "mean_of_tasks": -0.01565660214395106,
+   "kl_pooled": 0.03359783382955828,
+   "top1_agreement": 0.9727015194437291,
+   "ref_nll": 0.13195663802093904,
+   "tasks": {
+    "movefn": {
+     "n": 1185,
+     "delta_nll": -0.020103849508899742,
+     "kl": 0.025848361204982736,
+     "top1_agreement": 0.9772151898734177,
+     "ref_nll": 0.09492067554900531
+    },
+    "roman": {
+     "n": 968,
+     "delta_nll": -0.025622483895071397,
+     "kl": 0.041273995697905956,
+     "top1_agreement": 0.9700413223140496,
+     "ref_nll": 0.11892856228786144
+    },
+    "undo": {
+     "n": 3539,
+     "delta_nll": -0.016074993110891507,
+     "kl": 0.03649959745531047,
+     "top1_agreement": 0.9708957332579825,
+     "ref_nll": 0.14694275718651387
+    },
+    "unique": {
+     "n": 286,
+     "delta_nll": 0.001303976393253172,
+     "kl": 0.024066447421209718,
+     "top1_agreement": 0.9790209790209791,
+     "ref_nll": 0.03512467451843226
+    },
+    "weekdays": {
+     "n": 1788,
+     "delta_nll": -0.01778566059814583,
+     "kl": 0.030359151174531526,
+     "top1_agreement": 0.9737136465324385,
+     "ref_nll": 0.14938217419186087
+    }
+   }
+  },
+  "native_vs_bf16": {
+   "n": 7766,
+   "pooled": 0.017284078916425555,
+   "ci95_t": [
+    0.007511018697024004,
+    0.02513479529514235
+   ],
+   "ci95_boot_pooled": [
+    0.014839987899740947,
+    0.02110077291037009
+   ],
+   "mean_of_tasks": 0.016322906996083176,
+   "kl_pooled": 0.02795612483666003,
+   "top1_agreement": 0.9747617821272212,
+   "ref_nll": 0.11788327985447687,
+   "tasks": {
+    "movefn": {
+     "n": 1185,
+     "delta_nll": 0.018019112723637487,
+     "kl": 0.02004229362885855,
+     "top1_agreement": 0.9789029535864979,
+     "ref_nll": 0.08145927803849345
+    },
+    "roman": {
+     "n": 968,
+     "delta_nll": 0.025604731901240043,
+     "kl": 0.02869935215368945,
+     "top1_agreement": 0.9710743801652892,
+     "ref_nll": 0.10045013721980217
+    },
+    "undo": {
+     "n": 3539,
+     "delta_nll": 0.016431338496906877,
+     "kl": 0.03161875123865696,
+     "top1_agreement": 0.9740039559197513,
+     "ref_nll": 0.13203117512122065
+    },
+    "unique": {
+     "n": 286,
+     "delta_nll": 0.005731358360010942,
+     "kl": 0.025707268523132213,
+     "top1_agreement": 0.986013986013986,
+     "ref_nll": 0.03721729417744885
+    },
+    "weekdays": {
+     "n": 1788,
+     "delta_nll": 0.015827993498620522,
+     "kl": 0.025908912312813295,
+     "top1_agreement": 0.9737136465324385,
+     "ref_nll": 0.13636135299593616
+    }
+   }
+  },
+  "w4oracle_vs_bf16": {
+   "n": 7766,
+   "pooled": 0.014073358166462173,
+   "ci95_t": [
+    0.0017155324072477014,
+    0.021396310065061284
+   ],
+   "ci95_boot_pooled": [
+    0.010757662190723397,
+    0.015806420069068246
+   ],
+   "mean_of_tasks": 0.011555921236154492,
+   "kl_pooled": 0.027530145030373595,
+   "top1_agreement": 0.9742467164563482,
+   "ref_nll": 0.11788327985447687,
+   "tasks": {
+    "movefn": {
+     "n": 1185,
+     "delta_nll": 0.013461397510511851,
+     "kl": 0.02201409094649612,
+     "top1_agreement": 0.9780590717299578,
+     "ref_nll": 0.08145927803849345
+    },
+    "roman": {
+     "n": 968,
+     "delta_nll": 0.018478425068059277,
+     "kl": 0.02808624474590168,
+     "top1_agreement": 0.9721074380165289,
+     "ref_nll": 0.10045013721980217
+    },
+    "undo": {
+     "n": 3539,
+     "delta_nll": 0.014911582065293204,
+     "kl": 0.030132835693028756,
+     "top1_agreement": 0.9737213902232269,
+     "ref_nll": 0.13203117512122065
+    },
+    "unique": {
+     "n": 286,
+     "delta_nll": -0.0020926196590165987,
+     "kl": 0.02099369855614666,
+     "top1_agreement": 0.986013986013986,
+     "ref_nll": 0.03721729417744885
+    },
+    "weekdays": {
+     "n": 1788,
+     "delta_nll": 0.013020821195924724,
+     "kl": 0.02677887042257488,
+     "top1_agreement": 0.9720357941834452,
+     "ref_nll": 0.13636135299593616
+    }
+   }
+  }
+ },
+ "paired": {
+  "gguf_minus_native_vs_bf16": {
+   "n": 7766,
+   "pooled": -0.02084436105371495,
+   "mean_of_tasks": -0.02042358790387975,
+   "sd_tasks": 0.009633428178867049,
+   "half_width": 0.01196128662676535,
+   "ci95_t": [
+    -0.0323848745306451,
+    -0.0084623012771144
+   ],
+   "ci95_boot_pooled": [
+    -0.027419844767253565,
+    -0.017392679007782214
+   ],
+   "task_means": {
+    "movefn": -0.024661564722025377,
+    "roman": -0.03274879072825217,
+    "undo": -0.01759474954250518,
+    "unique": -0.006520001625774369,
+    "weekdays": -0.02059283290084163
+   },
+   "task_n": {
+    "movefn": 1185,
+    "roman": 968,
+    "undo": 3539,
+    "unique": 286,
+    "weekdays": 1788
+   },
+   "kl_difference_pooled": -0.02033146579193852
+  },
+  "native_minus_w4oracle_vs_bf16": {
+   "n": 7766,
+   "pooled": 0.0032107207499633807,
+   "mean_of_tasks": 0.004766985759928683,
+   "sd_tasks": 0.0027083555369661685,
+   "half_width": 0.0033628129325659457,
+   "ci95_t": [
+    0.0014041728273627373,
+    0.008129798692494628
+   ],
+   "ci95_boot_pooled": [
+    0.0019540375746296052,
+    0.006410164631322935
+   ],
+   "task_means": {
+    "movefn": 0.004557715213125636,
+    "roman": 0.007126306833180768,
+    "undo": 0.0015197564316136733,
+    "unique": 0.00782397801902754,
+    "weekdays": 0.0028071723026957983
+   },
+   "task_n": {
+    "movefn": 1185,
+    "roman": 968,
+    "undo": 3539,
+    "unique": 286,
+    "weekdays": 1788
+   },
+   "kl_difference_pooled": 0.00042597980628642873
+  }
+ }
+}

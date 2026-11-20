@@ -1,0 +1,2182 @@
+{
+ "format": "carthage-e2e1/1",
+ "engine": "fake",
+ "claude_version": "2.1.322 (Claude Code)",
+ "suite": "e2e2",
+ "suite_sha256": "7fdcc9deb60f53c41020826c460510a524f1d867194f3003ddcae06c6d30e857",
+ "variant": [
+  "lessons",
+  "run",
+  "selfcheck",
+  "short",
+  "terse",
+  "validator"
+ ],
+ "sandbox": "bwrap, own network namespace",
+ "score": {
+  "tasks": 16,
+  "passed": 0,
+  "completion_rate": 0.0,
+  "completion_ci95": [
+   0.0,
+   0.194
+  ],
+  "timeouts": 0,
+  "skipped": 0,
+  "wall_s": 12.0,
+  "successful_tasks_per_hour": 0.0,
+  "turns": 16,
+  "output_tokens": 32,
+  "prompt_tokens": 23552
+ },
+ "peak_vram_mib": null,
+ "task_timeout_s": 375.0,
+ "model_file": null,
+ "model_bytes": null,
+ "model_sha256": null,
+ "model_digest": null,
+ "thinking": null,
+ "system_prompt_sha256": "8307061fef6537bf5a3311b1720beda0e688d7bb36cd1b3da1987876f3fdaf91",
+ "pinned_date": "2026-11-14",
+ "server_cmd": [
+  "/var/tmp/carthage-e2e/srv-n37/carthage-server",
+  "--model-dir",
+  "<home>/Dev/nvidia/models/hf/Qwen2.5-1.5B-Instruct",
+  "--api-key-file",
+  "<work>/key",
+  "--port",
+  "57483",
+  "--model-id",
+  "qwen2.5-7b-bpts",
+  "--model-alias",
+  "carthage",
+  "--rate-per-minute",
+  "0",
+  "--max-tokens-cap",
+  "4096",
+  "--fake-engine",
+  "Done.",
+  "--fake-delay-ms",
+  "5",
+  "--max-len",
+  "10240",
+  "--reuse",
+  "512",
+  "--warm"
+ ],
+ "server_binary": "carthage-server",
+ "server_sha256": "02a43bbb7756c221690df3c91ea68675e8a7dcca716fc120bface7cd43c99e11",
+ "server_startup": null,
+ "server_load_s": 1.0,
+ "server_shutdown": null,
+ "server_rejection_lines": [],
+ "server_stderr_tail": [
+  "carthage-server: reuse {\"reuse\": \"align512\", \"warm\": true, \"warm_delay_ms\": 200}",
+  "carthage-server: serving qwen2.5-7b-bpts on 127.0.0.1:57483 (fake engine)",
+  "carthage-server: repeat turn: the answer's 2 token ids equal the previous answer's (N5 G532: detection only, the turn is served unchanged)",
+  "carthage-server: repeat turn: the answer's 2 token ids equal the previous answer's (N5 G532: detection only, the turn is served unchanged)",
+  "carthage-server: repeat turn: the answer's 2 token ids equal the previous answer's (N5 G532: detection only, the turn is served unchanged)",
+  "carthage-server: repeat turn: the answer's 2 token ids equal the previous answer's (N5 G532: detection only, the turn is served unchanged)",
+  "carthage-server: repeat turn: the answer's 2 token ids equal the previous answer's (N5 G532: detection only, the turn is served unchanged)",
+  "carthage-server: repeat turn: the answer's 2 token ids equal the previous answer's (N5 G532: detection only, the turn is served unchanged)",
+  "carthage-server: repeat turn: the answer's 2 token ids equal the previous answer's (N5 G532: detection only, the turn is served unchanged)",
+  "carthage-server: repeat turn: the answer's 2 token ids equal the previous answer's (N5 G532: detection only, the turn is served unchanged)",
+  "carthage-server: repeat turn: the answer's 2 token ids equal the previous answer's (N5 G532: detection only, the turn is served unchanged)",
+  "carthage-server: repeat turn: the answer's 2 token ids equal the previous answer's (N5 G532: detection only, the turn is served unchanged)",
+  "carthage-server: repeat turn: the answer's 2 token ids equal the previous answer's (N5 G532: detection only, the turn is served unchanged)",
+  "carthage-server: repeat turn: the answer's 2 token ids equal the previous answer's (N5 G532: detection only, the turn is served unchanged)",
+  "carthage-server: repeat turn: the answer's 2 token ids equal the previous answer's (N5 G532: detection only, the turn is served unchanged)",
+  "carthage-server: repeat turn: the answer's 2 token ids equal the previous answer's (N5 G532: detection only, the turn is served unchanged)",
+  "carthage-server: repeat turn: the answer's 2 token ids equal the previous answer's (N5 G532: detection only, the turn is served unchanged)"
+ ],
+ "claude_flags": [
+  "claude",
+  "-p",
+  "<prompt>",
+  "--bare",
+  "--tools",
+  "Bash,Read,Edit",
+  "--output-format",
+  "json",
+  "--permission-mode",
+  "acceptEdits",
+  "--allowedTools",
+  "Read",
+  "Edit",
+  "Bash(ls:*)",
+  "Bash(cat:*)",
+  "Bash(head:*)",
+  "Bash(find:*)",
+  "Bash(grep:*)",
+  "Bash(tree:*)",
+  "Bash(git status:*)",
+  "Bash(git diff:*)",
+  "Bash(git ls-files:*)",
+  "Bash(python3 -m unittest:*)",
+  "Bash(python -m unittest:*)",
+  "Bash(pytest:*)",
+  "Bash(python3 -m pytest:*)",
+  "Bash(python -m pytest:*)",
+  "Bash(git -C . log:*)",
+  "Bash(git -C . show:*)",
+  "Bash(git -C . diff:*)",
+  "Bash(git -C . status:*)",
+  "Bash(git -C . blame:*)",
+  "Bash(git -C . rev-parse:*)",
+  "Bash(git -C /tmp/w log:*)",
+  "Bash(git -C /tmp/w show:*)",
+  "Bash(git -C /tmp/w diff:*)",
+  "Bash(git -C /tmp/w status:*)",
+  "Bash(git -C /tmp/w blame:*)",
+  "Bash(git -C /tmp/w rev-parse:*)",
+  "Bash(python3:*)",
+  "Bash(python:*)",
+  "--disallowedTools",
+  "Bash(git *--output*)",
+  "Bash(git *--ext-diff*)",
+  "Bash(git *--textconv*)",
+  "Bash(git -c *)",
+  "--system-prompt-snapshot",
+  "on",
+  "--no-session-persistence",
+  "--append-system-prompt",
+  "Lessons from earlier tasks:\n- L1: When code must match its docstrings, check every function and every clause (each return case, each exception type) against the code, also after the visible tests pass. Visible tests cover only part of the contract, and one function can hold several bugs.\n- L2: Keep the text the specification says to keep. Strip or normalise only what it says to strip: collapsing inner whitespace with split() and a join alters the data.\n- L3: Implement each rule as written. When your output differs from an example, locate the clause you broke instead of adjusting constants until that one example agrees, and never introduce a special case the specification does not name.\n- L4: A check that deliberately raises an exception exits non-zero: catch the exception inside the check and print the outcome. If one command gives the same result twice, follow it with an edit or with your final reply, never with that command again.\n- L5: Test boundary inputs for every stated range: zero, negative numbers, input with no items, exact multiples. Before you finish, list every rule that the task statement and the docstrings state (input ranges, inputs with nothing in them, boundary inputs, exception types, formatting details), check each rule with a quick test, and fix whatever fails. Do not trace code by hand or narrate your reasoning in prose: act with tools. Keep text between tool calls to one short sentence and the final answer to two sentences. Claude Code's Bash tool refuses two shapes of command before they execute: a quoted argument with a newline followed by # (so python3 -c code must have no # comments), and a { or } beside a quote character, heredocs included. Keep such code in a new .py file (Edit with an old_string of \"\" creates it) and execute that file with python3. pytest is not installed."
+ ],
+ "claude_env": {
+  "HOME": "<work>/home",
+  "CLAUDE_CONFIG_DIR": "<work>/home/.claude",
+  "TMPDIR": "<work>/home/tmp",
+  "ANTHROPIC_BASE_URL": "http://127.0.0.1:37371",
+  "ANTHROPIC_AUTH_TOKEN": "e2e1-dummy-loopback-key",
+  "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+  "DISABLE_TELEMETRY": "1",
+  "DISABLE_ERROR_REPORTING": "1",
+  "DISABLE_AUTOUPDATER": "1",
+  "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+  "ANTHROPIC_MODEL": "carthage",
+  "ANTHROPIC_SMALL_FAST_MODEL": "carthage"
+ },
+ "proxy_requests": [
+  {
+   "task": "paginate",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "config",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "inventory",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "wordfreq",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "duration",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "ringbuffer",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "movefn",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "winner",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "wrap",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "table",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "version",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "undo",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "weekdays",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "logstats",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "defaults",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  },
+  {
+   "task": "template",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  }
+ ],
+ "proxy_failures": [],
+ "tasks": [
+  {
+   "name": "paginate",
+   "prompt": "The test suite fails (python3 -m unittest). Fix pager.py so that it behaves as its docstrings say. Do not edit test_pager.py.",
+   "success": false,
+   "why": "hidden tests: 2 of 2 ran, 2 not passed",
+   "timeout": false,
+   "wall_s": 1.1,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 146,
+    "duration_api_ms": 41,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 1483,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1483,
+     "reused_metric_delta": 0,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 1483,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.01,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 187.66,
+     "wall_s": 0.015,
+     "task": "paginate"
+    }
+   ]
+  },
+  {
+   "name": "config",
+   "prompt": "Implement parse_config() in config.py as its docstring describes.",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 4 not passed",
+   "timeout": false,
+   "wall_s": 0.8,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 122,
+    "duration_api_ms": 30,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 440,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1024,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1464,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 440,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 195.8,
+     "wall_s": 0.014,
+     "task": "config"
+    }
+   ]
+  },
+  {
+   "name": "inventory",
+   "prompt": "Two tests in test_inventory.py fail. Fix inventory.py so that the whole suite passes. Do not edit test_inventory.py.",
+   "success": false,
+   "why": "hidden tests: 3 of 3 ran, 2 not passed",
+   "timeout": false,
+   "wall_s": 0.8,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 215,
+    "duration_api_ms": 40,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 452,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1024,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1476,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 452,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.009,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 196.05,
+     "wall_s": 0.014,
+     "task": "inventory"
+    }
+   ]
+  },
+  {
+   "name": "wordfreq",
+   "prompt": "top_words() in wordfreq.py does not follow its docstring (case, punctuation and the order of ties are wrong). Fix it.",
+   "success": false,
+   "why": "hidden tests: 1 of 1 ran, 1 not passed",
+   "timeout": false,
+   "wall_s": 0.8,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 195,
+    "duration_api_ms": 46,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 455,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1024,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1479,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 455,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.01,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 186.92,
+     "wall_s": 0.015,
+     "task": "wordfreq"
+    }
+   ]
+  },
+  {
+   "name": "duration",
+   "prompt": "Implement parse_duration() and format_duration() in duration.py as their docstrings describe.",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 4 not passed",
+   "timeout": false,
+   "wall_s": 0.7,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 117,
+    "duration_api_ms": 29,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 444,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1024,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1468,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 444,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 197.23,
+     "wall_s": 0.013,
+     "task": "duration"
+    }
+   ]
+  },
+  {
+   "name": "ringbuffer",
+   "prompt": "Implement the RingBuffer class in ring.py as its docstrings describe.",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 4 not passed",
+   "timeout": false,
+   "wall_s": 1.1,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 240,
+    "duration_api_ms": 55,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 441,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1024,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1465,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 441,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.011,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 208.27,
+     "wall_s": 0.016,
+     "task": "ringbuffer"
+    }
+   ]
+  },
+  {
+   "name": "movefn",
+   "prompt": "Move the function parse_date from utils.py into a new module dates.py and update every use of it. utils.py must no longer define or import parse_date, and behaviour must not change.",
+   "success": false,
+   "why": "hidden tests: 1 of 3 ran, 1 not passed",
+   "timeout": false,
+   "wall_s": 0.7,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 143,
+    "duration_api_ms": 48,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 465,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1024,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1489,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 465,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.011,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 187.98,
+     "wall_s": 0.016,
+     "task": "movefn"
+    }
+   ]
+  },
+  {
+   "name": "winner",
+   "prompt": "winner() in board.py does not do what its docstring says (test_board.py passes all the same). Fix it.",
+   "success": false,
+   "why": "hidden tests: 3 of 3 ran, 3 not passed",
+   "timeout": false,
+   "wall_s": 0.8,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 148,
+    "duration_api_ms": 41,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 452,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1024,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1476,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 452,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.01,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 199.17,
+     "wall_s": 0.015,
+     "task": "winner"
+    }
+   ]
+  },
+  {
+   "name": "wrap",
+   "prompt": "Implement wrap() in wrap.py as its docstring describes.",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 4 not passed",
+   "timeout": false,
+   "wall_s": 1.0,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 129,
+    "duration_api_ms": 29,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 439,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1024,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1463,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 439,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.009,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 195.65,
+     "wall_s": 0.014,
+     "task": "wrap"
+    }
+   ]
+  },
+  {
+   "name": "table",
+   "prompt": "Implement format_table() in table.py as its docstring describes.",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 4 not passed",
+   "timeout": false,
+   "wall_s": 1.0,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 133,
+    "duration_api_ms": 30,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 440,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1024,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1464,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 440,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 192.1,
+     "wall_s": 0.014,
+     "task": "table"
+    }
+   ]
+  },
+  {
+   "name": "version",
+   "prompt": "A test in test_version.py fails (python3 -m unittest). Fix version.py so that it behaves as its docstrings say. Do not edit test_version.py.",
+   "success": false,
+   "why": "hidden tests: 3 of 3 ran, 3 not passed",
+   "timeout": false,
+   "wall_s": 0.9,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 176,
+    "duration_api_ms": 56,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 461,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1024,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1485,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 461,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.012,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 183.64,
+     "wall_s": 0.017,
+     "task": "version"
+    }
+   ]
+  },
+  {
+   "name": "undo",
+   "prompt": "Implement the Editor class in editor.py as its docstrings describe.",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 4 not passed",
+   "timeout": false,
+   "wall_s": 0.7,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 143,
+    "duration_api_ms": 27,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 440,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1024,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1464,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 440,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 193.82,
+     "wall_s": 0.013,
+     "task": "undo"
+    }
+   ]
+  },
+  {
+   "name": "weekdays",
+   "prompt": "Implement weekdays_between() in days.py as its docstring describes.",
+   "success": false,
+   "why": "hidden tests: 3 of 3 ran, 3 not passed",
+   "timeout": false,
+   "wall_s": 0.4,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 94,
+    "duration_api_ms": 27,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 440,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1024,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1464,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 440,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 194.57,
+     "wall_s": 0.013,
+     "task": "weekdays"
+    }
+   ]
+  },
+  {
+   "name": "logstats",
+   "prompt": "Implement summarize() in logs.py as its docstring describes.",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 4 not passed",
+   "timeout": false,
+   "wall_s": 0.4,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 83,
+    "duration_api_ms": 24,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 439,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1024,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1463,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 439,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 196.67,
+     "wall_s": 0.013,
+     "task": "logstats"
+    }
+   ]
+  },
+  {
+   "name": "defaults",
+   "prompt": "Users report that items added to one basket or order show up in others (basket.py). Find the cause and fix every place it occurs, so that the docstrings hold.",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 3 not passed",
+   "timeout": false,
+   "wall_s": 0.4,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 77,
+    "duration_api_ms": 23,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 462,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1024,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1486,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 462,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 196.62,
+     "wall_s": 0.013,
+     "task": "defaults"
+    }
+   ]
+  },
+  {
+   "name": "template",
+   "prompt": "Implement render() in template.py as its docstring describes.",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 4 not passed",
+   "timeout": false,
+   "wall_s": 0.4,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 100,
+    "duration_api_ms": 28,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 439,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1024,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": []
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1463,
+     "reused_metric_delta": 1024,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 439,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 1024,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 191.66,
+     "wall_s": 0.013,
+     "task": "template"
+    }
+   ]
+  }
+ ],
+ "summary": [
+  {
+   "task": "paginate",
+   "success": false,
+   "why": "hidden tests: 2 of 2 ran, 2 not passed",
+   "timeout": false,
+   "wall_s": 1.1,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.01
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    187.66
+   ],
+   "prompt_tokens": [
+    1483
+   ],
+   "cache_read": [
+    0
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  },
+  {
+   "task": "config",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 4 not passed",
+   "timeout": false,
+   "wall_s": 0.8,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.008
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    195.8
+   ],
+   "prompt_tokens": [
+    1464
+   ],
+   "cache_read": [
+    1024
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  },
+  {
+   "task": "inventory",
+   "success": false,
+   "why": "hidden tests: 3 of 3 ran, 2 not passed",
+   "timeout": false,
+   "wall_s": 0.8,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.009
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    196.05
+   ],
+   "prompt_tokens": [
+    1476
+   ],
+   "cache_read": [
+    1024
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  },
+  {
+   "task": "wordfreq",
+   "success": false,
+   "why": "hidden tests: 1 of 1 ran, 1 not passed",
+   "timeout": false,
+   "wall_s": 0.8,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.01
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    186.92
+   ],
+   "prompt_tokens": [
+    1479
+   ],
+   "cache_read": [
+    1024
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  },
+  {
+   "task": "duration",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 4 not passed",
+   "timeout": false,
+   "wall_s": 0.7,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.008
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    197.23
+   ],
+   "prompt_tokens": [
+    1468
+   ],
+   "cache_read": [
+    1024
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  },
+  {
+   "task": "ringbuffer",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 4 not passed",
+   "timeout": false,
+   "wall_s": 1.1,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.011
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    208.27
+   ],
+   "prompt_tokens": [
+    1465
+   ],
+   "cache_read": [
+    1024
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  },
+  {
+   "task": "movefn",
+   "success": false,
+   "why": "hidden tests: 1 of 3 ran, 1 not passed",
+   "timeout": false,
+   "wall_s": 0.7,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.011
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    187.98
+   ],
+   "prompt_tokens": [
+    1489
+   ],
+   "cache_read": [
+    1024
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  },
+  {
+   "task": "winner",
+   "success": false,
+   "why": "hidden tests: 3 of 3 ran, 3 not passed",
+   "timeout": false,
+   "wall_s": 0.8,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.01
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    199.17
+   ],
+   "prompt_tokens": [
+    1476
+   ],
+   "cache_read": [
+    1024
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  },
+  {
+   "task": "wrap",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 4 not passed",
+   "timeout": false,
+   "wall_s": 1.0,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.009
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    195.65
+   ],
+   "prompt_tokens": [
+    1463
+   ],
+   "cache_read": [
+    1024
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  },
+  {
+   "task": "table",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 4 not passed",
+   "timeout": false,
+   "wall_s": 1.0,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.008
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    192.1
+   ],
+   "prompt_tokens": [
+    1464
+   ],
+   "cache_read": [
+    1024
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  },
+  {
+   "task": "version",
+   "success": false,
+   "why": "hidden tests: 3 of 3 ran, 3 not passed",
+   "timeout": false,
+   "wall_s": 0.9,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.012
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    183.64
+   ],
+   "prompt_tokens": [
+    1485
+   ],
+   "cache_read": [
+    1024
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  },
+  {
+   "task": "undo",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 4 not passed",
+   "timeout": false,
+   "wall_s": 0.7,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.008
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    193.82
+   ],
+   "prompt_tokens": [
+    1464
+   ],
+   "cache_read": [
+    1024
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  },
+  {
+   "task": "weekdays",
+   "success": false,
+   "why": "hidden tests: 3 of 3 ran, 3 not passed",
+   "timeout": false,
+   "wall_s": 0.4,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.008
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    194.57
+   ],
+   "prompt_tokens": [
+    1464
+   ],
+   "cache_read": [
+    1024
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  },
+  {
+   "task": "logstats",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 4 not passed",
+   "timeout": false,
+   "wall_s": 0.4,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.008
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    196.67
+   ],
+   "prompt_tokens": [
+    1463
+   ],
+   "cache_read": [
+    1024
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  },
+  {
+   "task": "defaults",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 3 not passed",
+   "timeout": false,
+   "wall_s": 0.4,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.008
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    196.62
+   ],
+   "prompt_tokens": [
+    1486
+   ],
+   "cache_read": [
+    1024
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  },
+  {
+   "task": "template",
+   "success": false,
+   "why": "hidden tests: 4 of 4 ran, 4 not passed",
+   "timeout": false,
+   "wall_s": 0.4,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.008
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    191.66
+   ],
+   "prompt_tokens": [
+    1463
+   ],
+   "cache_read": [
+    1024
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  }
+ ]
+}

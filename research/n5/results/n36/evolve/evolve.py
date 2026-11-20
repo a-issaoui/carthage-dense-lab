@@ -13,6 +13,7 @@ decision are the plan's section 10 (research/n5/plans/2026-11-18_search_and_disc
     # the decision rule over two (baseline, search) pairs of scored rows
     python3 .../evolve.py verdict --pair BASE1.json SEARCH1.json --pair BASE2.json SEARCH2.json
     python3 .../evolve.py compare EVOLVE.json BASELINE.json     # may the two records be compared?
+    python3 .../evolve.py hygiene --config CONFIG [--lessons FILE ...]   # names nothing of E2E-2 or the held-out set?
 
 Per task, inside one wall-clock budget shared by both arms (Budget): the untouched tree is evaluated flaky_runs times
 (a shipped test with unstable results is excluded and recorded); a plan turn asks for N distinct plans (the fixed
@@ -26,7 +27,9 @@ is exact greedy: candidates differ only by the plan text in their prompt, and a 
 No session and no evaluation starts once the budget is spent (N5 G566).
 
 The hidden tests never enter the loop: run_loop receives a PublicTask (name, prompt, files), and `run` reads no
-hidden-test field of the task set at all (plan rule A). The separate score step, after every row of the queue is
+hidden-test field of the tasks it runs (plan rule A). Before any session it reads the evaluation and held-out sets'
+hidden tests once, in this process, for the names they define, so that no prompt, approach, lessons or config text
+names one (Codex on the merge: at scoring the model has already seen it). The separate score step, after every row of the queue is
 sealed, searches the loop's directories for them, writes the scoring set (each file carrying the row's canary) beside
 the work directory, and e2e1.check_hidden writes them into copies of the sealed trees under <work>/score/.
 """
@@ -49,7 +52,7 @@ import sys
 import tempfile
 import time
 import traceback
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -100,6 +103,7 @@ class Config:
     dry_tasks: tuple[str, ...]
     stop_at_first_shipped_pass: bool  # N5 G622 c: both arms stop at their first attempt that passes the shipped tests
     thinking: str  # N5 G621 c: the KAT server's thinking setting (e2e1.THINKING)
+    strings: tuple[tuple[str, str], ...] = ()  # every string leaf of the file, (its path, the text): hygiene_texts
 
 
 # the frozen rules of both arms and the server's settings: each entry {"value", "why"}, its value of the given type
@@ -109,6 +113,18 @@ SECTIONS = {"budget": ("s_per_task", "overrun_tolerance"),
             "constants": ("max_refine_rounds", "candidates_min", "candidates_max", "flaky_runs", "min_session_s",
                           "eval_timeout_s", "feedback_chars", "lint_select", "leak_line_min_chars")}
 WHOLE = ("max_refine_rounds", "candidates_min", "candidates_max", "flaky_runs", "feedback_chars", "leak_line_min_chars")
+
+
+def string_leaves(x: Any, path: str = "") -> Iterator[tuple[str, str]]:
+    """Every string in a JSON value, with its path ('budget.s_per_task.why', 'dry_run.tasks[0]')."""
+    if isinstance(x, str):
+        yield path, x
+    elif isinstance(x, dict):
+        for k, v in x.items():
+            yield from string_leaves(v, f"{path}.{k}" if path else str(k))
+    elif isinstance(x, list):
+        for i, v in enumerate(x):
+            yield from string_leaves(v, f"{path}[{i}]")
 
 
 def parse_config(text: str) -> Config:
@@ -174,7 +190,8 @@ def parse_config(text: str) -> Config:
                   feedback_chars=v["feedback_chars"], lint_select=str(v["lint_select"]),
                   leak_line_min_chars=v["leak_line_min_chars"], approaches=approaches, plan_prompt=p["plan"],
                   refine_failing=p["refine_failing"], refine_passing=p["refine_passing"],
-                  stop_at_first_shipped_pass=v["stop_at_first_shipped_pass"], thinking=v["thinking"])
+                  stop_at_first_shipped_pass=v["stop_at_first_shipped_pass"], thinking=v["thinking"],
+                  strings=tuple(string_leaves(raw)))
 
 
 def load_config(path: Path) -> Config:
@@ -208,7 +225,9 @@ def dry_suite(cfg: Config) -> tuple[list[dict], str, Path]:
 
 
 GROUPS = ("files", "hidden", "solution")
-PUBLIC = ("files", "solution")  # what `run` reads of a task (plan rule A): the hidden tests are read by `score` only
+# what `run` reads of the tasks it runs and of the dry-run set (plan rule A); its prompt check reads every group of the
+# evaluation and held-out sets (GROUPS)
+PUBLIC = ("files", "solution")
 
 
 def _texts(task: dict, groups: tuple[str, ...] = GROUPS) -> list[tuple[str, str | None]]:
@@ -227,15 +246,8 @@ def overlap(dry: list[dict], evaluation: list[dict], groups: tuple[str, ...] = G
 
 
 def task_words(tasks: list[dict], groups: tuple[str, ...] = GROUPS) -> set[str]:
-    """Every word that names something of a task: the task, its files (with and without the suffix), and each function
-    and class defined in its files, its hidden tests and its solution (of the given groups)."""
-    words: set[str] = set()
-    for t in tasks:
-        words.add(t["name"])
-        for name, text in _texts(t, groups):
-            words |= {name, Path(name).stem}
-            words |= set(re.findall(r"^\s*(?:async\s+def|def|class)\s+(\w+)", text or "", re.MULTILINE))
-    return words
+    """Every word that names something of a task (one implementation: e2e1.task_words)."""
+    return e2e1.task_words(tasks, groups)
 
 
 def prompt_texts(cfg: Config) -> dict[str, str]:
@@ -244,18 +256,50 @@ def prompt_texts(cfg: Config) -> dict[str, str]:
             "prompts.refine_failing": cfg.refine_failing, "prompts.refine_passing": cfg.refine_passing}
 
 
-def prompt_hygiene(cfg: Config, tasks: list[dict], groups: tuple[str, ...] = GROUPS) -> list[str]:
-    """Task-specific text in the loop's prompts or approach list ([] = none): a task name, function name or file name
-    of the task set, as a whole word, whatever its case (plan section 10, isolation). `run` checks the public groups,
-    `score` the hidden tests (plan rule A)."""
-    words = sorted(task_words(tasks, groups))
-    return [f"{where}: {w!r}" for where, text in sorted(prompt_texts(cfg).items()) for w in words
-            if re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text, re.IGNORECASE)]
+def hygiene_texts(cfg: Config, lessons: Mapping[str, str] | None = None) -> dict[str, str]:
+    """The texts a hygiene check reads: the loop's own (prompt_texts), every other string of the config file (its
+    whys, its format, the dry-run names: 'config <path>'; Codex on the merge, the contract is the whole file), the
+    lessons file the sessions may load (N5 G533, e2e1.LESSONS, reported as 'lessons') and each lessons file given
+    ({its path: text}, reported as 'lessons <path>')."""
+    own = {*(f"approaches[{i}].{k}" for i in range(len(cfg.approaches)) for k in ("name", "text")),
+           "prompts.plan", "prompts.refine_failing", "prompts.refine_passing"}  # prompt_texts has them
+    return {**prompt_texts(cfg), **{f"config {k}": v for k, v in cfg.strings if k not in own},
+            "lessons": e2e1.LESSONS, **{f"lessons {k}": v for k, v in (lessons or {}).items()}}
+
+
+def prompt_hygiene(cfg: Config, tasks: list[dict], groups: tuple[str, ...] = GROUPS,
+                   lessons: Mapping[str, str] | None = None) -> list[str]:
+    """Task-specific text in the loop's prompts, its approach list or a lessons file ([] = none): a task name,
+    function name or file name of the task set, as a whole word, whatever its case (plan section 10, isolation). `run`
+    and `score` both check every group. One matcher: e2e1.name_hits; e2e1.variant_hygiene
+    checks the lessons file and the other task-blind variants against every task set."""
+    return e2e1.name_hits(hygiene_texts(cfg, lessons), task_words(tasks, groups))
+
+
+def heldout_words(tasks: list[dict], groups: tuple[str, ...] = GROUPS) -> set[str]:
+    """What names something of the held-out set (one implementation: e2e1.heldout_words). `run` and `score` read
+    every group."""
+    return e2e1.heldout_words(tasks, groups)
+
+
+def heldout_hygiene(cfg: Config, tasks: list[dict], lessons: Mapping[str, str] | None = None,
+                    groups: tuple[str, ...] = GROUPS) -> list[str]:
+    """Held-out text in the loop's prompts, its approach list or a lessons file ([] = none): a word of heldout_words,
+    as a whole word, whatever its case (lessons: as hygiene_texts). The held-out set is never used to design or tune
+    what the loop says (its README), so nothing the loop says may name it."""
+    return e2e1.name_hits(hygiene_texts(cfg, lessons), heldout_words(tasks, groups))
+
+
+def heldout_suite() -> tuple[list[dict], str, Path]:
+    """The held-out set: its tasks, their hash and their file (e2e1.heldout_tasks: read as data, hash checked)."""
+    suite = e2e1.heldout_tasks()
+    return list(suite.TASKS), suite.SUITE_SHA256, Path(suite.__file__).resolve()
 
 
 def prompts_sha256(cfg: Config, tasks: list[dict]) -> str:
-    """The prompt set of a row: the loop's own texts and the tasks' prompts, in order."""
-    return _sha(json.dumps([prompt_texts(cfg), [t["prompt"] for t in tasks]], sort_keys=True))
+    """The prompt set of a row: the loop's own texts, the tasks' prompts, in order, and the lessons file a session
+    may load (e2e1.LESSONS; Codex round 4: lessons changed between two rows are another prompt set)."""
+    return _sha(json.dumps([prompt_texts(cfg), [t["prompt"] for t in tasks], e2e1.LESSONS], sort_keys=True))
 
 
 @dataclass(frozen=True)
@@ -1410,6 +1454,13 @@ def model_identity(engine: str) -> dict:
             "digest": digest}
 
 
+def run_sources(eval_file: Path, dry_file: Path, config: Path) -> list[Path]:
+    """The files a row depends on (tree_identity hashes each, by its name): the loop, the harness and its relay, both
+    task sets, the config, and the lessons file a session may load (Codex round 4, #2)."""
+    return [Path(__file__).resolve(), E2E1_PY, E2E1_PY.with_name("net_relay.py"), eval_file, dry_file, config,
+            e2e1.LESSONS_FILE]
+
+
 def tree_identity(sources: list[Path]) -> dict:
     """The source tree: the commit, whether the checkout differs from it, and the hash of each file a row depends on."""
     def git(*args: str) -> str:
@@ -1705,6 +1756,7 @@ def cmd_run(a: argparse.Namespace) -> None:
         raise SystemExit(f"--work {a.work}: an E2E work directory is never directly under {parent}: give a nested "
                          "path such as /var/tmp/carthage-e2e/<row>")
     cfg, variant = load_config(a.config), e2e1.parse_variant(a.variant)
+    e2e1.refuse_task_names(variant)  # as e2e1's own command line does, before anything is created (Codex round 6)
     require_frozen(cfg, a.engine, a.set)
     if a.set == "eval" and a.tasks:
         raise SystemExit("--tasks is refused with --set eval: an evaluation row is the whole suite (a subset is a dry "
@@ -1712,14 +1764,20 @@ def cmd_run(a: argparse.Namespace) -> None:
     evaluation, eval_sha, eval_file = eval_suite()
     dry, dry_sha, dry_file = dry_suite(cfg)
     protect(eval_file, dry_file)
-    found = prompt_hygiene(cfg, evaluation, PUBLIC)  # plan rule A: score checks the hidden tests' words
+    # every group of both sets, the hidden tests' names too, before anything is created (Codex on the merge: a name
+    # caught only at scoring has already been sent to the model); the whole config file (hygiene_texts)
+    found = prompt_hygiene(cfg, evaluation)
     if found:
-        raise SystemExit("the config's prompts name something of the evaluation tasks: " + "; ".join(found))
+        raise SystemExit("the config names something of the evaluation set: " + "; ".join(found))
     shared = overlap(dry, evaluation, PUBLIC)
     if shared:
         raise SystemExit(f"{cfg.dry_file} is not disjoint from the evaluation set: " + "; ".join(shared))
+    heldout, _, heldout_file = heldout_suite()
+    found = heldout_hygiene(cfg, heldout) + overlap(dry, heldout, PUBLIC)  # score: the dry-run set's hidden groups
+    if found:
+        raise SystemExit("the config or the dry-run set names something of the held-out set: " + "; ".join(found))
     suite, suite_sha = (evaluation, eval_sha) if a.set == "eval" else (dry, dry_sha)
-    for f in (eval_file, dry_file):
+    for f in (eval_file, dry_file, heldout_file):
         check_layout(a.work, f)
     wanted = [x for x in a.tasks.split(",") if x]
     if set(wanted) - {t["name"] for t in suite}:
@@ -1733,7 +1791,7 @@ def cmd_run(a: argparse.Namespace) -> None:
     subs = _subs(work)
     e2e1.SUBS[:] = subs  # e2e1.snippet() scrubs with it before it truncates
     claude, ruff = e2e1.find_claude(), find_ruff()
-    sources = [Path(__file__).resolve(), E2E1_PY, E2E1_PY.with_name("net_relay.py"), eval_file, dry_file, a.config.resolve()]
+    sources = run_sources(eval_file, dry_file, a.config.resolve())
     canaries: list[str] = []
 
     def run_once(attempt: int) -> dict:
@@ -1891,6 +1949,9 @@ def cmd_score(a: argparse.Namespace) -> None:
         cfg = config_of(record)
         found = prompt_hygiene(cfg, evaluation, ("hidden",)) + overlap(dry_suite(cfg)[0], evaluation)
         why += [f"{work.name}: the prompts or the dry-run set share something with the hidden tests: {x}" for x in found]
+        heldout = heldout_suite()[0]
+        found = heldout_hygiene(cfg, heldout) + overlap(dry_suite(cfg)[0], heldout)
+        why += [f"{work.name}: the prompts or the dry-run set name something of the held-out set: {x}" for x in found]
     if why:
         raise SystemExit("score: nothing was scored: " + "; ".join(why))
     suites = [suite_of(record) for _, _, _, record in loaded]
@@ -1907,6 +1968,17 @@ def cmd_score(a: argparse.Namespace) -> None:
         write_row(record, out, subs, _needles(work, subs, _canary(aw)))
         print(f"evolve: {record['arm']}: {record['solved']} of {len(record['tasks'])} solved, scorer invocations {n}"
               + (f", INVALID: {'; '.join(record['invalid'])}" if record["invalid"] else "") + f"; wrote {out}")
+
+
+def cmd_hygiene(a: argparse.Namespace) -> list[str]:
+    """What the config file (every string of it: prompts, approaches, whys) and each lessons file given name of the
+    evaluation set (every group: the hidden tests' words too) or of the held-out set ([] = nothing; printed, exit 1
+    otherwise)."""
+    cfg = load_config(a.config)
+    lessons = {str(p.resolve()): p.read_text() for p in a.lessons}  # Codex: by path, two of one name are both read
+    evaluation, heldout = eval_suite()[0], heldout_suite()[0]
+    return [*(f"evaluation set: {x}" for x in prompt_hygiene(cfg, evaluation, GROUPS, lessons)),
+            *(f"held-out set: {x}" for x in heldout_hygiene(cfg, heldout, lessons))]
 
 
 def main() -> None:
@@ -1931,7 +2003,14 @@ def main() -> None:
     v.add_argument("--out", type=Path)
     c = sub.add_parser("compare")
     c.add_argument("records", type=Path, nargs=2)
+    h = sub.add_parser("hygiene", help="check the config's prompts and lessons files against both task sets")
+    h.add_argument("--config", type=Path, required=True)
+    h.add_argument("--lessons", type=Path, action="append", default=[], help="a lessons file (repeatable)")
     a = ap.parse_args()
+    if a.cmd == "hygiene":
+        found = cmd_hygiene(a)
+        print("\n".join(found) if found else "evolve: hygiene: nothing of either set is named")
+        raise SystemExit(1 if found else 0)
     if a.cmd == "compare":
         x, y = (json.loads(p.read_text()) for p in a.records)
         why = same_plan(x, y)

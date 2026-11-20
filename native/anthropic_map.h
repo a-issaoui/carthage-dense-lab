@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -437,6 +438,52 @@ inline Mapped map_request(const cj::Value& b, const Format& fmt, bool count) {
     return m;
 }
 
+// N5 G532 (--repeat-turn nudge): how many of the conversation's last assistant turns are the same tool calls with the
+// same results, compared as token ids (encode: the server's tokenizer, never the text itself). A tool turn is an
+// assistant message with at least one tool_use whose every call has its tool_result in the user messages that follow
+// it (before the next assistant message); its key is, per call in order, the ids of the call's name, of its input
+// (compact JSON, the client's key order) and of its result as the template receives it ("Error: " + text when
+// is_error). The tool_use ids (fresh per call) and any text are not compared. 0 when the last assistant message is no
+// tool turn. b is a body map_request accepted (its shapes are checked there).
+inline int repeat_run(const cj::Value& b, const std::function<std::vector<int32_t>(const std::string&)>& encode) {
+    using Key = std::vector<std::vector<int32_t>>;
+    const cj::Value& ms = b["messages"];
+    std::vector<Key> turns;
+    for (size_t i = 0; i < ms.arr.size(); ++i) {
+        const cj::Value& x = ms.arr[i];
+        if (x["role"].str != "assistant") continue;
+        Key key;
+        std::vector<std::string> ids;
+        if (x["content"].kind == cj::Value::Arr)
+            for (const cj::Value& blk : x["content"].arr)
+                if (blk["type"].str == "tool_use") {
+                    ids.push_back(blk["id"].str);
+                    key.push_back(encode(blk["name"].str));
+                    key.push_back(encode(dump(tmpl::from_json(blk["input"]), true)));
+                }
+        std::vector<std::pair<std::string, std::string>> results;  // tool_use_id -> the mapped result text
+        for (size_t j = i + 1; j < ms.arr.size() && ms.arr[j]["role"].str != "assistant"; ++j) {
+            const cj::Value& c = ms.arr[j]["content"];
+            if (c.kind != cj::Value::Arr) continue;
+            for (const cj::Value& blk : c.arr) {
+                if (blk["type"].str != "tool_result") continue;
+                const std::string out = blk.has("content") ? text_of(blk["content"], "\n", "") : "";
+                results.emplace_back(blk["tool_use_id"].str, blk.has("is_error") && blk["is_error"].b ? "Error: " + out : out);
+            }
+        }
+        for (size_t k = 0; k < ids.size(); ++k) {
+            const auto r = std::find_if(results.begin(), results.end(), [&](const auto& p) { return p.first == ids[k]; });
+            if (r == results.end()) { key.clear(); break; }
+            key.insert(key.begin() + 3 * k + 2, encode(r->second));
+        }
+        turns.push_back(ids.empty() ? Key() : std::move(key));
+    }
+    if (turns.empty() || turns.back().empty()) return 0;
+    int run = 0;
+    for (auto t = turns.rbegin(); t != turns.rend() && *t == turns.back(); ++t) ++run;
+    return run;
+}
+
 // ---------------------------------------------------------------- the output parser (design 3.4)
 
 enum class Finish { eos, length, stop_sequence };
@@ -471,6 +518,34 @@ inline std::string reply_message_json(const std::vector<Block>& blocks, bool rea
     std::string c = "[";
     for (size_t i = 0; i < blocks.size(); ++i) c += (i ? ", " : "") + blocks[i].json();
     return dump(assistant_message(cj::parse(c + "]"), "reply.", reasoning));
+}
+
+// N5 G532 (--repeat-turn, Codex P0 on the breaker): the request's last assistant message as the template context holds
+// it ("" when there is none). The server compares it with its previous answer mapped the same way (reply_message_json,
+// the tool_use ids not kept): an answer is a repeat only in the conversation whose history ends with that answer.
+inline std::string last_assistant_json(const tmpl::List& messages) {
+    for (auto it = messages.rbegin(); it != messages.rend(); ++it) {
+        const Value* role = it->find("role");
+        if (role && role->kind == Value::Str && role->s == "assistant") return dump(*it);
+    }
+    return "";
+}
+
+// N5 G532 (Codex on the merge, #2): the run of identical assistant messages at the tail of the request's own history
+// (compared among themselves as the template context holds them; the messages of other roles between them are
+// passed over). 0 without an assistant message. The repeat count is this, never a counter kept between requests.
+inline int assistant_tail_run(const tmpl::List& messages) {
+    int run = 0;
+    std::string last;
+    for (auto it = messages.rbegin(); it != messages.rend(); ++it) {
+        const Value* role = it->find("role");
+        if (!role || role->kind != Value::Str || role->s != "assistant") continue;
+        std::string cur = dump(*it);
+        if (run && cur != last) break;
+        if (!run) last = std::move(cur);
+        ++run;
+    }
+    return run;
 }
 
 class Parser {

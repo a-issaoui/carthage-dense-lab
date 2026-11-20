@@ -45,9 +45,15 @@
 //   On a family with recurrent state and reuse on (N35 stage 6 P5) the reuse line also states the grid R, the snapshot
 //   store's capacity in bytes and the disk prefix (off), and /metrics reports the store (cdense_reuse_stats): snapshots
 //   taken (published), restores, reuse_miss, the store's bytes (its byte ledger), refused and evicted. Every engine: an
-//   answer whose token ids equal the previous answer's exactly (ids, never text) is counted in
-//   carthage_repeat_turn_total with one stderr line, and nothing else changes (N5 G532: detection only until G532
-//   records the breaker's action).
+//   answer that repeats the one before it (on /v1/messages: equal to the request's own last assistant message as the
+//   next request maps it; elsewhere: its token ids equal the server's previous answer's) is counted in carthage_repeat_turn_total with one
+//   stderr line. --repeat-turn off|count|end|nudge (N5 G532; default end, N5 G645; count: the detection alone; off:
+//   none): end serves such an answer on /v1/messages as an end of turn (its text kept, its tool calls dropped, one
+//   notice text block appended, stop_reason end_turn; carthage_repeat_turn_ended_total) once --repeat-turn-after N
+//   (default 2, every mode but off) answers in a row are identical, the new one included: the run is counted in the
+//   request's own history, no counter is kept between requests; nudge appends one reminder as user text
+//   after the last tool result when the request's last N tool turns are the same calls
+//   with the same results by token ids (carthage_repeat_nudge_total). The startup line names it ("repeat_turn").
 //   --ping-s N (default 10, 1..290): /v1/messages streams write a ping after N s without an event (N5 G409)
 //   --messages-greedy: /v1/messages decodes greedily whatever temperature / top_p / top_k it asks (counted; N5 G417)
 //   --thinking on|off|request (N5 G621 c; default request: the body's `thinking` field): off / on set the chat
@@ -515,6 +521,16 @@ struct Config {
     bool messages_greedy = false;  // N5 G417: /v1/messages decodes greedily whatever sampling a request asks
     int thinking = -1;  // N5 G621 c, --thinking: the template's enable_thinking for every request (0 off, 1 on), -1 the request's
     int ping_s = 10;  // N5 G409: the interval cc_trace t5b measured accepted (Claude Code drops a stream after 300 s)
+    // N5 G532, --repeat-turn: what the server does about a repeated turn. The default is end (N5 G645, measured on the
+    // 7 stage 7 loop tasks: end solved 5 in 856 s, count 3 in 1,666 s, nudge 4 in 1,454 s; end fired on no task that
+    // was not looping)
+    enum class Repeat { off, count, end, nudge } repeat = Repeat::end;
+    // --repeat-turn-after N (every mode but off; count only parses it): nudge, the reminder once the last N tool turns
+    // are identical; end, the turn ends once N answers in a row are identical, the new one included (2: the first
+    // repeat ends, what the measured end arm ran). 2 is the lowest value that still lets one retry through (N = 1
+    // would act on every single call); the value is measured on the stage 7 loop tasks
+    // (research/n5/results/n35/breaker), not derived
+    int repeat_after = 2;
     int warm_delay_ms = 200;  // idle time before a warm starts (a request arriving first skips it)
     size_t max_body = 1 << 20, stream_buffer = 1 << 20, max_messages = 256;
     // the /v1/messages routes: the client's own request limit (Claude Code reports 'Request too large (max 32MB)'): a
@@ -545,7 +561,7 @@ struct Metrics {
     // a family with recurrent state, reuse on), and G532's repeated answers
     bool snap_on = false;
     long long snap[Backend::REUSE_STATS] = {};
-    long repeat_turn = 0;
+    long repeat_turn = 0, repeat_ended = 0, repeat_nudged = 0;
     void request(const std::string& path, int status) {
         static const std::set<std::string> routes = {"/v1/chat/completions", "/v1/completions", "/v1/messages",
                                                      "/v1/messages/count_tokens", "/v1/models", "/healthz", "/metrics"};
@@ -608,9 +624,16 @@ struct Metrics {
                  "blocks (N35 stage 6)\n# TYPE carthage_snapshot_store_bytes gauge\ncarthage_snapshot_store_bytes "
               << snap[8] << ".0\n";
         }
-        o << "# HELP carthage_repeat_turn_total answers whose token ids equal the previous answer's exactly (N5 G532, "
-             "detection only)\n# TYPE carthage_repeat_turn_total counter\ncarthage_repeat_turn_total "
+        // the three repeat families are always written, 0 under --repeat-turn off: a stable scrape schema
+        o << "# HELP carthage_repeat_turn_total answers that repeat the answer before them exactly (N5 G532)\n"
+             "# TYPE carthage_repeat_turn_total counter\ncarthage_repeat_turn_total "
           << repeat_turn << ".0\n";
+        o << "# HELP carthage_repeat_turn_ended_total /v1/messages answers replaced by an end of turn (--repeat-turn "
+             "end)\n# TYPE carthage_repeat_turn_ended_total counter\ncarthage_repeat_turn_ended_total "
+          << repeat_ended << ".0\n";
+        o << "# HELP carthage_repeat_nudge_total /v1/messages prompts given the repeat reminder (--repeat-turn nudge)\n"
+             "# TYPE carthage_repeat_nudge_total counter\ncarthage_repeat_nudge_total "
+          << repeat_nudged << ".0\n";
         o << "# HELP carthage_lookup_passes_total lookup verify passes by drafted and accepted tokens\n"
           << "# TYPE carthage_lookup_passes_total counter\n";
         for (int i = 0; i < 240; ++i)
@@ -867,6 +890,10 @@ Request parse_request(const std::string& body, bool chat) {
     return r;
 }
 
+inline const char* repeat_name(Config::Repeat r) {
+    return r == Config::Repeat::off ? "off" : r == Config::Repeat::count ? "count" : r == Config::Repeat::end ? "end" : "nudge";
+}
+
 // ---------------------------------------------------------------- the server state
 
 struct Choice {
@@ -874,12 +901,21 @@ struct Choice {
     int tokens = 0;
     std::string finish = "length";
     bool overflow = false;
-    bool warmable = false;     // the engine ran to a stop id or the length limit (its prompt stays cached)
+    // N5 G532: the first choice repeats the answer before it (detect_repeat): the identical answers before it in the request's own
+    // history (0: not a repeat; set before its done event)
+    int repeat = 0;
+    bool warmable = false;    // the engine ran to a stop id or the length limit (its prompt stays cached)
     std::string stop_string;   // the stop string that ended it ("" none)
     long reused = 0;           // prompt rows the engine reused (EC1 v1)
     std::vector<int32_t> ids;  // the first choice's emitted tokens (H03 warms prompt + these; G532 compares them)
     std::vector<std::tuple<int32_t, float, std::vector<std::pair<int32_t, float>>>> lps;
 };
+
+// how the choice ended, as the Anthropic parser takes it: the one mapping for the /v1/messages writer, the repeat
+// check and the warm (Codex round 5, #1: the check mapped every answer as an eos one)
+inline am::Finish finish_of(const Choice& c) {
+    return !c.stop_string.empty() ? am::Finish::stop_sequence : c.finish == "stop" ? am::Finish::eos : am::Finish::length;
+}
 
 struct Event {  // engine -> connection
     int index;
@@ -904,7 +940,11 @@ struct Job {
     std::vector<int32_t> pred;  // X5 predicted-output ids (exact drafts; plain greedy runs only)
     std::string chat_msgs, chat_kwargs;  // chat requests: the rendered messages JSON and template kwargs (H03-T warm)
     // /v1/messages: the answer -> its assistant message JSON as the next request maps it (unset: the raw text)
-    std::function<std::string(const std::string&)> reply_turn;
+    std::function<std::string(const std::string&, am::Finish)> reply_turn;
+    // /v1/messages: the request's own last assistant message, mapped as reply_turn maps an answer ("" when none; G532),
+    // and the run of assistant messages identical to it at the history's tail (am::assistant_tail_run)
+    std::string history_turn;
+    int history_run = 0;
     am::Think think = am::Think::off;  // /v1/messages: where the reply starts relative to the thinking block (N5 G437)
     bool chat = false;
     int max_new = 0, n = 1, top_lp = -1;
@@ -1004,7 +1044,9 @@ struct Server {
         carthage::trace::Range jr("server.job");
         try {
             for (int i = 0; i < job->n && !job->cancel; ++i) {
-                job->choices.push_back(generate(*job, i));
+                Choice c = generate(*job, i);
+                if (i == 0) c.repeat = detect_repeat(*job, c);  // before the done event: the writer acts on it (G532)
+                job->choices.push_back(std::move(c));
                 if (job->choices.back().overflow) break;
                 push(*job, Event{i, "", {}, true, 0});
             }
@@ -1015,9 +1057,9 @@ struct Server {
             std::lock_guard<std::mutex> g(job->mu);
             job->failure = ex.what();
         }
-        after_run(*job);
         std::vector<int32_t> next;  // H03: this request's prompt + answer, re-prefilled once the queue is empty
         std::string answer;
+        am::Finish how = am::Finish::eos;  // the first choice's (finish_of), set with answer
         {
             std::lock_guard<std::mutex> g(job->mu);
             if (cfg.warm && job->n == 1 && job->failure.empty() && !job->cancel && job->choices.size() == 1 &&
@@ -1025,6 +1067,7 @@ struct Server {
                 next = job->ids;
                 next.insert(next.end(), job->choices[0].ids.begin(), job->choices[0].ids.end());
                 answer = job->choices[0].text;
+                how = finish_of(job->choices[0]);
             }
             job->finished = true;
         }
@@ -1032,7 +1075,7 @@ struct Server {
             std::string turn = "{\"role\": \"assistant\", \"content\": " + jstr(answer) + "}";
             if (job->reply_turn) {
                 try {
-                    turn = job->reply_turn(answer);
+                    turn = job->reply_turn(answer, how);
                 } catch (const std::exception& ex) {  // never expected (our own blocks); the raw text is still exact
                     std::fprintf(stderr, "carthage-server: the warm's reply mapping failed: %s\n", ex.what());
                 }
@@ -1073,17 +1116,29 @@ struct Server {
         }
     }
 
-    // N35 stage 6 P5: the snapshot store's counters into the metrics (read_reuse_stats), and after each request G532's
-    // repeat-turn detection: a finished first answer whose token ids equal the previous answer's exactly
-    // (ids, never text: two spellings of one text are different turns) is counted with one stderr line, and nothing
-    // else changes until G532 records the breaker's action (plan review round 2 item 9). The previous answer is the
-    // server's last one (one slot: the conversation in progress). TEST ONLY (CARTHAGE_TEST_FAULT): repeat_by_text, the
-    // answers compared by their text (the mutant).
+    // N35 stage 6 P5: the snapshot store's counters into the metrics (read_reuse_stats), and after each first answer
+    // G532's repeat-turn detection (--repeat-turn count, end, nudge; off detects nothing): a finished first answer
+    // that repeats the one before it is counted with one stderr line. The result rides on the choice
+    // (Choice::repeat), set before its done event, so the /v1/messages writer can end the turn under --repeat-turn
+    // end; every other route serves the answer unchanged.
+    //   /v1/messages: the decision is a function of the request and the generated tokens, nothing kept between
+    // requests (Codex round 4, #1: with one server-wide previous answer, replies A:X, B:Y, A:X left A's repeat
+    // unlinked; before that, Codex P0: Claude Code interleaves side requests on one server). The answer, mapped as the
+    // next request maps it (Job::reply_turn, tool_use ids not kept), is compared with the request's own last
+    // assistant message (Job::history_turn): equal = a repeat. The client holds and returns the mapped message, never
+    // the ids, so two token spellings of one message are one turn there. The count is the run of identical assistant
+    // messages at the tail of the request's own history (Job::history_run; Codex on the merge, #2).
+    //   The other routes carry no such history: the answer's token ids against the server's previous answer's (ids,
+    // never text: two spellings of one text are different answers), counted only, the count 1.
+    // TEST ONLY (CARTHAGE_TEST_FAULT): repeat_by_text, the other routes' answers compared by their text;
+    // repeat_one_slot, /v1/messages linked through the server's previous answer (its ids and its mapped message);
+    // repeat_any_history, the same without the history check; repeat_global_count, one counter for the server.
     // The counters are read in generate, right after the engine's run returns or throws, never after a later engine
     // call. An empty answer (the stop id first) is a completed answer too: compared once a first one exists.
-    std::vector<int32_t> last_ids;  // under metrics.mu, with have_last
-    std::string last_text;
+    std::vector<int32_t> last_ids;  // under metrics.mu, with have_last and last_turn
+    std::string last_text, last_turn;
     bool have_last = false;
+    int mutant_run = 0;  // TEST ONLY (repeat_global_count), under metrics.mu
     void read_reuse_stats() {
         if (!metrics.snap_on) return;
         long long st[Backend::REUSE_STATS];
@@ -1091,30 +1146,42 @@ struct Server {
         std::lock_guard<std::mutex> g(metrics.mu);
         std::copy(st, st + Backend::REUSE_STATS, metrics.snap);
     }
-    void after_run(Job& job) {
+    int detect_repeat(const Job& job, const Choice& c) {
         static const bool by_text = test_fault("repeat_by_text");
-        std::vector<int32_t> ids;
-        std::string text;
-        {
-            std::lock_guard<std::mutex> g(job.mu);
-            // an answer cut by a stream buffer overflow is not a completed one (Codex P5 round 2 #2)
-            if (!job.failure.empty() || job.cancel || job.choices.empty() || job.choices[0].overflow) return;
-            ids = job.choices[0].ids;
-            text = job.choices[0].text;
+        // an answer cut by a stream buffer overflow is not a completed one (Codex P5 round 2 #2)
+        static const bool any_history = test_fault("repeat_any_history");
+        static const bool global_count = test_fault("repeat_global_count");
+        static const bool one_slot = test_fault("repeat_one_slot");
+        if (cfg.repeat == Config::Repeat::off || job.cancel || c.overflow) return 0;
+        std::string turn;  // this answer as the next request's history maps it ("" when it cannot be mapped)
+        if (job.reply_turn) {
+            try {
+                turn = job.reply_turn(c.text, finish_of(c));  // the blocks the client is sent, its finish included
+            } catch (const std::exception& ex) {  // never expected (our own blocks): then no later answer repeats it
+                std::fprintf(stderr, "carthage-server: the repeat check's reply mapping failed: %s\n", ex.what());
+            }
         }
-        bool repeat;
-        const size_t n = ids.size();
+        int repeat;
         {
             std::lock_guard<std::mutex> g(metrics.mu);
-            repeat = have_last && (by_text ? text == last_text : ids == last_ids);
+            const bool slot = have_last && (by_text ? c.text == last_text : c.ids == last_ids);
+            const bool linked = !job.reply_turn || any_history ? slot
+                              : one_slot ? slot && !last_turn.empty() && job.history_turn == last_turn
+                              : !turn.empty() && turn == job.history_turn;
+            mutant_run = linked ? mutant_run + 1 : 0;
+            repeat = !linked ? 0 : global_count ? mutant_run : std::max(1, job.history_run);
             if (repeat) ++metrics.repeat_turn;
-            last_ids = std::move(ids);
-            last_text = std::move(text);
+            last_ids = c.ids;
+            last_text = c.text;
+            last_turn = std::move(turn);
             have_last = true;
         }
         if (repeat)
-            std::fprintf(stderr, "carthage-server: repeat turn: the answer's %zu token ids equal the previous answer's "
-                         "(N5 G532: detection only, the turn is served unchanged)\n", n);
+            std::fprintf(stderr, "carthage-server: repeat turn: the answer's %zu token ids %s, %d identical before it "
+                         "in its history (N5 G532, --repeat-turn %s)\n", c.ids.size(),
+                         job.reply_turn ? "give its conversation's last assistant message again" : "equal the previous answer's",
+                         repeat, repeat_name(cfg.repeat));
+        return repeat;
     }
 
     // X5 H03-T: the ids the chat template gives the history including this answer when a further user turn follows
@@ -1582,10 +1649,12 @@ void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nu
         if (r.chat) { job->chat = true; job->chat_msgs = msgs; job->chat_kwargs = kwargs; }
         if (am) {  // the warm maps the reply as the next request will (the same split, parser and mapping as the writer)
             job->think = srv.tok.fmt.mode(rendered);  // from the prompt's end: open, closed by enable_thinking, or the model's
-            job->reply_turn = [tools = am->callable, calls = am->calls, fmt = srv.tok.fmt, mode = job->think](const std::string& text) {
+            job->reply_turn = [tools = am->callable, calls = am->calls, fmt = srv.tok.fmt, mode = job->think](const std::string& text, am::Finish how) {
                 am::Reply p(tools, calls, fmt, mode);
-                return am::reply_message_json(am::blocks_of(p, text, am::Finish::eos), fmt.thinking());
+                return am::reply_message_json(am::blocks_of(p, text, how), fmt.thinking());
             };
+            job->history_turn = am::last_assistant_json(am->messages);
+            job->history_run = am::assistant_tail_run(am->messages);
         }
         job->max_new = (int)std::min<long long>({want > 0 ? want : srv.cfg.max_tokens_cap, room, (long long)srv.cfg.max_tokens_cap});
         const auto& d = srv.cfg.defaults;
@@ -1771,6 +1840,16 @@ void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nu
 
 // ---------------------------------------------------------------- POST /v1/messages (design 3.1-3.4)
 
+// N5 G532: the text an ended repeat turn is served as (--repeat-turn end), and the reminder a looping conversation's
+// prompt gets (--repeat-turn nudge; k: the identical tool turns counted, am::repeat_run). tests/test_server_messages.py
+// asserts both texts.
+// The notice claims no token identity: on /v1/messages two spellings of one message are one turn (Codex round 6).
+const char* const REPEAT_END_TEXT = "The server ended this turn: the answer repeated the conversation's previous answer.";
+std::string repeat_reminder(int k) {
+    return "<system-reminder>The same command has given the same result " + std::to_string(k) +
+           " times. Change the approach or finish the task.</system-reminder>";
+}
+
 // the mapped request on the shared core's terms: greedy unless temperature is set, every penalty neutral (no
 // generation_config defaults: not Anthropic semantics), max_tokens an upper bound
 Request messages_request(const am::Mapped& m) {
@@ -1834,11 +1913,22 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
         return "{\"input_tokens\": " + std::to_string((long)prompt - reused) + ", \"cache_creation_input_tokens\": 0, "
                "\"cache_read_input_tokens\": " + std::to_string(reused) + ", \"output_tokens\": " + std::to_string(out) + "}";
     };
-    const auto finish = [&](const Choice& c) {
-        return !c.stop_string.empty() ? am::Finish::stop_sequence : c.finish == "stop" ? am::Finish::eos : am::Finish::length;
+    // N5 G532, --repeat-turn end: an answer that repeats its conversation's last assistant message is served as an end of turn.
+    // The text it had before its tool calls is kept and only the calls are dropped (the parser holds every call until
+    // finish, so none was streamed); the notice is appended as the last text block, at the next index; stop_reason
+    // end_turn. Streamed and not, the same blocks (the coordinator's spec, 2026-11-19, after Codex). It ends once
+    // --repeat-turn-after answers in a row are identical: the c.repeat before it in the history and this one
+    const auto ends = [&](const Choice& c) {
+        return srv.cfg.repeat == Config::Repeat::end && c.repeat && c.repeat + 1 >= srv.cfg.repeat_after;
+    };
+    const auto count_end = [&] {
+        std::fprintf(stderr, "carthage-server: repeat turn ended: the answer's tool calls are dropped and the turn "
+                     "ends (N5 G532, --repeat-turn end)\n");
+        std::lock_guard<std::mutex> g(srv.metrics.mu);
+        ++srv.metrics.repeat_ended;
     };
     const auto ending = [&](const Choice& c) {  // the stop_reason / stop_sequence pair
-        const std::string why = parser.stop_reason();
+        const std::string why = ends(c) ? "end_turn" : parser.stop_reason();
         return "\"stop_reason\": " + jstr(why) + ", \"stop_sequence\": " + (why == "stop_sequence" ? jstr(c.stop_string) : "null");
     };
     const auto count_rejection = [&] {
@@ -1853,8 +1943,13 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
         if (!job.failure.empty()) throw Err{500, "internal server error", "server_error", "", "", {}};
         if (job.choices.empty()) return;  // cancelled while queued: the client is gone and nothing ran (N5 G418 a)
         const Choice& c = job.choices.at(0);
-        const std::vector<am::Block> blocks = am::blocks_of(parser, c.text, finish(c));
+        std::vector<am::Block> blocks = am::blocks_of(parser, c.text, finish_of(c));
         count_rejection();
+        if (ends(c)) {
+            blocks.erase(std::remove_if(blocks.begin(), blocks.end(), [](const am::Block& b) { return b.tool; }), blocks.end());
+            blocks.push_back({false, REPEAT_END_TEXT, "", "", "", false});
+            count_end();
+        }
         std::string content;
         for (size_t i = 0; i < blocks.size(); ++i) content += (i ? ", " : "") + blocks[i].json();
         respond(fd, 200, head + ", \"content\": [" + content + "], " + ending(c) + ", \"usage\": " + usage(c.reused, c.tokens) + "}");
@@ -1865,6 +1960,7 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
     bool ok = write_all(fd, "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream; charset=utf-8\r\ncache-control: no-cache\r\n"
                             "x-accel-buffering: no\r\nconnection: close\r\n\r\n");
     bool started = false;  // message_start waits for the first event: every engine knows its reuse by then
+    int next_index = 0;    // the next content block's index (after every block sent)
     // N5 G409: a ping whenever nothing was written for --ping-s (prefill, queue wait, a tool call the parser holds):
     // Claude Code drops a stream silent for 300 s and accepts pings before message_start (cc_trace t5b)
     auto last_write = std::chrono::steady_clock::now();
@@ -1880,7 +1976,10 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
                     "\"stop_reason\": null, \"stop_sequence\": null, \"usage\": " + usage(job.prefill_reused, 0) + "}}");
             started = true;
         }
-        for (const am::Event& e : evs) o += sse_frames(e);
+        for (const am::Event& e : evs) {
+            o += sse_frames(e);
+            next_index = std::max(next_index, e.index + 1);
+        }
         if (ok && !o.empty()) {
             ok = write_all(fd, o);
             last_write = std::chrono::steady_clock::now();
@@ -1901,7 +2000,17 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
         return;
     }
     const Choice& c = job.choices.at(0);
-    send(parser.finish(finish(c)));
+    std::vector<am::Event> last = parser.finish(finish_of(c));
+    if (ends(c)) {  // the calls come last and whole (finish): dropped, and the notice takes the next index
+        last.erase(std::remove_if(last.begin(), last.end(), [](const am::Event& e) { return e.kind == am::Event::ToolUse; }),
+                   last.end());
+        send(last);
+        last.clear();
+        for (const am::Event::Kind k : {am::Event::TextStart, am::Event::TextDelta, am::Event::Stop})
+            last.push_back({k, next_index, k == am::Event::TextDelta ? REPEAT_END_TEXT : "", "", "", ""});
+        count_end();
+    }
+    send(last);
     count_rejection();
     // message_delta's usage: output_tokens only (the shape the measured Claude Code session accepted, design 1); the
     // prompt split is message_start's
@@ -1936,6 +2045,24 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
                 l += (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_' || ch == '.' ? ch : '_';
             auto& map = srv.metrics.ignored;
             ++map[map.count(l) || map.size() < 64 ? l : "other"];
+        }
+    }
+    // N5 G532, --repeat-turn nudge: when the last N (--repeat-turn-after) tool turns are the same calls with the same
+    // results (token ids, am::repeat_run), one reminder goes in as user text after the last tool result, before the
+    // generation prefix: only the prompt's tail changes, so the reuse of everything before it is kept. Generation only
+    // (count_tokens counts the client's conversation). TEST ONLY (CARTHAGE_TEST_FAULT): nudge_at_start, the reminder
+    // as the first message instead (the mutant).
+    if (!count && srv.cfg.repeat == Config::Repeat::nudge) {
+        const int k = am::repeat_run(j, [&](const std::string& s) { return srv.tok.encode(s, false); });
+        if (k >= srv.cfg.repeat_after) {
+            static const bool at_start = test_fault("nudge_at_start");
+            const am::Value note = am::msg("user", repeat_reminder(k));
+            if (at_start) m.messages.insert(m.messages.begin(), note);
+            else m.messages.push_back(note);
+            std::fprintf(stderr, "carthage-server: repeat nudge: the last %d tool turns are identical calls with identical "
+                         "results; the reminder is appended (N5 G532, --repeat-turn nudge)\n", k);
+            std::lock_guard<std::mutex> g(srv.metrics.mu);
+            ++srv.metrics.repeat_nudged;
         }
     }
     if (!count) {
@@ -2119,7 +2246,7 @@ std::string header_fnv(const std::string& path, long long* bytes) {
 // device memory before / after load with the engine's measured and predicted allocation, and the decision (with the
 // refusal reason and the stage it happened at: plan / cap / pre-load / post-load)
 struct Startup {
-    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse, thinking = "request";
+    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse, thinking = "request", repeat = "count";
     double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1, tau = -1;
     int slots = 1, max_len = 0, stream = -1, piece = -1, lookup_k = 0, lookup_ngram = 0, draft_k = 0, warm_ms = -1;
     long long expert_blocks = -1;  // N5 G360: the MoE expert cache the load fitted under the cap (-1: not asked)
@@ -2133,7 +2260,7 @@ struct Startup {
                      "\"device_after_load_mib\": %s, \"engine_measured_mib\": %s, \"engine_predicted_mib\": %s, "
                      "\"margin_mib\": %s, \"reserve_mib\": %s, \"draft_tau\": %s, \"lookup\": %s, \"draft\": %s, "
                      "\"draft_k\": %d, \"spec_policy\": %s, \"reuse\": %s, \"warm\": %s, \"warm_delay_ms\": %s, "
-                     "\"expert_cache_blocks\": %s, \"kv_mode\": \"%s\", \"kv_cap\": %lld, \"thinking\": \"%s\"}\n",
+                     "\"expert_cache_blocks\": %s, \"kv_mode\": \"%s\", \"kv_cap\": %lld, \"thinking\": \"%s\", \"repeat_turn\": \"%s\"}\n",
                      decision, stage.c_str(), str(why).c_str(), str(plan).c_str(), str(preset).c_str(), str(gpu).c_str(),
                      cap == 0 ? "0" : num(cap).c_str(), str(cap_src).c_str(), slots, max_len, num(lo).c_str(),
                      stream < 0 ? "null" : std::to_string(stream).c_str(), piece < 0 ? "null" : std::to_string(piece).c_str(),
@@ -2144,7 +2271,7 @@ struct Startup {
                      str(draft).c_str(), draft_k, str(spec).c_str(), str(reuse).c_str(), warm_ms < 0 ? "false" : "true",
                      warm_ms < 0 ? "null" : std::to_string(warm_ms).c_str(),
                      expert_blocks < 0 ? "null" : std::to_string(expert_blocks).c_str(), kv_cap < 0 ? "fixed" : "elastic",
-                     kv_cap < 0 ? (long long)max_len : kv_cap, thinking.c_str());
+                     kv_cap < 0 ? (long long)max_len : kv_cap, thinking.c_str(), repeat.c_str());
     }
     [[noreturn]] void refuse(const std::string& why) const {
         print("refused", why);
@@ -2321,6 +2448,13 @@ constexpr Option OPTIONS[] = {
     {"--warm-delay-ms", "N", "idle time before a warm (default 200)"},
     {"--ping-s", "N", "/v1/messages stream ping interval (default 10, 1..290)"},
     {"--messages-greedy", "", "/v1/messages decodes greedily whatever sampling it asks"},
+    {"--repeat-turn", "off|count|end|nudge", "a repeated turn (N5 G532): off (response bodies and token streams "
+                                             "are those of a server without the rule, no repeat counter increments, "
+                                             "and the repeat metric families stay present at 0), count it, end it (default, "
+                                             "N5 G645; /v1/messages: an answer equal to its history's last assistant message "
+                                             "becomes an end of turn once N in a row are identical), or nudge (a reminder "
+                                             "after N identical tool turns, appended to the prompt's tail)"},
+    {"--repeat-turn-after", "N", "the N of --repeat-turn end and nudge (default 2, at least 2; not with off)"},
     {"--thinking", "on|off|request", "the chat template's thinking switch (enable_thinking) for every request: "
                                      "forced on, forced off, or the request's own field (default request); "
                                      "on / off refuse /v1/completions (a raw prompt bypasses the switch)"},
@@ -2416,6 +2550,15 @@ int main(int argc, char** argv) {
             if (v != "on" && v != "off" && v != "request") usage(("--thinking " + v + ": must be on, off or request").c_str());
             cfg.thinking = v == "request" ? -1 : v == "on";
         }
+        else if (a == "--repeat-turn") {
+            const std::string v = str(i);
+            if (v == "off") cfg.repeat = Config::Repeat::off;
+            else if (v == "count") cfg.repeat = Config::Repeat::count;
+            else if (v == "end") cfg.repeat = Config::Repeat::end;
+            else if (v == "nudge") cfg.repeat = Config::Repeat::nudge;
+            else usage(("--repeat-turn " + v + ": must be off, count, end or nudge").c_str());
+        }
+        else if (a == "--repeat-turn-after") cfg.repeat_after = (int)num(i, 2, 1 << 20);
         else if (a == "--lookup") lookup_k = (int)num(i, -16, 16);
         else if (a == "--lookup-ngram") lookup_ngram = (int)num(i, 0, 8);
         else if (a == "--spec-policy") spec_policy = str(i);
@@ -2445,6 +2588,8 @@ int main(int argc, char** argv) {
         usage("--spec-policy is for the dense engine (not --bpts or --fake-engine)");
     if ((given.count("--lookup") || given.count("--lookup-ngram")) && bpts)  // N5 E58: was silently ignored
         usage("--lookup is for the dense engine (the 7B speculates with its own planes: --bpts-k)");
+    if (given.count("--repeat-turn-after") && cfg.repeat == Config::Repeat::off)  // never a silently ignored flag
+        usage("--repeat-turn-after is not for --repeat-turn off");
     if (!key_file.empty() && insecure) usage("--api-key-file and --insecure-local exclude each other");
     if (key_file.empty() && !insecure) usage("an API key is required: --api-key-file FILE (or --insecure-local on a loopback address)");
     std::string bind_host = cfg.host;
@@ -2491,6 +2636,8 @@ int main(int argc, char** argv) {
     // measured one exceeds by more than its margin (after load: the VRAM model no longer mirrors this build).
     Startup su;
     su.thinking = cfg.thinking < 0 ? "request" : cfg.thinking ? "on" : "off";  // N5 G621 c
+    su.repeat = cfg.repeat == Config::Repeat::nudge || given.count("--repeat-turn-after")
+                    ? repeat_name(cfg.repeat) + (":" + std::to_string(cfg.repeat_after)) : repeat_name(cfg.repeat);
     // N5 G117: the 7B's draft tau is the measured 0.4 (TAU30 x1.048, exact: it only shortens drafts; docs/HWTUNE.md),
     // the value every 7B test runs; the engine's own default is 0 (off). An explicit CARTHAGE_DRAFT_TAU is kept. Set
     // before any refusal can print the summary (Codex c3 #6).

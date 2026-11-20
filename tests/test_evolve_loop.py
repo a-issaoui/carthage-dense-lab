@@ -966,6 +966,151 @@ def test_the_loops_prompts_and_approaches_name_nothing_of_the_32_tasks():
     assert evolve.prompts_sha256(c, SUITE) != evolve.prompts_sha256(c, SUITE[:31])
 
 
+def test_a_changed_lessons_file_changes_the_source_and_prompt_hashes_so_rows_do_not_match(tmp_path, monkeypatch):
+    """Codex round 4 (#2): the lessons file is a prompt the sessions may load, so a row depends on it. It is one of
+    the hashed sources of `run` and part of the prompt hash: lessons changed between the baseline and the search row
+    (hygiene-clean or not) give other hashes, which `compare` refuses (SAME_MANIFEST)."""
+    c = cfg()
+    lessons = tmp_path / "lessons.md"
+    lessons.write_text(e2e1.LESSONS_FILE.read_text())
+    monkeypatch.setattr(e2e1, "LESSONS_FILE", lessons)
+    sources = evolve.run_sources(HERE / "tasks.py", HERE / "dry.py", HERE / "config.json")
+    assert lessons in sources and len({p.name for p in sources}) == len(sources)  # tree_identity keys by file name
+    before = (evolve._sha(json.dumps({p.name: e2e1.file_sha256(p) for p in sources if p.exists()}, sort_keys=True)),
+              evolve.prompts_sha256(c, SUITE))
+    lessons.write_text(e2e1.LESSONS_FILE.read_text() + "- L6: finish early.\n")
+    monkeypatch.setattr(e2e1, "LESSONS", lessons.read_text().strip())
+    after = (evolve._sha(json.dumps({p.name: e2e1.file_sha256(p) for p in sources if p.exists()}, sort_keys=True)),
+             evolve.prompts_sha256(c, SUITE))
+    assert before[0] != after[0] and before[1] != after[1]
+    assert ("tree", "sources_sha256") in evolve.SAME_MANIFEST and ("prompts_sha256", "") in evolve.SAME_MANIFEST
+
+
+def test_the_loops_prompts_approaches_and_lessons_name_nothing_of_the_heldout_set(tmp_path):
+    """research/n5/results/n37/heldout: never used to design or tune what the loop says, so nothing it says names a
+    task, file or function of that set."""
+    import argparse
+    c = evolve.load_config(HERE / "config.json")
+    heldout, sha, path = evolve.heldout_suite()
+    assert len(heldout) >= 30 and path.name == "heldout_tasks.json" and path in e2e1.PROTECTED
+    assert evolve.heldout_hygiene(c, heldout) == []
+    assert evolve.overlap(evolve.dry_suite(c)[0], heldout) == []
+    words = evolve.heldout_words(heldout)
+    assert {"zebra-puzzle", "zebra_puzzle", "zebra_puzzle.py", "test_utils", "zipper_test.py"} <= words
+    # every function and class name counts, plain English words included (coordinator, Codex round 2): a method, a
+    # reference helper, a class
+    assert {"BowlingGame", "Tree", "Edge", "answer", "read", "write", "solution", "verse"} <= words
+    # the regression: a top-level function of a held-out reference solution, in plain prose
+    stanza = dataclasses.replace(c, approaches=(*c.approaches, ("extra", "Call verse to construct each stanza.")))
+    assert evolve.heldout_hygiene(stanza, heldout) == ["approach extra: 'verse'"]
+    assert evolve.heldout_hygiene(c, heldout, {"l.md": "Build each VERSE once.\n"}) == ["lessons l.md: 'verse'"]
+    # the mutants: a task name, a module name, a file name, an identifier, in any case, in each place
+    for word in ("zebra-puzzle", "ZEBRA-PUZZLE", "two_bucket", "test_utils.py", "BowlingGame", "bowlinggame", "answer",
+                 "Write", "tree"):
+        for field in ("plan_prompt", "refine_failing", "refine_passing"):
+            bad = dataclasses.replace(c, **{field: getattr(c, field) + f" Think of {word} first."})
+            hits = evolve.heldout_hygiene(bad, heldout)
+            assert hits and all(h.startswith("prompts.") for h in hits), (word, field)
+        bad = dataclasses.replace(c, approaches=(*c.approaches, ("extra", f"Start with {word}, then the rest.")))
+        hits = evolve.heldout_hygiene(bad, heldout)
+        assert hits and all(h.startswith("approach extra: ") for h in hits), word
+        hits = evolve.heldout_hygiene(c, heldout, {"lessons.md": f"- When the task is like {word}, check the edges.\n"})
+        assert hits and all(h.startswith("lessons lessons.md: ") for h in hits), word
+    # whole words only: prose that merely contains a name is not a hit; prose that is one is
+    clean = {"lessons.md": "Inspect the repository, keep the diff small, then check the corner cases.\n"}
+    assert evolve.heldout_hygiene(c, heldout, clean) == []
+    prose = {"lessons.md": "Read the working tree, write the smallest solution, then check each edge case.\n"}
+    hits = {h.split(": ")[1].strip("'").lower() for h in evolve.heldout_hygiene(c, heldout, prose)}
+    assert hits >= {"read", "tree", "write", "solution", "edge"}, hits
+    # the eval check reads a lessons file too
+    assert evolve.prompt_hygiene(c, SUITE, lessons={"l.md": "slugify first"}) == ["lessons l.md: 'slugify'"]
+    # the command: a lessons file naming a held-out function fails it, a clean one passes
+    (tmp_path / "bad.md").write_text("BowlingGame keeps frames.\n")
+    (tmp_path / "ok.md").write_text(clean["lessons.md"])
+    ns = argparse.Namespace(config=HERE / "config.json", lessons=[tmp_path / "ok.md"])
+    assert evolve.cmd_hygiene(ns) == []
+    ns.lessons.append(tmp_path / "bad.md")
+    assert evolve.cmd_hygiene(ns) == [f"held-out set: lessons {(tmp_path / 'bad.md').resolve()}: 'BowlingGame'"]
+    # Codex P1: two lessons files of one name are both read (a clean one cannot hide a leaking one)
+    for d, text in (("a", "BowlingGame keeps frames.\n"), ("b", clean["lessons.md"])):
+        (tmp_path / d).mkdir()
+        (tmp_path / d / "lessons.md").write_text(text)
+    ns.lessons = [tmp_path / "a" / "lessons.md", tmp_path / "b" / "lessons.md"]
+    assert evolve.cmd_hygiene(ns) == [f"held-out set: lessons {(tmp_path / 'a' / 'lessons.md').resolve()}: 'BowlingGame'"]
+    ns.lessons.reverse()
+    assert len(evolve.cmd_hygiene(ns)) == 1
+    # run refuses such a config before it creates anything
+    raw = json.loads((HERE / "config.json").read_text())
+    raw["approaches"].append({"name": "extra", "text": "Score it as a BowlingGame would."})
+    cfg_path = tmp_path / "config.json"
+    cfg_path.write_text(json.dumps(raw))
+    work = tmp_path / "w"
+    args = argparse.Namespace(config=cfg_path, variant="", engine="fake", set="dry", arm="evolve", work=work,
+                              out=tmp_path / "out.json", fake_text="Done.", tasks="")
+    with pytest.raises(SystemExit, match="held-out set: approach extra: 'BowlingGame'"):
+        evolve.cmd_run(args)
+    assert not work.exists() and not (tmp_path / "out.json").exists()
+
+
+def _run_args(tmp_path, raw):
+    import argparse
+    cfg_path = tmp_path / "config.json"
+    cfg_path.write_text(json.dumps(raw))
+    return argparse.Namespace(config=cfg_path, variant="", engine="fake", set="dry", arm="evolve", work=tmp_path / "w",
+                              out=tmp_path / "out.json", fake_text="Done.", tasks="", lessons=[])
+
+
+@pytest.mark.parametrize("which", ["evaluation", "held-out"])
+def test_run_checks_every_identifier_group_of_both_sets_before_any_session(which, tmp_path):
+    """Codex on the merge (#3): a name defined only in a hidden test file is refused by `run` before anything is
+    created, not at scoring after the model has seen it."""
+    if which == "evaluation":
+        only_hidden = evolve.task_words(SUITE) - evolve.task_words(SUITE, evolve.PUBLIC)
+    else:
+        heldout = evolve.heldout_suite()[0]
+        only_hidden = evolve.heldout_words(heldout) - evolve.heldout_words(heldout, evolve.PUBLIC)
+    word = max(only_hidden, key=len)  # a test method or test class name, never an English word
+    assert len(word) > 8, word
+    raw = json.loads((HERE / "config.json").read_text())
+    raw["approaches"].append({"name": "extra", "text": f"Make {word} pass first."})
+    args = _run_args(tmp_path, raw)
+    with pytest.raises(SystemExit, match=f"{which} set: approach extra: '{word}'"):
+        evolve.cmd_run(args)
+    assert not args.work.exists() and not args.out.exists()
+
+
+def test_every_string_of_the_config_file_is_checked_the_whys_too(tmp_path):
+    """Codex on the merge (#4): every string leaf of the raw config goes through the one matcher (e2e1.name_hits), not
+    only the approaches and the three prompts: a `why`, the format, the dry-run names. The shipped file is clean;
+    `hygiene` and `run` both fail on a hit."""
+    c = evolve.load_config(HERE / "config.json")
+    raw = json.loads((HERE / "config.json").read_text())
+    where = dict(c.strings)
+    assert where["budget.s_per_task.why"] == raw["budget"]["s_per_task"]["why"]
+    assert where["format"] == raw["format"] and where["dry_run.tasks[0]"] == raw["dry_run"]["tasks"][0]
+    assert where["approaches[0].text"] == raw["approaches"][0]["text"] and where["prompts.plan"] == raw["prompts"]["plan"]
+    assert len(where) == len(c.strings) >= 30
+    args = _run_args(tmp_path, raw)
+    assert evolve.cmd_hygiene(args) == []
+    for word, which in (("BowlingGame", "held-out"), ("slugify", "evaluation")):
+        bad = json.loads(json.dumps(raw))
+        bad["budget"]["s_per_task"]["why"] += f" As {word} needs."
+        args = _run_args(tmp_path, bad)
+        want = f"{which} set: config budget.s_per_task.why: '{word}'"
+        assert want in evolve.cmd_hygiene(args), evolve.cmd_hygiene(args)
+        with pytest.raises(SystemExit, match=want):
+            evolve.cmd_run(args)
+        assert not args.work.exists() and not args.out.exists()
+
+
+def test_n5_g533_prompt_hygiene_checks_the_lessons_file_too(monkeypatch):
+    c = evolve.load_config(HERE / "config.json")
+    assert evolve.task_words(SUITE) == evolve.e2e1.task_words(SUITE)  # one implementation
+    assert evolve.prompt_hygiene(c, SUITE) == []
+    monkeypatch.setattr(evolve.e2e1, "LESSONS", evolve.e2e1.LESSONS + "\n- L6: start with slugify.")
+    assert evolve.prompt_hygiene(c, SUITE) == ["lessons: 'slugify'"]
+
+
 # ---- the seal, the embargo and the scorer count
 
 def test_a_row_is_sealed_by_tree_hash_and_not_scored_until_the_scorer_runs_once(tmp_path, monkeypatch):
@@ -1407,7 +1552,8 @@ def test_the_dry_run_set_is_disjoint_from_the_32_evaluation_tasks():
     assert evolve.overlap(dry, evaluation) == []
     assert not evolve.task_words(dry) & evolve.task_words(evaluation)  # no task, file, function or class name either
     assert not {t["name"] for t in dry} & {t["name"] for t in evaluation}
-    assert evolve.prompt_hygiene(c, dry) == []
+    # the config's dry_run section names the dry-run set itself; nothing else in the file does
+    assert [h for h in evolve.prompt_hygiene(c, dry) if not h.startswith("config dry_run.")] == []
     # the mutants: an evaluation task in the dry set, one of its files under a new task name, one of its texts
     assert evolve.overlap([*dry, evaluation[0]], evaluation)[0] == f"task name: {evaluation[0]['name']!r}"
     name, text = next(iter(evaluation[5]["files"].items()))
@@ -1885,7 +2031,10 @@ def test_run_writes_no_hidden_test_and_never_reads_one(tmp_path, monkeypatch, ca
     dry = evolve.dry_suite(c)[0]
     real_eval, real_dry = evolve.eval_suite, evolve.dry_suite
     evaluation, sha, path = real_eval()
-    monkeypatch.setattr(evolve, "eval_suite", lambda: ([{**t, "hidden": Unreadable()} for t in evaluation], sha, path))
+    real_heldout = evolve.heldout_suite
+    # the tasks run are never read past their public groups. The evaluation and held-out sets' hidden tests are read
+    # once before any session, for the names the hygiene check refuses (Codex on the merge, #3:
+    # test_run_checks_every_identifier_group_of_both_sets_before_any_session); nothing of them reaches the disk (below)
     record, work = stub_run(tmp_path, monkeypatch, tasks=[{**t, "hidden": Unreadable()} for t in dry])
     assert record["invalid"] == [] and sorted(record["seal"]["trees"]) == sorted(c.dry_tasks)
     # nothing on disk holds a hidden test: not the loop's directories, not the scorer's side, not the record
@@ -1895,6 +2044,7 @@ def test_run_writes_no_hidden_test_and_never_reads_one(tmp_path, monkeypatch, ca
     # the score step writes them, after the seal, beside the work directory and into the scoring copies only
     monkeypatch.setattr(evolve, "eval_suite", real_eval)
     monkeypatch.setattr(evolve, "dry_suite", real_dry)
+    monkeypatch.setattr(evolve, "heldout_suite", real_heldout)
     evolve.cmd_score(score_args([work], tmp_path / "scored"))
     assert (evolve.scorer_dir(work / "a1") / "scoring_set.json").exists()
     assert {p.relative_to(work / "a1").parts[0] for p in (work / "a1").rglob("test_hidden_*")} == {"score"}
@@ -2045,6 +2195,20 @@ def test_a_real_engines_task_without_a_device_memory_reading_invalidates_the_row
     record, _ = stub_run(tmp_path / "fake", monkeypatch)
     assert record["engine"] == "fake" and record["invalid"] == [] and {t["peak_vram_mib"] for t in record["tasks"]} == {None}
     capsys.readouterr()
+
+
+def test_run_refuses_a_variant_that_names_a_task_before_any_session(tmp_path, monkeypatch):
+    """Codex round 6 (#1): `run --variant open` parsed the variant and never checked it (e2e1's own command line
+    does): the hygiene refusal comes first, before a work directory, a server or a session."""
+    import argparse
+    started = []
+    monkeypatch.setattr(e2e1, "stack", lambda *a, **k: started.append(a))
+    work = tmp_path / "row" / "w"
+    args = argparse.Namespace(config=HERE / "config.json", variant="open", engine="fake", set="dry", arm="baseline",
+                              work=work, out=tmp_path / "out.json", fake_text="Done.", tasks="")
+    with pytest.raises(SystemExit, match="prompt hygiene: a variant names a task"):
+        evolve.cmd_run(args)
+    assert not work.exists() and not (tmp_path / "out.json").exists() and started == []
 
 
 @pytest.mark.parametrize("work", ["/tmp/evolve-g-base1", "/var/tmp/evolve-g-base1"])

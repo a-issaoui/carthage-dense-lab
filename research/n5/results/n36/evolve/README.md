@@ -19,8 +19,10 @@ scoring step, then the verdict (plan 2026-11-18, section 10):
     python3 $E/evolve.py verdict --pair base1.json search1.json --pair base2.json search2.json --out verdict.json
 
 - `run` runs the loops and seals the row. It scores nothing: its `--out` record has `"scored": false` and no outcome
-  for a sealed task. It reads no hidden-test field of the task set and writes no hidden test anywhere (plan rule A):
-  its prompt and dry-set checks cover the public files, and the scorer's side holds only the row's canary.
+  for a sealed task. It reads no hidden-test field of the tasks it runs and writes no hidden test anywhere (plan rule A).
+  Before any session its hygiene check reads every group of the evaluation and held-out sets, the hidden tests' names
+  included, against every string of the config file (whys too) and the lessons file; the dry-set check covers the
+  public files, and the scorer's side holds only the row's canary.
 - `score` runs the hidden tests on the sealed trees, once per row, after the last row of the queue. An evaluation
   queue is scored only whole: exactly four distinct rows, two baseline and two search (`queue_problems`, checked
   before any seal is read), so no hidden outcome is seen while a row is still to run. A row counts as an evaluation

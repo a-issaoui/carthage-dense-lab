@@ -79,7 +79,9 @@ over 15% is a model bug explained before any claim; one register row per finding
 ### E1. Measured on the real KAT file today (research/n5/results/n35/p12/results/, n35/drill/results/)
 - Decode 32.04 tok/s at 4,096 context, 21.76 at 24,576; llama.cpp 18.92 [measured]. Counts exact: 966 launches /
   41 event waits / 1 stream wait per token; 20-row pass 1,414 launches; device memory 3,578 MiB (0.9% off).
-- Quality: pooled delta-NLL +0.0026 nats on 7,766 tokens against the bf16 reference (gate 0.05; G544). Quantisation
+- Quality: pooled delta-NLL +0.0026 nats on 7,766 tokens against the fp32 oracle over the cbin's own W4 weights (gate 0.05;
+  G544). CORRECTED 2026-11-19: against the real bf16 model native is +0.0173 nats (KL 0.0280) and llama.cpp's Q4_K_M
+  GGUF -0.0036 (KL 0.0076): the GGUF is the more faithful KAT; native's gap is its format (G631, G637). Quantisation
   as a whole costs about 0.026 nats (S2): numerics are not the quality bottleneck.
 - Decode token at 4,096: CPU experts 17.9 ms (58%), GPU 8.0 ms, rest 5.3 ms. At 24,576: attention kernel 11.7 ms
   (43 GB/s, bound by each warp's serial walk), CPU experts +4.8 ms (cache 1,348 -> 1,060 blocks as K/V grows).
@@ -161,4 +163,30 @@ tracks (2 rounds), stage 5 (2), stage 6 (4, the last two from an outside review:
 - 11-23: E3.9 remainder; the full suite starts on the exact tree.
 - 11-24: PR, merge, handoff.
 If a day slips, E3.8 and the ablation go first; E3.2, E3.7 and the close-out never slip.
+
+### E5. The goal and the standard (user, 2026-11-19 14:16: the goal is every E2E-2 task solved, 32 of 32, not a result
+near llama.cpp's; restated from the same day's 14:11)
+
+The user: llama.cpp with the KAT GGUF is not the standard; Carthage can do better, and the combination is to be a
+breakthrough. llama.cpp stays a yardstick, never the target. The standard on each axis is the model itself or the
+hardware's limit:
+- **Quality:** the bf16 original model, by Level B against S3's bf16 FloatOracle (pooled delta-NLL, KL, top-1). Native:
+  +0.0173 nats [measured]; llama.cpp's GGUF: -0.0036 [measured]; target: at or below the GGUF (G637, a better format). llama.cpp's GGUF is measured the same way (G631) so "more faithful" is a number, not a belief.
+- **Speed:** the GPU's bandwidth floor (85-90%, D12) for decode; warm-turn TTFT against a cold prefill; tasks per
+  hour on E2E-2.
+- **Tasks: the target is 32 of 32.** Every failing task gets its own diagnosis (the failure point, the cause, the lever:
+  research/n5/results/n35/stage7/failures.md) and its fix is measured on that task first, then in full rows (at least 3,
+  task by task, G473). llama.cpp's rows are a comparison line in the report, never the bar.
+- **General, never tuned to the tasks (user, 2026-11-19 14:19).** Only general mechanisms count as fixes: the breaker,
+  decoding, the search loop judged by tests, general lessons, engine and prompt-handling fixes. No task-specific
+  prompt, hint or lesson; the prompt-hygiene check (no task, file or function name of either set) covers every prompt,
+  approach and lesson. The 32 E2E-2 tasks are now seen; every claimed gain must also hold on a held-out public set
+  (the Python exercises of the Aider Polyglot benchmark, research/n5/results/n37/heldout/, download approved by the
+  user, frozen by hash, never used for diagnosis or tuning) (G633).
+- **Decoding:** greedy stays the testing mode; seeded sampling (deterministic per request, the model card's settings)
+  is built as an option and compared with greedy and the breaker over 3 rows each; the winner becomes the default
+  (G632).
+- **Breakthrough levers, in order of measured payoff:** the loops (the breaker, measured on the loop tasks now); the
+  numerics only if G630 shows they matter; 32k context (E3.8b); decode levers (E3.8); the search loop judged by its
+  frozen rule.
 
