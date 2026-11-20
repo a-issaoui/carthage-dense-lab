@@ -2084,7 +2084,12 @@ class _Breaker:
     """One fake server for one test (its 'previous answer' is this test's own), started with a fault if given; no warm,
     so what the next request reuses is the last prompt only, whatever the timing."""
 
-    def __init__(self, tmp: Path, replies: list[list[int]], *extra: str, fault: str = "", max_len: int = 16384):
+    def __init__(self, tmp: Path, replies: list[list[int]], *extra: str, fault: str = "", max_len: int = 16384,
+                 unedited: str | None = "end"):
+        # unedited: --repeat-turn-unedited (N5 G695). The G532 tests' histories hold no edit and test the rule as G532
+        # defined it ("end"); G695's own tests pass "remind", or None for the server's default.
+        if unedited is not None:
+            extra += ("--repeat-turn-unedited", unedited)
         require_server()
         assert SERVER.exists(), f"{SERVER} is not built (make build/carthage-server)"
         httpx = pytest.importorskip("httpx")
@@ -2482,6 +2487,194 @@ def test_g532_nudge_changes_only_the_tail_so_reuse_restores_the_prefix(tmp_path,
     assert all(x > 1000 for x in c[1:]), c
     ok = n[1] == c[1] and all(c[i] - align <= n[i] <= c[i] for i in (2, 3))
     assert ok == (not mutant), reused
+
+
+UNEDITED_TEXT = ("<system-reminder>The last answers were identical and no file has been changed. Do not send that "
+                 "answer again: change a file with an editing tool, or run a different command.</system-reminder>")
+EDIT_INPUT = {"file_path": "/tmp/w/ring.py", "old_string": "a", "new_string": "b", "replace_all": False}
+
+
+def edit_body(pairs: int, tool: str = "Edit", is_error: bool = False) -> dict[str, Any]:
+    """loop_body(pairs) with one call of `tool` and its result (an error if is_error) before the loop's pairs."""
+    b = loop_body(pairs)
+    tid = "toolu_" + "e" * 24
+    b["messages"][1:1] = [
+        {"role": "assistant", "content": [{"type": "tool_use", "id": tid, "name": tool, "input": EDIT_INPUT}]},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "content": "done", "is_error": is_error}]}]
+    return b
+
+
+def with_text(b: dict[str, Any], text: str) -> dict[str, Any]:
+    c = json.loads(json.dumps(b))
+    c["messages"].append({"role": "user", "content": [{"type": "text", "text": text}]})
+    return c
+
+
+def _g695_counts(s: "_Breaker") -> tuple[float, ...]:
+    return tuple(s.metric("carthage_repeat_turn_" + n + "_total") for n in ("ended", "spared", "reminded"))
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+@pytest.mark.parametrize("mutant", ["", "edited_always"])
+def test_g695_before_any_edit_a_repeat_is_served_then_reminded_then_ended(tmp_path, streamed, mutant):
+    """--repeat-turn end with no successful edit in the history (N5 G695): the second identical answer is served whole
+    (spared), the request after it carries one reminder as user text at the tail, and the third identical answer ends
+    the turn. The mutant (every history counts as edited) ends at the second."""
+    reply = ids(QWEN25, LOOP_CALL)
+    with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--reuse", "512", unedited="remind", fault=mutant) as s:
+        stops, prompts = [], []
+        for pairs in (0, 1, 2):
+            if streamed:
+                blocks, stop, usage = s.stream(loop_body(pairs))
+            else:
+                j = s.ask(loop_body(pairs))
+                blocks, stop, usage = j["content"], j["stop_reason"], j["usage"]
+            stops.append(stop)
+            prompts.append(prompt_of(usage))
+            if stop == "tool_use":
+                assert _plain(blocks) == [{"type": "tool_use", "name": "Bash", "input": LOOP_CMD}], blocks
+            else:
+                assert blocks == [{"type": "text", "text": REPEAT_END_TEXT}], blocks
+        plain = [s.tokens(loop_body(p)) for p in (0, 1, 2)]
+        reminded = s.tokens(with_text(loop_body(2), UNEDITED_TEXT))
+        counts = _g695_counts(s)
+    if mutant:
+        assert stops == ["tool_use", "end_turn", "end_turn"] and prompts == plain and counts == (2, 0, 0), (stops, counts)
+        return
+    assert stops == ["tool_use", "tool_use", "end_turn"], stops
+    assert prompts == [plain[0], plain[1], reminded] and reminded > plain[2], (prompts, plain, reminded)
+    assert counts == (1, 1, 1), counts
+    log = s.log.read_text()
+    assert log.count("repeat turn spared") == 1 and log.count("repeat turn reminder") == 1, log
+
+
+@pytest.mark.parametrize("tool, is_error, flags, edited", [
+    ("Edit", False, (), True), ("Write", False, (), True), ("Edit", True, (), False), ("Read", False, (), False),
+    ("Read", False, ("--edit-tools", "Read,Patch"), True), ("Edit", False, ("--edit-tools", "Patch"), False)])
+def test_g695_an_edit_is_a_call_of_an_edit_tool_whose_result_is_no_error(tmp_path, tool, is_error, flags, edited):
+    """After a successful edit the rule is G532's (the second identical answer ends, no reminder); an edit whose result
+    is an error, or a call of a tool outside --edit-tools, is no edit."""
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", *flags, unedited="remind") as s:
+        stops = [s.ask(edit_body(p, tool, is_error))["stop_reason"] for p in (0, 1)]
+        b = edit_body(2, tool, is_error)
+        got, plain = prompt_of(s.ask(b)["usage"]), s.tokens(b)
+        counts = _g695_counts(s)
+    if edited:
+        assert stops == ["tool_use", "end_turn"] and got == plain and counts == (2, 0, 0), (stops, got, plain, counts)
+    else:
+        assert stops == ["tool_use", "tool_use"] and got > plain and counts == (1, 1, 1), (stops, got, plain, counts)
+
+
+@pytest.mark.parametrize("edit_fails, edited", [(True, False), (False, True)])
+def test_g695_the_result_is_matched_to_its_call_by_id(tmp_path, edit_fails, edited):
+    """Codex on the plan (#1): an answer holding an Edit and a Bash call, one failing and one not: the Edit's own
+    result (by tool_use_id, whatever the order of the results) decides."""
+    b = loop_body(1)
+    e, x = "toolu_" + "e" * 24, "toolu_" + "f" * 24
+    b["messages"][1:1] = [
+        {"role": "assistant", "content": [{"type": "tool_use", "id": e, "name": "Edit", "input": EDIT_INPUT},
+                                          {"type": "tool_use", "id": x, "name": "Bash", "input": {"command": "ls"}}]},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": x, "content": "a", "is_error": not edit_fails},
+                                     {"type": "tool_result", "tool_use_id": e, "content": "b", "is_error": edit_fails}]}]
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", unedited="remind") as s:
+        assert s.ask(b)["stop_reason"] == ("end_turn" if edited else "tool_use")
+        assert _g695_counts(s) == ((1, 0, 0) if edited else (0, 1, 0))
+
+
+def test_g695_an_id_two_calls_share_proves_no_edit(tmp_path):
+    """Codex on the code (round 1, #1): a Read and an Edit under one id and one successful result for it: whose
+    result it is cannot be told, so the history stays unedited."""
+    b = loop_body(1)
+    e = "toolu_" + "e" * 24
+    b["messages"][1:1] = [
+        {"role": "assistant", "content": [{"type": "tool_use", "id": e, "name": "Read", "input": {"file_path": "/tmp/w/a"}},
+                                          {"type": "tool_use", "id": e, "name": "Edit", "input": EDIT_INPUT}]},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": e, "content": "a"}]}]
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", unedited="remind") as s:
+        assert s.ask(b)["stop_reason"] == "tool_use" and _g695_counts(s) == (0, 1, 0)
+
+
+def test_g695_two_results_for_one_edit_prove_no_edit(tmp_path):
+    """Codex on the code (round 2, #1): an Edit answered twice, once as an error and once not, is contradictory."""
+    b = edit_body(1)
+    b["messages"][2]["content"].append(dict(b["messages"][2]["content"][0], is_error=True))
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", unedited="remind") as s:
+        assert s.ask(b)["stop_reason"] == "tool_use" and _g695_counts(s) == (0, 1, 0)
+
+
+def test_g695_the_configured_repeat_moves_both_ends(tmp_path):
+    """Codex on the plan (#3): with --repeat-turn-after 3 an edited history ends at the third identical answer and an
+    unedited one at the fourth, reminded once the history's tail holds three."""
+    reply = ids(QWEN25, LOOP_CALL)
+    with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--repeat-turn-after", "3", unedited="remind") as s:
+        seen = []
+        for pairs in (0, 1, 2, 3):
+            b = loop_body(pairs)
+            j = s.ask(b)
+            seen.append((j["stop_reason"], prompt_of(j["usage"]) - s.tokens(b) > 0))
+        assert seen == [("tool_use", False), ("tool_use", False), ("tool_use", False), ("end_turn", True)], seen
+        assert [s.ask(edit_body(p))["stop_reason"] for p in (0, 1, 2)] == ["tool_use", "tool_use", "end_turn"]
+        assert _g695_counts(s) == (2, 1, 1)
+
+
+def test_g695_remind_is_the_default(tmp_path):
+    """A server without the flags reminds. The startup line's fields (repeat_unedited, edit_tools) are printed by a
+    real engine's load only: tests/test_server_recurrent_reuse.py reads them, default and overridden."""
+    reply = ids(QWEN25, LOOP_CALL)
+    with _Breaker(tmp_path, [reply], unedited=None) as s:
+        assert [s.ask(loop_body(p))["stop_reason"] for p in (0, 1, 2)] == ["tool_use", "tool_use", "end_turn"]
+        assert _g695_counts(s) == (1, 1, 1)
+
+
+def test_g695_text_only_repeats_and_count_tokens(tmp_path):
+    """Codex on the plan (#5): with no tool result in the history the reminder is still one user message at the tail;
+    count_tokens counts the client's conversation as sent; the other modes never remind or spare."""
+    done = ids(QWEN25, "Done.")
+    ms: list[dict[str, Any]] = [{"role": "user", "content": "Fix ring.py."}]
+    for _ in range(2):
+        ms += [{"role": "assistant", "content": [{"type": "text", "text": "Done."}]}, {"role": "user", "content": "Go on."}]
+    b = _bare(messages=ms, max_tokens=64)
+    with _Breaker(tmp_path, [done], "--repeat-turn", "end", unedited="remind") as s:
+        plain = s.tokens(b)
+        j = s.ask(b)
+        assert prompt_of(j["usage"]) == s.tokens(with_text(b, UNEDITED_TEXT)) > plain, j["usage"]
+        assert j["stop_reason"] == "end_turn" and j["content"][-1] == {"type": "text", "text": REPEAT_END_TEXT}, j
+        assert s.tokens(b) == plain and _g695_counts(s) == (1, 0, 1)
+    for mode in ("count", "nudge", "off"):
+        d = tmp_path / mode
+        d.mkdir()
+        with _Breaker(d, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", mode, unedited="remind") as s:
+            for p in (0, 1, 2):
+                s.ask(loop_body(p))
+            assert _g695_counts(s) == (0, 0, 0), mode
+
+
+@pytest.mark.parametrize("mutant", ["", "nudge_at_start"])
+def test_g695_the_reminder_changes_only_the_tail_so_reuse_restores_the_prefix(tmp_path, mutant):
+    """Codex on the plan (#7): the reminded request reuses what the same request reuses on a count server (the prefix
+    before the tail is the cached prompt's); the reminder as the first message (the mutant) reuses almost nothing."""
+    align = 64
+    reused: dict[str, list[int]] = {}
+    for action, un in (("count", "end"), ("end", "remind")):
+        d = tmp_path / action
+        d.mkdir()
+        with _Breaker(d, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", action, "--reuse", str(align), unedited=un,
+                      fault=mutant) as s:
+            reused[action] = [s.ask(loop_body(p))["usage"]["cache_read_input_tokens"] for p in (1, 2)]
+    c, e = reused["count"], reused["end"]
+    assert c[1] > 1000, c
+    assert (e == c) == (not mutant), reused
+
+
+def test_g695_values_refused_by_name():
+    base = ("--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
+    for flag, bad, want in (("--repeat-turn-unedited", "nudge", "remind or end"), ("--edit-tools", "", "at least one"),
+                            ("--edit-tools", "Edit,,Write", "at least one")):
+        r = _run_server(flag, bad, *base)
+        assert r.returncode == 2 and flag in r.stderr and want in r.stderr, (flag, bad, r.stderr)
+    out = _run_server("--help").stdout
+    for flag in ("--repeat-turn-unedited", "--edit-tools"):
+        assert re.search(HELP_LINE.format(re.escape(flag)), out, re.MULTILINE), out
 
 
 def test_g532_repeat_turn_values_refused_by_name():

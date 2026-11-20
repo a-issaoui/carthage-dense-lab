@@ -1,0 +1,45 @@
+$ make lint  (env {}) rc=0
+ruff check
+All checks passed!
+pyright --warnings
+0 errors, 0 warnings, 0 informations
+rm -f compile_commands.json
+bear --output compile_commands.json -- make -s lint-syntax
+printf '%s\n' kernels/carthage_cpu.cpp kernels/carthage_dp4a_ops.cpp kernels/carthage_qlinear_ops.cpp kernels/cpu_moe.cpp native/anthropic_map_main.cpp native/bpts_main.cpp native/capi_bpts.cpp native/capi_dense.cpp native/capi_tokenizer.cpp native/carthage_native.cpp native/cbin_header_main.cpp native/chat_template_main.cpp native/cpu_residual.cpp native/server_main.cpp native/snapshot_store.cpp native/test_cbin_header.cpp native/test_dt1_rule.cpp native/test_expert_fit.cpp native/test_json.cpp native/test_kv_layout.cpp native/test_reply_repeat.cpp native/test_sampling.cpp native/test_snapshot_store.cpp native/test_tokenizer.cpp native/tokenize_main.cpp tools/hwprofile/cpp_check.cpp tools/hwprofile/host_buffer_probe.cpp tools/hwprofile/residual_bench.cpp | xargs -P 4 -n 1 clang-tidy -p . --quiet --extra-arg=-Wno-unknown-warning-option
+cppcheck --project=compile_commands.json --enable=warning,portability --inline-suppr -j4 --quiet --error-exitcode=1 -D__GNUC__=14 -D__x86_64__ --suppress=missingIncludeSystem '--suppress=*:/usr/local/cuda-13.2/*' '--suppress=*:<home>/.local/lib/python3.12/site-packages/torch/*' '--suppress=*:/usr/include/python3.12/*' '--suppress=*:/usr/include/*' --suppress=normalCheckLevelMaxBranches --suppress=dangerousTypeCast --suppress=invalidPointerCast
+for t in build/asan/test_sampling build/asan/test_json build/asan/test_tokenizer build/asan/test_cbin_header build/asan/test_snapshot_store; do ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $t > $t.log 2>&1 \
+	|| { cat $t.log; echo "FAIL $t under ASan/UBSan"; exit 1; }; echo "ok $t under ASan/UBSan"; done
+ok build/asan/test_sampling under ASan/UBSan
+ok build/asan/test_json under ASan/UBSan
+ok build/asan/test_tokenizer under ASan/UBSan
+ok build/asan/test_cbin_header under ASan/UBSan
+ok build/asan/test_snapshot_store under ASan/UBSan
+37393 warnings generated.
+32593 warnings generated.
+29894 warnings generated.
+30079 warnings generated.
+59498 warnings generated.
+29676 warnings generated.
+30494 warnings generated.
+23191 warnings generated.
+59977 warnings generated.
+26744 warnings generated.
+30479 warnings generated.
+60000 warnings generated.
+22055 warnings generated.
+15191 warnings generated.
+14018 warnings generated.
+14081 warnings generated.
+30752 warnings generated.
+14979 warnings generated.
+14070 warnings generated.
+17777 warnings generated.
+11092 warnings generated.
+19821 warnings generated.
+22981 warnings generated.
+23078 warnings generated.
+18027 warnings generated.
+13767 warnings generated.
+23202 warnings generated.
+38514 warnings generated.
+

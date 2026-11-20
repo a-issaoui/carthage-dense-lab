@@ -228,7 +228,11 @@ def test_g621_thinking_off_renders_the_disabled_prompt_on_the_gpu_server(recurre
     with `thinking: adaptive` renders the closed block (`<think>\\n\\n</think>\\n\\n`, 4 more ids), as the llama.cpp
     reference rows' `--chat-template-kwargs {"enable_thinking":false}` did; the startup line names the setting."""
     su_req, n_req = counted(recurrent, tmp_path)
-    su_off, n_off = counted(recurrent, tmp_path, "--thinking", "off")
+    su_off, n_off = counted(recurrent, tmp_path, "--thinking", "off", "--repeat-turn-unedited", "end",
+                            "--edit-tools", "Write,Patch")
+    # N5 G695: the no-edit rule and its tool set, the default and an override, named in the startup line
+    assert (su_req["repeat_unedited"], su_req["edit_tools"]) == ("remind", "Edit,MultiEdit,NotebookEdit,Write"), su_req
+    assert (su_off["repeat_unedited"], su_off["edit_tools"]) == ("end", "Patch,Write"), su_off
     assert (su_req["decision"], su_req["thinking"]) == ("serving", "request"), su_req
     assert su_req["reply_repeat"] == "stop:4:256:2048", su_req  # N5 G640: the default, named in the startup line
     assert (su_off["decision"], su_off["thinking"]) == ("serving", "off"), su_off

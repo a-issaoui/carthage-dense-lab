@@ -23,6 +23,7 @@
 #include <cstdlib>
 #include <functional>
 #include <random>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -143,6 +144,7 @@ struct Mapped {
     long long top_k = 0;  // 0: absent or off
     std::vector<std::string> ignored;  // N5 G411: the body's unknown keys, as paths (no effect; counted by the server)
     int thinking = -1;  // the body's `thinking` on a template that reads enable_thinking: 0 disabled, 1 enabled, -1 unsaid
+    bool edited = false;  // N5 G695: the history holds a successful call of an edit tool (set by the server, am::edited)
 
     std::string messages_json() const {  // the messages array's members (the server's chat context form)
         std::string o;
@@ -523,6 +525,36 @@ inline std::string reply_message_json(const std::vector<Block>& blocks, bool rea
 // N5 G532 (--repeat-turn, Codex P0 on the breaker): the request's last assistant message as the template context holds
 // it ("" when there is none). The server compares it with its previous answer mapped the same way (reply_message_json,
 // the tool_use ids not kept): an answer is a repeat only in the conversation whose history ends with that answer.
+// N5 G695: whether the conversation holds a successful edit: a tool_use of an assistant message whose name is in
+// `tools` and whose own tool_result (by tool_use_id, in the user messages before the next assistant message) is no
+// error. A call with no result, a result under another id, an id that another call of the same message also carries
+// (whose result it is cannot be told) or more than one result for the id proves nothing. b is a body map_request accepted.
+inline bool edited(const cj::Value& b, const std::set<std::string>& tools) {
+    const cj::Value& ms = b["messages"];
+    for (size_t i = 0; i < ms.arr.size(); ++i) {
+        const cj::Value& x = ms.arr[i];
+        if (x["role"].str != "assistant" || x["content"].kind != cj::Value::Arr) continue;
+        for (const cj::Value& call : x["content"].arr) {
+            if (call["type"].str != "tool_use" || !tools.count(call["name"].str)) continue;
+            int same = 0;
+            for (const cj::Value& o : x["content"].arr) same += o["type"].str == "tool_use" && o["id"].str == call["id"].str;
+            if (same != 1) continue;
+            int results = 0, ok = 0;
+            for (size_t j = i + 1; j < ms.arr.size() && ms.arr[j]["role"].str != "assistant"; ++j) {
+                const cj::Value& c = ms.arr[j]["content"];
+                if (c.kind != cj::Value::Arr) continue;
+                for (const cj::Value& r : c.arr) {
+                    if (r["type"].str != "tool_result" || r["tool_use_id"].str != call["id"].str) continue;
+                    ++results;
+                    ok += !(r.has("is_error") && r["is_error"].b);
+                }
+            }
+            if (results == 1 && ok == 1) return true;
+        }
+    }
+    return false;
+}
+
 inline std::string last_assistant_json(const tmpl::List& messages) {
     for (auto it = messages.rbegin(); it != messages.rend(); ++it) {
         const Value* role = it->find("role");
