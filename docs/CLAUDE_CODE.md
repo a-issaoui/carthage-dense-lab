@@ -1,6 +1,7 @@
 # Claude Code on Carthage
 
-Claude Code runs against the Qwen3-Coder-30B-A3B served by Carthage on the GTX 1650 (4 GB). One tool starts both
+Claude Code runs against the Qwen3-Coder-30B-A3B (the default) or KAT-Coder-V2.5-Dev (`--model kat`, its section
+below) served by Carthage on the GTX 1650 (4 GB). One tool starts both
 sides from the definitions the end-to-end rows use (N5 G402; what those rows measured, and at which window, is
 stated at the end):
 
@@ -11,7 +12,7 @@ python3 tools/claude_code.py run -p "..."     # one prompt; everything after `ru
 python3 tools/claude_code.py env              # print the client's environment and command instead
 ```
 
-The launcher's own options (`--port`, `--window`, `--dry-run`) come before the mode.
+The launcher's own options (`--model`, `--port`, `--window`, `--dry-run`) come before the mode.
 
 `serve` takes 47 s to load, 80 s when the model file is not in the page cache [measured, queue n32z run 2] and refuses to start while another process is on the
 GPU (N5 G401). The key is random, made once, in `~/.local/state/carthage/claude_code/key` (mode 0600). The server
@@ -59,10 +60,31 @@ Not the same as the launcher, and stated so:
 - A long conversation costs prefill: 11,996 new prompt tokens took 62 s [measured, queue n32y]. Reused prefixes are
   not paid again (`--reuse 512`).
 
+## KAT-Coder-V2.5-Dev on Carthage
+
+`--model kat` serves KAT (family `qwen3_5_moe`) natively and starts the client as the reference rows do (N5 G770):
+
+```
+python3 tools/claude_code.py --model kat serve
+python3 tools/claude_code.py --model kat run
+```
+
+- Server: the harness's `serve_kat` (file `kat-dev-g64s.cbin`, window 32,768, thinking off, greedy) with
+  `--stagnation-note on`. Client: the same flags as above with the text of the rows' profile
+  `run,short,terse,validator,selfcheck,lessons,free` appended to the system prompt.
+- E2E-2, 32 tasks [measured, `research/n5/results/n37`]: 25 (row g64s_w32, this file and window), 26 and 25 (the
+  two reference rows before it). One row does not rank two settings.
+- Memory [measured, `research/n5/results/n37/g758_peak`]: 1,236 MiB after load; one request of 32,466 prompt tokens
+  peaks at 3,592 MiB, 8 MiB under the server's 3,600 MiB line, and took 186 s for its prefill and 118 tokens.
+- The rows measure three tools (`--tools Bash,Read,Edit`). The default tool set, MCP servers, subagents and very
+  long sessions are not measured yet (N5 G769).
+- As for the 30B: the rows box the agent and allow python3 without a prompt; the launcher runs claude in your
+  directory with your permissions.
+
 ## KAT-Coder-V2.5-Dev through llama.cpp
 
-Carthage does not run the `qwen3_5_moe` family yet (plan: `research/n5/plans/2026-11-16_kat_master_plan.md`), so
-KAT is served by llama.cpp (build 5a4afd8) with the settings the rows of queues n34a to n34d measured:
+Before Carthage ran the family, KAT was served by llama.cpp (build 5a4afd8) with the settings the rows of queues
+n34a to n34d measured:
 
 ```
 llama-server -m Kwaipilot_KAT-Coder-V2.5-Dev-Q4_K_M.gguf --host 127.0.0.1 --port 8765 --api-key-file KEYFILE \

@@ -127,3 +127,32 @@ def test_g408_another_client_version_is_said():
     assert cc.version_notice(e2e1, f"{e2e1.TRACED_CLIENT} (Claude Code)\n") == ""
     assert "2.2.0 is installed" in cc.version_notice(e2e1, "2.2.0 (Claude Code)")
     assert "version unknown" in cc.version_notice(e2e1, "")
+
+
+def test_g770_kat_is_the_reference_rows_server_and_client(tmp_path, monkeypatch):
+    """--model kat: the server command of the KAT rows (serve_kat, thinking off, the stagnation note the reference
+    rows pass) under the lock, and the client with the reference variant's text; the 30B stays the default."""
+    cmd, env = cc.serve(e2e1, tmp_path, 8765, e2e1.MAX_LEN_KAT, "kat")
+    row, row_env = e2e1.serve_kat(cc.key_file(tmp_path), 8765, e2e1.MAX_LEN_KAT, "off")
+    assert cmd[1:4] == [str(ROOT / "tools/measuring_lock.py"), "run", "--"]
+    assert cmd[4:] == [*row, "--stagnation-note", "on"] and env == row_env
+    monkeypatch.setattr(cc.shutil, "which", lambda name: "/bin/zsh")
+    got, cenv = cc.client(e2e1, tmp_path, 8765, e2e1.MAX_LEN_KAT, ["-p", "hi"], "kat")
+    measured = e2e1.claude_cmd("claude", "hi", tmp_path / "s", e2e1.parse_variant(cc.KAT_VARIANT))
+    text = measured[measured.index("--append-system-prompt") + 1]
+    assert got == ["claude", "--bare", "--tools", "Bash,Read,Edit", "--append-system-prompt", text, "-p", "hi"]
+    assert e2e1.LESSONS in text and e2e1.TERSE in text
+    assert cenv["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] == e2e1.claude_env(tmp_path / "home", 8765, e2e1.MAX_LEN_KAT)[
+        "CLAUDE_CODE_MAX_CONTEXT_TOKENS"]
+    assert cc.serve(e2e1, tmp_path, 8765, e2e1.MAX_LEN_30B)[0][4:] == e2e1.serve_30b(
+        cc.key_file(tmp_path), 8765, e2e1.MAX_LEN_30B)[0]
+
+
+def test_g770_the_model_option(tmp_path):
+    env = {**os.environ, "XDG_STATE_HOME": str(tmp_path)}
+    run = lambda *a: subprocess.run([sys.executable, str(ROOT / "tools/claude_code.py"), "--dry-run", *a], env=env,  # noqa: E731
+                                    capture_output=True, text=True, timeout=60)
+    kat, old = run("--model", "kat", "serve"), run("serve")
+    assert kat.returncode == 0 and "kat-dev-g64s.cbin" in kat.stdout and "--max-len 32768" in kat.stdout, kat.stderr
+    assert "--stagnation-note on" in kat.stdout and "kat" not in old.stdout.lower()
+    assert run("--model", "other", "serve").returncode == 2

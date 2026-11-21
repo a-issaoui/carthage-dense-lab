@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Claude Code on the Qwen3-Coder-30B-A3B served by Carthage, in the configuration the E2E rows measure (N5 G402).
+"""Claude Code on the Qwen3-Coder-30B-A3B or KAT-Coder-V2.5-Dev (--model kat) served by Carthage, in the configuration the E2E rows measure (N5 G402).
 
   python3 tools/claude_code.py serve            serve the 30B on loopback under the measuring lock (foreground)
   python3 tools/claude_code.py run [ARGS ...]   start `claude` against it; ARGS go to claude (e.g. -p "a prompt")
   python3 tools/claude_code.py env              print the client's environment and command instead of running it
 
-The launcher's own options (--port, --window, --dry-run) come before the mode; what follows `run` is claude's.
+The launcher's own options (--model, --port, --window, --dry-run) come before the mode; what follows `run` is claude's.
 
 The serve command and the client's environment are the E2E harness's own definitions
 (research/n5/results/claude_backend/e2e1/e2e1.py: serve_30b, client_env, CLIENT_FLAGS, TERSE), so what a user runs is
@@ -29,6 +29,9 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 PORT = 8765
+# N5 G770: KAT as the reference rows serve it (results/n37/gptq/queue_taskrow.sh: row g64s_w32) and prompt it
+KAT_SERVER_ARGS = ["--stagnation-note", "on"]
+KAT_VARIANT = "run,short,terse,validator,selfcheck,lessons,free"
 
 
 def harness() -> Any:
@@ -61,12 +64,25 @@ def key_file(state: Path) -> Path:
     return path
 
 
-def serve(e: Any, state: Path, port: int, window: int) -> tuple[list[str], dict[str, str]]:
-    cmd, env = e.serve_30b(key_file(state), port, window)
+def serve(e: Any, state: Path, port: int, window: int, model: str = "30b") -> tuple[list[str], dict[str, str]]:
+    if model == "kat":
+        cmd, env = e.serve_kat(key_file(state), port, window, "off")
+        cmd = [*cmd, *KAT_SERVER_ARGS]
+    else:
+        cmd, env = e.serve_30b(key_file(state), port, window)
     return [sys.executable, str(ROOT / "tools/measuring_lock.py"), "run", "--", *cmd], env
 
 
-def client(e: Any, state: Path, port: int, window: int, args: list[str]) -> tuple[list[str], dict[str, str]]:
+def appended_prompt(e: Any, model: str) -> str:
+    """The text the measured rows append to the system prompt: the harness's own, read off its client command."""
+    if model != "kat":
+        return e.TERSE
+    row = e.claude_cmd("claude", "", Path(os.devnull), e.parse_variant(KAT_VARIANT))
+    return row[row.index("--append-system-prompt") + 1]
+
+
+def client(e: Any, state: Path, port: int, window: int, args: list[str],
+           model: str = "30b") -> tuple[list[str], dict[str, str]]:
     env = e.client_env(port, key_file(state).read_text().strip(), window)
     if "CLAUDE_CODE_MAX_CONTEXT_TOKENS" not in env:  # N5 G408: under the bound a summary would not fit below its trigger
         print(f"claude_code: a {window}-token window is too small for Claude Code to compact before it fills; the "
@@ -85,7 +101,7 @@ def client(e: Any, state: Path, port: int, window: int, args: list[str]) -> tupl
     # suggestion and the terminal title
     env.update(CLAUDE_CODE_ENABLE_AWAY_SUMMARY="0", CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION="false",
                CLAUDE_CODE_DISABLE_TERMINAL_TITLE="1")
-    return ["claude", *e.CLIENT_FLAGS, "--append-system-prompt", e.TERSE, *args], env
+    return ["claude", *e.CLIENT_FLAGS, "--append-system-prompt", appended_prompt(e, model), *args], env
 
 
 def version_notice(e: Any, version_out: str) -> str:
@@ -109,6 +125,8 @@ def inherited() -> dict[str, str]:
 def main() -> None:
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("--port", type=int, default=PORT)
+    ap.add_argument("--model", choices=["30b", "kat"], default="30b",
+                    help="30b: Qwen3-Coder-30B-A3B (default); kat: KAT-Coder-V2.5-Dev")
     ap.add_argument("--window", type=int, default=None, help="context window in tokens (default: the measured one)")
     ap.add_argument("--dry-run", action="store_true", help="print the command and its environment, start nothing")
     ap.add_argument("mode", choices=["serve", "run", "env"])
@@ -116,9 +134,10 @@ def main() -> None:
     a = ap.parse_args()
     rest = a.rest
     e = harness()
-    window = a.window or e.MAX_LEN_30B
+    window = a.window or (e.MAX_LEN_KAT if a.model == "kat" else e.MAX_LEN_30B)
     state = state_dir()
-    cmd, env = serve(e, state, a.port, window) if a.mode == "serve" else client(e, state, a.port, window, rest)
+    cmd, env = serve(e, state, a.port, window, a.model) if a.mode == "serve" else \
+        client(e, state, a.port, window, rest, a.model)
     if a.mode == "serve" and rest:
         ap.error(f"unknown arguments: {rest}")
     if a.dry_run or a.mode == "env":
