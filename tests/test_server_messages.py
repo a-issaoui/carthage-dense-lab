@@ -2094,7 +2094,7 @@ class _Breaker:
     so what the next request reuses is the last prompt only, whatever the timing."""
 
     def __init__(self, tmp: Path, replies: list[list[int]], *extra: str, fault: str = "", max_len: int = 16384,
-                 unedited: str | None = "end"):
+                 unedited: str | None = "end", model: Path = QWEN25):
         # unedited: --repeat-turn-unedited (N5 G695). The G532 tests' histories hold no edit and test the rule as G532
         # defined it ("end"); G695's own tests pass "remind", G719's "hold", or None for the server's default (hold).
         if unedited is not None:
@@ -2111,7 +2111,7 @@ class _Breaker:
         if fault:
             env["CARTHAGE_TEST_FAULT"] = fault
         spec = ";".join(",".join(map(str, r)) for r in replies)
-        self.p = subprocess.Popen([*PDEATH, str(SERVER), "--model-dir", str(QWEN25), "--fake-engine", "x",
+        self.p = subprocess.Popen([*PDEATH, str(SERVER), "--model-dir", str(model), "--fake-engine", "x",
                                    "--fake-reply-ids", spec, "--max-len", str(max_len), "--api-key-file", str(key),
                                    "--port", str(port), "--model-id", MODEL_ID, "--model-alias", ALIAS,
                                    "--rate-per-minute", "0", "--no-warm", *extra], stdout=subprocess.DEVNULL,
