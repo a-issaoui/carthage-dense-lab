@@ -127,3 +127,22 @@ Rule, fixed now: a wider row is taken forward only if its KL is at most 0.0111 (
 gain per added MiB is the best among the wider rows; every row reports KL gained per added resident MiB against
 `r64s_xs` and its absolute difference from `ship`. If no wider row qualifies, `r64s_xs` is converted as it is.
 The decision between candidates is then one decode row and one task row, not the KL alone.
+
+## The 32,768 window on the candidate file (G626 a), written 2026-11-21 19:26 before the run
+One more step in the GPU check: the new file loaded at max_len 32,768 with the same device target, rows 12, 4,031 (twice),
+24,447 and 30,813 (the prompt's length), 129 greedy tokens each. One visit; the 24,576-window rows of the same file
+come from the ABBA step.
+Predicted: K/V 640 MiB against 480 [calc: 20,480 B per position]; 160 MiB = about 100 fewer expert blocks [calc: 1.59 MiB
+per block]; decode at 4,031 rows 1 to 4% lower and at 24,447 rows 1 to 4% lower than at the 24,576 window [estimate: the
+block count's share of the hit rate]; decode at 30,813 rows 18 to 20 tok/s [estimate, G626]; cold prompt pass at 30,813
+rows 3 to 5.5 min [estimate: quadratic attention part from 99 s at 24k]. Tokens at equal rows identical between windows.
+Rule, fixed now: 32,768 becomes the served window if it loads within the cap, the tokens are identical, and decode at
+4,031 and 24,447 rows drops by no more than the ABBA step's own spread between visits or 3%, whichever is larger.
+Otherwise 24,576 stays and the cost is recorded. 64k (int8 K/V) is not built before 2026-11-24.
+Revised 20:03, after the dry run's load lines and before the timed run: the K/V cache is elastic in steps of 1,024
+positions ("1322 expert blocks at 1024 positions, 1034 at 24576" at the 24,576 window; "1322 at 1024 ... 933 at 32768" at
+the 32,768 window), so the window takes expert blocks only as the context grows. Revised prediction: the block count,
+the tokens and decode at 4,031 and 24,447 rows are the same at both windows within the visits' spread; only the row at
+30,813 pays (about 955 blocks [calc: 1322 - 30 steps * 12.6]). The first prediction above stays as written: it was wrong
+about the mechanism. Also from the dry run [measured]: the new file loads with 1,322 blocks against 1,348 (26 fewer,
+as predicted), and the file is 41.7 MiB larger (predicted about 42).

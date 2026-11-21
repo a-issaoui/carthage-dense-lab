@@ -4059,3 +4059,111 @@ def test_g629_values_refused_by_name():
         assert r.returncode == 2 and "--tool-result-order" in r.stderr and "must be call or client" in r.stderr, (bad, r.stderr)
     out = _run_server("--help").stdout
     assert re.search(HELP_LINE.format(re.escape("--tool-result-order")), out, re.MULTILINE), out
+
+
+# --- N5 G735 (--edit-evidence followup) and G731 (--repeat-turn-edited remind) ---
+def _shell_edit_body(pairs: int, first: str = "Edit", first_error: bool = True, then: str = "Bash",
+                     then_error: bool = False, swap: bool = False, same: bool = False, twice: bool = False,
+                     stray: bool = False) -> dict[str, Any]:
+    """loop_body(pairs) with two turns before the loop's pairs: a call of `first` and its result, then a call of `then`
+    and its result (the other order under swap). same: both calls in one answer, both results in one message. twice:
+    the second call's result is sent twice. stray: the first call's result carries another id."""
+    b = loop_body(pairs)
+    a, c = "toolu_" + "e" * 24, "toolu_" + "f" * 24
+    one = [{"role": "assistant", "content": [{"type": "tool_use", "id": a, "name": first, "input": EDIT_INPUT}]},
+           {"role": "user", "content": [{"type": "tool_result", "tool_use_id": a, "content": "x", "is_error": first_error}]}]
+    two = [{"role": "assistant", "content": [{"type": "tool_use", "id": c, "name": then, "input": {"command": "sed -i s/a/b/ ring.py"}}]},
+           {"role": "user", "content": [{"type": "tool_result", "tool_use_id": c, "content": "", "is_error": then_error}]}]
+    if twice:
+        two[1]["content"] *= 2
+    if stray:
+        one[1]["content"][0]["tool_use_id"] = "toolu_" + "9" * 24
+    if same:
+        one, two = [{"role": "assistant", "content": one[0]["content"] + two[0]["content"]},
+                    {"role": "user", "content": one[1]["content"] + two[1]["content"]}], []
+    b["messages"][1:1] = two + one if swap else one + two
+    return b
+
+
+@pytest.mark.parametrize("flags, kw, edited", [
+    (("--edit-evidence", "followup"), {}, True),                       # a failed Edit, then a command that succeeded
+    ((), {}, False),                                                   # the default: only an edit tool's success
+    (("--edit-evidence", "tool"), {}, False),
+    (("--edit-evidence", "followup"), {"then_error": True}, False),    # the command failed
+    (("--edit-evidence", "followup"), {"then": "Read"}, False),        # a read-only tool changes nothing
+    (("--edit-evidence", "followup"), {"then": "Edit", "then_error": True}, False),  # a second failed edit
+    (("--edit-evidence", "followup"), {"swap": True}, False),          # the command came before the failed edit
+    (("--edit-evidence", "followup"), {"first": "Read"}, False),       # no edit was ever tried
+    (("--edit-evidence", "followup"), {"same": True}, False),          # both calls in one answer: not a later one
+    (("--edit-evidence", "followup"), {"twice": True}, False),         # two results for the command prove nothing
+    (("--edit-evidence", "followup"), {"stray": True}, False),         # the edit's own result is not known: no failure
+    (("--edit-evidence", "followup", "--readonly-tools", "Read,Bash"), {}, False),
+    (("--edit-evidence", "followup", "--edit-tools", "Patch"), {"first": "Patch", "then": "Edit"}, True)])
+def test_g735_a_failed_edit_then_a_successful_other_call_is_an_edit_under_followup(tmp_path, flags, kw, edited):
+    """N5 G735: under --edit-evidence followup a conversation also counts as edited when a call of an edit tool failed
+    and a later answer's call of a tool outside --edit-tools and --readonly-tools succeeded (the model changed the
+    file another way). Edited: G532's rule (the second identical answer ends); not: G695's (served, then reminded).
+    The loop's own call gets an error result here, so it is never the follow-up."""
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", *flags, unedited="remind") as s:
+        b = _shell_edit_body(0, **kw)
+        first = s.ask(b)
+        b["messages"].append({"role": "assistant", "content": first["content"]})
+        b["messages"].append({"role": "user", "content": [{"type": "tool_result", "tool_use_id": first["content"][0]["id"],
+                                                           "content": LOOP_RESULT, "is_error": True}]})
+        second = s.ask(b)
+        counts = _g695_counts(s)
+    assert first["stop_reason"] == "tool_use", first
+    if edited:
+        assert second["stop_reason"] == "end_turn" and counts == (1, 0, 0), (second, counts)
+    else:
+        assert second["stop_reason"] == "tool_use" and counts == (0, 1, 0), (second, counts)
+
+
+def test_g735_the_followup_call_is_matched_by_id_and_a_bad_value_is_refused(tmp_path):
+    """The follow-up's own result decides (by tool_use_id, as G695's edit), and a bad value is refused."""
+    b = _shell_edit_body(0)
+    b["messages"][4]["content"][0]["tool_use_id"] = "toolu_" + "9" * 24  # the command's result under another id
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", "--edit-evidence", "followup", unedited="remind") as s:
+        first = s.ask(b)
+        b["messages"] += [{"role": "assistant", "content": first["content"]},
+                          {"role": "user", "content": [{"type": "tool_result", "tool_use_id": first["content"][0]["id"],
+                                                        "content": LOOP_RESULT, "is_error": True}]}]
+        assert s.ask(b)["stop_reason"] == "tool_use" and _g695_counts(s) == (0, 1, 0)
+    r = _run_server("--edit-evidence", "shell", "--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
+    assert r.returncode == 2 and "must be tool or followup" in r.stderr, r.stderr
+    out = _run_server("--help").stdout
+    assert re.search(HELP_LINE.format(re.escape("--edit-evidence")), out, re.MULTILINE), out
+    assert re.search(HELP_LINE.format(re.escape("--repeat-turn-edited")), out, re.MULTILINE), out
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+@pytest.mark.parametrize("unedited", ["hold", "remind", "end"])
+def test_g731_after_an_edit_a_repeat_is_reminded_once_then_ended(tmp_path, streamed, unedited):
+    """N5 G731, --repeat-turn-edited remind: after a successful edit the second identical answer is served whole
+    (spared), the next request carries one reminder (the hold's later text: it claims nothing about files), and the
+    third identical answer ends the turn with G532's text. Whatever --repeat-turn-unedited is."""
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", "--repeat-turn-edited", "remind",
+                  unedited=unedited) as s:
+        seen = []
+        for pairs in range(4):
+            b = edit_body(pairs)
+            blocks, stop, prompt = _g719_ask(s, b, streamed)
+            seen.append((stop, prompt - s.tokens(b), blocks[-1].get("text")))
+        reminded = s.tokens(with_text(edit_body(2), LATER_TEXT)) - s.tokens(edit_body(2))
+        counts = _g719_counts(s) + (s.metric("carthage_repeat_turn_reminded_edited_total"),)
+        log = s.log.read_text()
+    assert [x[0] for x in seen] == ["tool_use", "tool_use", "end_turn", "end_turn"], seen
+    assert [x[1] for x in seen] == [0, 0, reminded, reminded] and reminded > 0, (seen, reminded)
+    assert seen[2][2] == seen[3][2] == REPEAT_END_TEXT, seen
+    assert counts == (2, 1, 2, 0, 0, 2), counts  # ended, spared, reminded, later, ended_unedited, reminded_edited
+    assert "N5 G731, --repeat-turn-edited remind" in log, log
+
+
+def test_g731_the_default_ends_at_the_second_and_a_bad_value_is_refused(tmp_path):
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", unedited="hold") as s:
+        assert [s.ask(edit_body(p))["stop_reason"] for p in (0, 1)] == ["tool_use", "end_turn"]
+        assert s.metric("carthage_repeat_turn_reminded_edited_total") == 0
+    r = _run_server("--repeat-turn-edited", "hold", "--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
+    assert r.returncode == 2 and "must be remind or end" in r.stderr, r.stderr
+    r = _run_server("--repeat-turn-edited", "remind", "--repeat-turn", "count", "--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
+    assert r.returncode == 2 and "--repeat-turn-edited remind is for --repeat-turn end" in r.stderr, r.stderr

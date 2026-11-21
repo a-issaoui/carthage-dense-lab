@@ -231,7 +231,9 @@ def test_g621_thinking_off_renders_the_disabled_prompt_on_the_gpu_server(recurre
     su_off, n_off = counted(recurrent, tmp_path, "--thinking", "off", "--repeat-turn-unedited", "end",
                             "--edit-tools", "Write,Patch", "--dup-calls", "keep", "--tool-result-order", "call",
                             "--truncated-call", "raw", "--stagnation-note", "off", "--readonly-tools", "View,Read",
-                            "--pre-stop-review", "contract")
+                            "--pre-stop-review", "contract", "--edit-evidence", "followup")
+    # N5 G731, G735: the rule after an edit and the edit evidence, the defaults and an override
+    assert (su_req["repeat_edited"], su_req["edit_evidence"], su_off["edit_evidence"]) == ("end", "tool", "followup"), (su_req, su_off)
     assert (su_req["dup_calls"], su_off["dup_calls"]) == ("drop", "keep"), (su_req, su_off)  # N5 G695 a
     # --truncated-call: the rule and its bound, the default and raw
     assert (su_req["truncated_call"], su_off["truncated_call"]) == ("note:2", "raw"), (su_req, su_off)

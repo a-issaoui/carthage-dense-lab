@@ -62,6 +62,14 @@
 //   a row are identical: the H-th ends the turn with a text that says no file was changed
 //   (carthage_repeat_turn_ended_unedited_total). remind: one spared answer, the turn ends at N + 1. end: at N. After
 //   a successful edit every value ends at N. The startup line names it ("repeat_unedited", hold with its cap).
+//   --repeat-turn-edited remind|end (N5 G731; default end; mode end only): what end does after a successful edit.
+//   remind: the N-th identical answer is served (spared), the next request carries one reminder (the hold's second
+//   text; carthage_repeat_turn_reminded_edited_total) and the turn ends at N + 1 with end's text. The startup line
+//   names it ("repeat_edited").
+//   --edit-evidence tool|followup (N5 G735; default tool): what counts as a successful edit for the rules above and
+//   the pre-stop review. tool: a call of an --edit-tools tool whose result is no error. followup: also a failed call
+//   of one followed, in a later answer, by a successful call of a tool outside --edit-tools and --readonly-tools.
+//   The startup line names it ("edit_evidence").
 //   --tool-result-order call|client (N5 G629; default client, N5 G700 a): the tool results of one /v1/messages user
 //   message as the client sent them, or in the order of the calls they answer (carthage_tool_results_reordered_total).
 //   The startup line names it ("tool_result_order").
@@ -584,6 +592,8 @@ struct Config {
     // conversation [calc from the measured mean]. H must exceed N (checked at startup).
     enum class Unedited { end, remind, hold } unedited = Unedited::hold;
     int repeat_limit = 5;  // --repeat-turn-unedited-limit H (hold only)
+    bool edited_remind = false;  // --repeat-turn-edited remind (N5 G731): one spared answer and one reminder after an edit
+    bool edit_followup = false;  // --edit-evidence followup (N5 G735)
     // --dup-calls drop|keep (N5 G695 a): a /v1/messages reply's call that is the call right before it again (same
     // tool, same input) is dropped, the first one wins (am::Dups). Over 14 recorded E2E-2 rows, 58 of 1,666 replies
     // with calls held 62 such copies, every one a Bash `python3 -c` probe that writes nothing, 61 of the 62 right
@@ -657,6 +667,7 @@ struct Metrics {
     long repeat_turn = 0, repeat_ended = 0, repeat_nudged = 0, repeat_spared = 0, repeat_reminded = 0, results_reordered = 0;
     long pre_stop[3] = {};  // N5 G723: continuations; of them, those then followed by a tool call; by a second stop
     long stagnation_notes[3] = {};  // N5 G707, by level (am::stagnation_level)
+    long repeat_reminded_edited = 0;  // N5 G731: the subset of repeat_reminded given after a successful edit
     long repeat_reminded_later = 0, repeat_ended_unedited = 0;  // N5 G719: subsets of repeat_reminded and repeat_ended
     long dup_calls = 0;  // N5 G695 a: the calls dropped as copies of the call before them
     long reply_repeat_stopped = 0;  // N5 G640
@@ -748,6 +759,10 @@ struct Metrics {
              "cap with no successful edit (--repeat-turn-unedited hold, --repeat-turn-unedited-limit, N5 G719)\n"
              "# TYPE carthage_repeat_turn_ended_unedited_total counter\n"
              "carthage_repeat_turn_ended_unedited_total " << repeat_ended_unedited << ".0\n";
+        o << "# HELP carthage_repeat_turn_reminded_edited_total those of carthage_repeat_turn_reminded_total given "
+             "after a successful edit (--repeat-turn-edited remind, N5 G731)\n"
+             "# TYPE carthage_repeat_turn_reminded_edited_total counter\n"
+             "carthage_repeat_turn_reminded_edited_total " << repeat_reminded_edited << ".0\n";
         o << "# HELP carthage_dup_calls_dropped_total /v1/messages tool calls dropped as a copy of the call before them "
              "in the same reply (--dup-calls drop, N5 G695 a)\n# TYPE carthage_dup_calls_dropped_total counter\n"
              "carthage_dup_calls_dropped_total " << dup_calls << ".0\n";
@@ -2259,7 +2274,10 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
         return srv.cfg.repeat == Config::Repeat::end && c.repeat && c.repeat + 1 >= srv.cfg.repeat_after;
     };
     const bool hold = srv.cfg.unedited == Config::Unedited::hold && !m.edited;
-    const int end_at = m.edited || srv.cfg.unedited == Config::Unedited::end ? srv.cfg.repeat_after
+    // N5 G731 (--repeat-turn-edited remind): after an edit too the N-th is spared and reminded, and N + 1 ends.
+    const bool edited_remind = m.edited && srv.cfg.edited_remind;
+    const int end_at = edited_remind ? srv.cfg.repeat_after + 1
+                     : m.edited || srv.cfg.unedited == Config::Unedited::end ? srv.cfg.repeat_after
                      : hold ? srv.cfg.repeat_limit : srv.cfg.repeat_after + 1;
     // Precedence, --truncated-call over --repeat-turn end (called after the parser's finish): a reply the length limit
     // cut inside a call is served by the truncated-call rule alone (its complete calls run, its mark stays the last
@@ -2270,9 +2288,13 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
     const auto end_text = [&](const Choice& c) { return hold ? unedited_end_text(c.repeat + 1) : std::string(REPEAT_END_TEXT); };
     const auto count_spared = [&](const Choice& c) {
         if (cut_first() || !due(c) || ends(c)) return;
-        std::fprintf(stderr, "carthage-server: repeat turn spared: no edit has succeeded in this conversation, the answer "
-                     "is served and the next request is reminded (N5 G695, --repeat-turn-unedited %s)\n",
-                     hold ? "hold" : "remind");
+        if (edited_remind)
+            std::fprintf(stderr, "carthage-server: repeat turn spared: the answer is served and the next request is "
+                         "reminded (N5 G731, --repeat-turn-edited remind)\n");
+        else
+            std::fprintf(stderr, "carthage-server: repeat turn spared: no edit has succeeded in this conversation, the answer "
+                         "is served and the next request is reminded (N5 G695, --repeat-turn-unedited %s)\n",
+                         hold ? "hold" : "remind");
         std::lock_guard<std::mutex> g(srv.metrics.mu);
         ++srv.metrics.repeat_spared;
     };
@@ -2489,13 +2511,19 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
     // G695's text and each later one with the second text; both are a function of the history alone, so a resent
     // request gets the same prompt, and the reminder stays the request's last user text (only the tail changes).
     static const bool edited_always = test_fault("edited_always");
-    m.edited = edited_always || am::edited(j, srv.cfg.edit_tools);
-    const int tail_run = count || srv.cfg.repeat != Config::Repeat::end || srv.cfg.unedited == Config::Unedited::end || m.edited
-                             ? 0 : am::assistant_tail_run(m.messages);
+    // N5 G735: under --edit-evidence followup a failed edit followed by a successful other call is an edit too.
+    // N5 G731 (--repeat-turn-edited remind): after an edit the request whose tail holds N or more identical answers
+    // gets the hold's second text (it claims nothing about files); a function of the history alone, as the others.
+    m.edited = edited_always || am::edited(j, srv.cfg.edit_tools, srv.cfg.readonly_tools, srv.cfg.edit_followup);
+    const bool reminds = m.edited ? srv.cfg.edited_remind : srv.cfg.unedited != Config::Unedited::end;
+    const int tail_run = count || srv.cfg.repeat != Config::Repeat::end || !reminds ? 0 : am::assistant_tail_run(m.messages);
     if (tail_run >= srv.cfg.repeat_after && j["messages"].arr.back()["role"].str != "assistant") {
-        const bool hold = srv.cfg.unedited == Config::Unedited::hold, later = hold && tail_run > srv.cfg.repeat_after;
-        remind(later ? UNEDITED_REMINDER_LATER : UNEDITED_REMINDER);
-        if (hold)
+        const bool hold = !m.edited && srv.cfg.unedited == Config::Unedited::hold, later = hold && tail_run > srv.cfg.repeat_after;
+        remind(m.edited || later ? UNEDITED_REMINDER_LATER : UNEDITED_REMINDER);
+        if (m.edited)
+            std::fprintf(stderr, "carthage-server: repeat turn reminder: the last %d answers are identical; the reminder "
+                         "is appended (N5 G731, --repeat-turn-edited remind)\n", tail_run);
+        else if (hold)
             std::fprintf(stderr, "carthage-server: repeat turn reminder: the last %d answers are identical and no edit has "
                          "succeeded; the %s reminder is appended (N5 G719, --repeat-turn-unedited hold)\n", tail_run,
                          later ? "second" : "first");
@@ -2505,6 +2533,7 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
         std::lock_guard<std::mutex> g(srv.metrics.mu);
         ++srv.metrics.repeat_reminded;
         srv.metrics.repeat_reminded_later += later;
+        srv.metrics.repeat_reminded_edited += m.edited;
     }
     if (!count && srv.cfg.repeat == Config::Repeat::nudge) {
         const int k = am::repeat_run(j, [&](const std::string& s) { return srv.tok.encode(s, false); });
@@ -2697,7 +2726,7 @@ std::string header_fnv(const std::string& path, long long* bytes) {
 // device memory before / after load with the engine's measured and predicted allocation, and the decision (with the
 // refusal reason and the stage it happened at: plan / cap / pre-load / post-load)
 struct Startup {
-    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse, thinking = "request", repeat = "count", reply_repeat = "off", unedited = "end", dup_calls = "keep", edit_tools, result_order = "client", truncated = "raw", stagnation = "off", pre_stop = "off", readonly_tools;
+    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse, thinking = "request", repeat = "count", reply_repeat = "off", unedited = "end", repeat_edited = "end", edit_evidence = "tool", dup_calls = "keep", edit_tools, result_order = "client", truncated = "raw", stagnation = "off", pre_stop = "off", readonly_tools;
     double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1, tau = -1;
     int slots = 1, max_len = 0, stream = -1, piece = -1, lookup_k = 0, lookup_ngram = 0, draft_k = 0, warm_ms = -1;
     long long expert_blocks = -1;  // N5 G360: the MoE expert cache the load fitted under the cap (-1: not asked)
@@ -2714,7 +2743,8 @@ struct Startup {
                      "\"expert_cache_blocks\": %s, \"kv_mode\": \"%s\", \"kv_cap\": %lld, \"thinking\": \"%s\", \"repeat_turn\": \"%s\", "
                      "\"reply_repeat\": \"%s\", \"repeat_unedited\": \"%s\", \"edit_tools\": %s, \"dup_calls\": \"%s\", "
                      "\"tool_result_order\": \"%s\", \"truncated_call\": \"%s\", \"stagnation_note\": \"%s\", "
-                     "\"readonly_tools\": %s, \"pre_stop_review\": \"%s\"}\n",
+                     "\"readonly_tools\": %s, \"pre_stop_review\": \"%s\", \"repeat_edited\": \"%s\", "
+                     "\"edit_evidence\": \"%s\"}\n",
                      decision, stage.c_str(), str(why).c_str(), str(plan).c_str(), str(preset).c_str(), str(gpu).c_str(),
                      cap == 0 ? "0" : num(cap).c_str(), str(cap_src).c_str(), slots, max_len, num(lo).c_str(),
                      stream < 0 ? "null" : std::to_string(stream).c_str(), piece < 0 ? "null" : std::to_string(piece).c_str(),
@@ -2727,7 +2757,8 @@ struct Startup {
                      expert_blocks < 0 ? "null" : std::to_string(expert_blocks).c_str(), kv_cap < 0 ? "fixed" : "elastic",
                      kv_cap < 0 ? (long long)max_len : kv_cap, thinking.c_str(), repeat.c_str(), reply_repeat.c_str(),
                      unedited.c_str(), jstr(edit_tools).c_str(), dup_calls.c_str(), result_order.c_str(),
-                     truncated.c_str(), stagnation.c_str(), jstr(readonly_tools).c_str(), pre_stop.c_str());
+                     truncated.c_str(), stagnation.c_str(), jstr(readonly_tools).c_str(), pre_stop.c_str(),
+                     repeat_edited.c_str(), edit_evidence.c_str());
     }
     [[noreturn]] void refuse(const std::string& why) const {
         print("refused", why);
@@ -2918,6 +2949,13 @@ constexpr Option OPTIONS[] = {
                                                   "row are identical; the H-th ends the turn), remind (the N-th "
                                                   "identical answer is served, the next request gets one reminder, "
                                                   "the turn ends at N + 1) or end (at N, as after an edit)"},
+    {"--repeat-turn-edited", "remind|end", "--repeat-turn end after a successful edit (N5 G731): end (default: at N) "
+                                           "or remind (the N-th identical answer is served, the next request "
+                                           "gets one reminder, the turn ends at N + 1)"},
+    {"--edit-evidence", "tool|followup", "what counts as a successful edit (N5 G735): tool (default: a call of an "
+                                         "--edit-tools tool whose result is no error) or followup (also a failed "
+                                         "call of one followed in a later answer by a successful call of a tool "
+                                         "outside --edit-tools and --readonly-tools)"},
     {"--repeat-turn-unedited-limit", "H", "the H of --repeat-turn-unedited hold (default 5; above --repeat-turn-after; "
                                           "only with hold under --repeat-turn end)"},
     {"--tool-result-order", "call|client", "the tool results of one /v1/messages user message (N5 G629): client "
@@ -3065,6 +3103,16 @@ int main(int argc, char** argv) {
             cfg.unedited = v == "hold" ? Config::Unedited::hold : v == "remind" ? Config::Unedited::remind : Config::Unedited::end;
         }
         else if (a == "--repeat-turn-unedited-limit") cfg.repeat_limit = (int)num(i, 3, 1 << 20);
+        else if (a == "--repeat-turn-edited") {
+            const std::string v = str(i);
+            if (v != "remind" && v != "end") usage(("--repeat-turn-edited " + v + ": must be remind or end").c_str());
+            cfg.edited_remind = v == "remind";
+        }
+        else if (a == "--edit-evidence") {
+            const std::string v = str(i);
+            if (v != "tool" && v != "followup") usage(("--edit-evidence " + v + ": must be tool or followup").c_str());
+            cfg.edit_followup = v == "followup";
+        }
         else if (a == "--dup-calls") {
             const std::string v = str(i);
             if (v != "drop" && v != "keep") usage(("--dup-calls " + v + ": must be drop or keep").c_str());
@@ -3163,6 +3211,8 @@ int main(int argc, char** argv) {
         usage(("--repeat-turn-unedited-limit " + std::to_string(cfg.repeat_limit) + " cannot be reached: its history of " +
                std::to_string(2 * (size_t)cfg.repeat_limit - 1) + " messages exceeds the bound of " +
                std::to_string(cfg.max_messages)).c_str());
+    if (cfg.edited_remind && cfg.repeat != Config::Repeat::end)
+        usage("--repeat-turn-edited remind is for --repeat-turn end");
     if (given.count("--repeat-turn-unedited") && cfg.unedited == Config::Unedited::hold && cfg.repeat != Config::Repeat::end)
         usage("--repeat-turn-unedited hold is for --repeat-turn end");
     for (const char* f : {"--reply-repeat-copies", "--reply-repeat-bytes", "--reply-repeat-period"})
@@ -3219,6 +3269,8 @@ int main(int argc, char** argv) {
                           std::to_string(cfg.rr_period);
     su.unedited = cfg.unedited == Config::Unedited::hold ? "hold:" + std::to_string(cfg.repeat_limit)
                 : cfg.unedited == Config::Unedited::remind ? "remind" : "end";
+    su.repeat_edited = cfg.edited_remind ? "remind" : "end";
+    su.edit_evidence = cfg.edit_followup ? "followup" : "tool";
     su.dup_calls = cfg.dup_drop ? "drop" : "keep";
     if (cfg.truncated_note) su.truncated = "note:" + std::to_string(cfg.truncated_notes);
     su.result_order = cfg.result_call_order ? "call" : "client";

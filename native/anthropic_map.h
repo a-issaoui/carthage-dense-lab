@@ -729,39 +729,58 @@ inline std::string reply_message_json(const std::vector<Block>& blocks, bool rea
     return dump(assistant_message(cj::parse(c + "]"), "reply.", reasoning));
 }
 
-// N5 G532 (--repeat-turn, Codex P0 on the breaker): the request's last assistant message as the template context holds
-// it ("" when there is none). The server compares it with its previous answer mapped the same way (reply_message_json,
-// the tool_use ids not kept): an answer is a repeat only in the conversation whose history ends with that answer.
 // N5 G695: whether the conversation holds a successful edit: a tool_use of an assistant message whose name is in
 // `tools` and whose own tool_result (by tool_use_id, in the user messages before the next assistant message) is no
 // error. A call with no result, a result under another id, an id that another call of the same message also carries
 // (whose result it is cannot be told) or more than one result for the id proves nothing. b is a body map_request accepted.
-inline bool edited(const cj::Value& b, const std::set<std::string>& tools) {
+// N5 G735 (followup, --edit-evidence followup): also when a call of a `tools` tool failed (its one result is an error)
+// and a call of a later assistant message, of a tool outside `tools` and `readonly`, succeeded by the same test: the
+// file was changed another way (T0, results/n37/g735_t0: 25 of 30 such runs pass, against 12 of 58 with neither).
+inline bool edited(const cj::Value& b, const std::set<std::string>& tools, const std::set<std::string>& readonly = {},
+                   bool followup = false) {
     const cj::Value& ms = b["messages"];
+    // 1: the call (its id unique in its message) has exactly one result before the next assistant message and it is
+    // no error; 0: exactly one and it is an error; -1: anything else.
+    const auto result = [&](size_t i, const cj::Value& call) {
+        int same = 0;
+        for (const cj::Value& o : ms.arr[i]["content"].arr) same += o["type"].str == "tool_use" && o["id"].str == call["id"].str;
+        if (same != 1) return -1;
+        int results = 0, ok = 0;
+        for (size_t j = i + 1; j < ms.arr.size() && ms.arr[j]["role"].str != "assistant"; ++j) {
+            const cj::Value& c = ms.arr[j]["content"];
+            if (c.kind != cj::Value::Arr) continue;
+            for (const cj::Value& r : c.arr) {
+                if (r["type"].str != "tool_result" || r["tool_use_id"].str != call["id"].str) continue;
+                ++results;
+                ok += !(r.has("is_error") && r["is_error"].b);
+            }
+        }
+        return results == 1 ? ok : -1;
+    };
+    bool failed = false;  // an edit tool's call failed in an earlier assistant message (followup only)
     for (size_t i = 0; i < ms.arr.size(); ++i) {
         const cj::Value& x = ms.arr[i];
         if (x["role"].str != "assistant" || x["content"].kind != cj::Value::Arr) continue;
+        bool failed_here = false;
         for (const cj::Value& call : x["content"].arr) {
-            if (call["type"].str != "tool_use" || !tools.count(call["name"].str)) continue;
-            int same = 0;
-            for (const cj::Value& o : x["content"].arr) same += o["type"].str == "tool_use" && o["id"].str == call["id"].str;
-            if (same != 1) continue;
-            int results = 0, ok = 0;
-            for (size_t j = i + 1; j < ms.arr.size() && ms.arr[j]["role"].str != "assistant"; ++j) {
-                const cj::Value& c = ms.arr[j]["content"];
-                if (c.kind != cj::Value::Arr) continue;
-                for (const cj::Value& r : c.arr) {
-                    if (r["type"].str != "tool_result" || r["tool_use_id"].str != call["id"].str) continue;
-                    ++results;
-                    ok += !(r.has("is_error") && r["is_error"].b);
-                }
+            if (call["type"].str != "tool_use") continue;
+            const std::string& name = call["name"].str;
+            if (tools.count(name)) {
+                const int r = result(i, call);
+                if (r == 1) return true;
+                failed_here |= r == 0;
+            } else if (followup && failed && !readonly.count(name) && result(i, call) == 1) {
+                return true;
             }
-            if (results == 1 && ok == 1) return true;
         }
+        failed |= failed_here;
     }
     return false;
 }
 
+// N5 G532 (--repeat-turn, Codex P0 on the breaker): the request's last assistant message as the template context holds
+// it ("" when there is none). The server compares it with its previous answer mapped the same way (reply_message_json,
+// the tool_use ids not kept): an answer is a repeat only in the conversation whose history ends with that answer.
 inline std::string last_assistant_json(const tmpl::List& messages) {
     for (auto it = messages.rbegin(); it != messages.rend(); ++it) {
         const Value* role = it->find("role");
