@@ -4,6 +4,7 @@ set -u
 cd "$(dirname "$0")/../../../../.." || exit 2
 export E2E1_SERVER=$1 ROW_DIR=research/n5/results/n37/t1_g731_order
 export E2E1_SERVER_ARGS="--stagnation-note on --repeat-turn-edited remind --tool-result-order call"
+export E2E1_KAT_CBIN=/models/carthage-archive/cbin-kat-dev/kat-dev-g64s.cbin E2E1_MAX_LEN_KAT=32768  # the final model configuration (G742, G626 a)
 export ROW_TASKS=undo,ringbuffer,weekdays,slugify,movefn,extract,base,defaults,grep,template
 R=research/n5/results/n37/combined/tools/row.sh
 V=run,short,terse,validator,selfcheck,lessons,free
