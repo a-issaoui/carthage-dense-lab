@@ -1,8 +1,12 @@
-"""The second development set (N5 G744 b; research/n5/results/n37/devset2/: exercises of the Aider Polyglot benchmark in
-Go and Rust, in the held-out set's shape plus `lang` and `check`) and the per-language hidden-test runners
-(research/n5/results/claude_backend/e2e1/lang_runners.py). CPU only; the boxed tests need bwrap and the toolchain."""
+"""The second development set (N5 G744 b, version 2: G751 a; research/n5/results/n37/devset2/: exercises of the Aider
+Polyglot benchmark in Go, Rust, JavaScript, Java and C++, in the held-out set's shape plus `lang` and `check`) and the
+per-language hidden-test runners (research/n5/results/claude_backend/e2e1/lang_runners.py). CPU only; the boxed tests
+need bwrap, the toolchain and, for JavaScript, Java and Rust, the pinned offline dependency directory. The check of
+every task of the set (stub fails, reference passes) takes minutes, so it runs only with CARTHAGE_TEST_DEVSET2_SET=1
+(once per queue); the default path checks one synthetic task per runner."""
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -24,9 +28,10 @@ HELDOUT_MANIFEST = json.loads((ROOT / "research/n5/results/n37/heldout/MANIFEST.
 HELDOUT_NAMES = {t["name"] for t in HELDOUT_MANIFEST["tasks"]}
 
 
-def needs(tool):
-    return pytest.mark.skipif(not (shutil.which("bwrap") and shutil.which(tool, path=e2e1.RUNNER_ENV["PATH"])),
-                              reason=f"the scorer's box needs bubblewrap and {tool}")
+def needs(tool, deps=False):
+    ok = shutil.which("bwrap") and shutil.which(tool, path=e2e1.RUNNER_ENV["PATH"])
+    return pytest.mark.skipif(not (ok and (e2e1.DEVSET2_DEPS.is_dir() or not deps)),
+                              reason=f"the scorer's box needs bubblewrap, {tool} and its offline dependencies")
 
 
 GO_TASK = {
@@ -50,8 +55,72 @@ RUST_TASK = {
                                   "#[test]\n#[ignore]\nfn two() {\n    assert_eq!(triple(2), 6);\n}\n"},
     "solution": {"src/lib.rs": "pub fn triple(n: i32) -> i32 {\n    3 * n\n}\n"},
 }
-SYNTHETIC = [pytest.param(GO_TASK, marks=needs("go"), id="go"),
-             pytest.param(RUST_TASK, marks=needs("cargo"), id="rust")]
+UPSTREAM = {lang: next((t["files"] for t in TASKS if t["lang"] == lang), {}) for lang in ("javascript", "java", "cpp")}
+JS_TASK = {
+    "name": "quad", "lang": "javascript", "check": "jest-test",
+    "prompt": "Implement quad. Write your solution in quad.js.",
+    "files": {"package.json": '{"name": "quad", "private": true, "scripts": {"test": "jest ./*"}}\n',
+              "babel.config.js": "module.exports = {\n  presets: ['@exercism/babel-preset-javascript'],\n"
+                                 "  plugins: [],\n};\n",
+              "quad.js": "export const quad = (n) => {\n  throw new Error('Remove this statement');\n};\n"},
+    "editable": ["quad.js"],
+    "hidden": {"quad.spec.js": "import { quad } from './quad';\n\ndescribe('quad', () => {\n"
+                               "  test('zero', () => {\n    expect(quad(0)).toBe(0);\n  });\n\n"
+                               "  xtest('two', () => {\n    expect(quad(2)).toBe(8);\n  });\n});\n"},
+    "solution": {"quad.js": "export const quad = (n) => 4 * n;\n"},
+}
+JAVA_TEST = ("import org.junit.jupiter.api.Disabled;\nimport org.junit.jupiter.api.Test;\n\n"
+             "import static org.assertj.core.api.Assertions.assertThat;\n\npublic class QuintTest {\n\n"
+             "    @Test\n    public void zero() {\n        assertThat(new Quint().quint(0)).isEqualTo(0);\n    }\n\n"
+             "    @Disabled(\"Remove to run test\")\n    @Test\n    public void two() {\n"
+             "        assertThat(new Quint().quint(2)).isEqualTo(10);\n    }\n}\n")
+JAVA_TASK = {
+    "name": "quint", "lang": "java", "check": "gradle-test",
+    "prompt": "Implement quint. Write your solution in src/main/java/Quint.java.",
+    "files": {"build.gradle": UPSTREAM["java"].get("build.gradle", ""),
+              "src/main/java/Quint.java": "class Quint {\n    int quint(int n) {\n        throw new "
+                                          "UnsupportedOperationException(\"Delete this statement\");\n    }\n}\n"},
+    "editable": ["src/main/java/Quint.java"],
+    "hidden": {"src/test/java/QuintTest.java": JAVA_TEST},
+    "solution": {"src/main/java/Quint.java": "class Quint {\n    int quint(int n) {\n"
+                                              "        return 5 * n;\n    }\n}\n"},
+}
+CPP_TASK = {
+    "name": "six-fold", "lang": "cpp", "check": "cmake-test",
+    "prompt": "Implement six_fold::six. Write your solution in six_fold.cpp and six_fold.h.",
+    "files": {**{k: v for k, v in UPSTREAM["cpp"].items() if k == "CMakeLists.txt" or k.startswith("test/")},
+              "six_fold.h": "#if !defined(SIX_FOLD_H)\n#define SIX_FOLD_H\n\nnamespace six_fold {\n\n"
+                            "}  // namespace six_fold\n\n#endif // SIX_FOLD_H\n",
+              "six_fold.cpp": "#include \"six_fold.h\"\n\nnamespace six_fold {\n\n}  // namespace six_fold\n"},
+    "editable": ["six_fold.cpp", "six_fold.h"],
+    "hidden": {"six_fold_test.cpp": "#include \"six_fold.h\"\n#ifdef EXERCISM_TEST_SUITE\n"
+                                    "#include <catch2/catch.hpp>\n#else\n#include \"test/catch.hpp\"\n#endif\n\n"
+                                    "TEST_CASE(\"zero\")\n{\n    REQUIRE(0 == six_fold::six(0));\n}\n\n"
+                                    "#if defined(EXERCISM_RUN_ALL_TESTS)\n"
+                                    "TEST_CASE(\"two\")\n{\n    REQUIRE(12 == six_fold::six(2));\n}\n#endif\n"},
+    "solution": {"six_fold.h": "#if !defined(SIX_FOLD_H)\n#define SIX_FOLD_H\n\nnamespace six_fold {\n\n"
+                               "int six(int n);\n\n}  // namespace six_fold\n\n#endif // SIX_FOLD_H\n",
+                 "six_fold.cpp": "#include \"six_fold.h\"\n\nnamespace six_fold {\n\nint six(int n)\n{\n"
+                                 "    return 6 * n;\n}\n\n}  // namespace six_fold\n"},
+}
+BY_LANG = {t["lang"]: t for t in (GO_TASK, RUST_TASK, JS_TASK, JAVA_TASK, CPP_TASK)}
+TOOLS = {"go": needs("go"), "rust": needs("cargo", deps=True), "javascript": needs("node", deps=True),
+         "java": needs("java", deps=True), "cpp": needs("cmake")}
+SYNTHETIC = [pytest.param(t, marks=TOOLS[lang], id=lang) for lang, t in BY_LANG.items()]
+# What an agent may leave in its tree that must not reach the score, per language: (a failing test file of its own,
+# a shipped build or configuration file it rewrote, the rewrite)
+OWN = {"go": ("mine_test.go", "go.mod", "module other\n\ngo 9.99\n"),
+       "rust": ("tests/mine.rs", None, ""),
+       "javascript": ("mine.spec.js", "babel.config.js", "throw new Error('no');\n"),
+       "java": ("src/test/java/MineTest.java", "build.gradle", "plugins { id 'java' }\ntest { enabled = false }\n"),
+       "cpp": ("mine_test.cpp", "CMakeLists.txt", "cmake_minimum_required(VERSION 3.5)\nproject(none)\n")}
+FAILING = {"go": "package double\n\nimport \"testing\"\n\nfunc TestMine(t *testing.T) {\n\tt.Fatal()\n}\n",
+           "rust": "#[test]\nfn mine() {\n    panic!();\n}\n",
+           "javascript": "test('mine', () => {\n  expect(1).toBe(2);\n});\n",
+           "java": "import org.junit.jupiter.api.Test;\n\npublic class MineTest {\n"
+                    "    @Test\n    public void mine() {\n"
+                   "        throw new RuntimeException();\n    }\n}\n",
+           "cpp": "#include \"test/catch.hpp\"\n\nTEST_CASE(\"mine\")\n{\n    REQUIRE(1 == 2);\n}\n"}
 
 
 def tree(repo: Path) -> dict[str, bytes]:
@@ -65,10 +134,12 @@ def test_a_task_names_a_runner_of_the_table_never_a_command(tmp_path):
     for check in ("go test ./...", "sh", "", "python"):
         with pytest.raises(SystemExit, match="unknown runner"):
             e2e1.check_hidden({**GO_TASK, "check": check}, tmp_path / "repo")
-    assert sorted(e2e1.RUNNERS) == ["cargo-test", "go-test"]
-    for runner in e2e1.RUNNERS.values():  # every writable path a runner names is under the box's own /tmp
-        assert all(v.startswith("/tmp/") for k, v in runner.env.items() if k in ("GOCACHE", "GOPATH", "CARGO_HOME",
-                                                                                  "CARGO_TARGET_DIR"))
+    assert sorted(e2e1.RUNNERS) == ["cargo-test", "cmake-test", "go-test", "gradle-test", "jest-test"]
+    for runner in e2e1.RUNNERS.values():  # every path a runner names: the box's own /tmp or the read-only dependencies
+        assert all(v.startswith(("/tmp/", e2e1.LANG.DEPS_AT + "/")) for v in runner.env.values() if "/" in v)
+        assert set(runner.deps) <= set(e2e1.LANG.DEPS) and bool(runner.warm) == bool(runner.cache)
+    with pytest.raises(SystemExit, match="not a name"):
+        e2e1.check_hidden({**GO_TASK, "name": "../x"}, tmp_path / "repo")
 
 
 def test_the_counts_a_runner_reads():
@@ -89,6 +160,40 @@ def test_the_counts_a_runner_reads():
     one = {"tests/a.rs": "#[test]\nfn a() {}\n#[cfg(feature = \"x\")]\n#[test]\nfn b() {}\n", "tests/data/in.rs": ""}
     assert want(one, "running 1 test\n") == 1  # what the binary announces: a test behind a feature is not defined
     assert want(one, "running 1 test\nrunning 5 tests\n") == 2 and want(one, "running 0 tests\n") == 2
+    assert lang.cargo_test_argv(["tests/a.rs"])[:3] == ["cargo", "--config", lang.DEPS_AT + "/cargo/config.toml"]
+
+
+def test_the_counts_the_runners_of_version_2_read():
+    lang, run = e2e1.LANG, e2e1.RUNNERS
+    report = {"numTotalTests": 5, "numPassedTests": 2, "numFailedTests": 1, "numPendingTests": 1, "numTodoTests": 1}
+    out = "noise\n" + json.dumps(report) + "\n"
+    assert lang.jest_counts(out) == (5, 3) and lang.jest_counts("") == (0, 0)  # pending and todo: not passed
+    assert run["jest-test"].want(JS_TASK["hidden"], out) == 5 and run["jest-test"].want(JS_TASK["hidden"], "") == 2
+    broken = json.dumps({**report, "numTotalTests": 0, "numRuntimeErrorTestSuites": 1})
+    assert run["jest-test"].want(JS_TASK["hidden"], broken) == 2  # a suite that did not load: the tests in the text
+    assert run["jest-test"].scored("xtest('a'); test('b'); nextest('c')") == "test('a'); test('b'); nextest('c')"
+    kept = ["quad.js", "lib", "lib/util.js", "helper.mjs"]
+    gone = ["quad.spec.js", "a.test.js", "jest.config.js", "babel.config.js", "package.json", "node_modules",
+            "__mocks__", ".babelrc", "data.json", "lib/x.spec.js", "lib/jest.config.cjs"]
+    assert [r for r in kept + gone if run["jest-test"].drop(r)] == gone
+    out = ("> Task :test\n\nQuintTest > zero() PASSED\n\nQuintTest > two() FAILED\n    java.lang.AssertionError\n\n"
+           "QuintTest > three() SKIPPED\n\nBUILD FAILED in 3s\n")
+    assert lang.gradle_counts(out) == (3, 2) and lang.gradle_counts("BUILD SUCCESSFUL") == (0, 0)
+    assert run["gradle-test"].want(JAVA_TASK["hidden"], "") == 2
+    assert "@Disabled" not in run["gradle-test"].scored(JAVA_TEST).replace("import org.junit.jupiter.api.Disabled", "")
+    assert run["gradle-test"].scored("    @Disabled\n    @Test\n") == "    @Disabled\n    @Test\n"  # upstream's rule
+    kept = ["src", "src/main", "src/main/java", "src/main/java/Quint.java", "src/main/java/a", "src/main/java/a/B.java"]
+    gone = ["build.gradle", "settings.gradle", "gradle", "build", "src/test", "src/test/java/QuintTest.java",
+            "src/main/resources", "src/main/java/junit-platform.properties", "init.gradle", "gradle.properties"]
+    assert [r for r in kept + gone if run["gradle-test"].drop(r)] == gone
+    assert lang.catch_counts("All tests passed (7 assertions in 2 test cases)\n") == (2, 0)
+    assert lang.catch_counts("All tests passed (1 assertion in 1 test case)\n") == (1, 0)
+    assert lang.catch_counts("test cases: 5 | 3 passed | 2 failed\nassertions: 9 | 7 passed | 2 failed\n") == (5, 2)
+    assert lang.catch_counts("test cases: 2 | 2 failed\n") == (2, 2) and lang.catch_counts("error: x") == (0, 0)
+    assert run["cmake-test"].want(CPP_TASK["hidden"], "") == 2
+    kept = ["six_fold.cpp", "six_fold.h", "util.hpp"]
+    gone = ["six_fold_test.cpp", "mine_test.cpp", "CMakeLists.txt", "test", "build", "Makefile", "x.cmake", "sub/a.cpp"]
+    assert [r for r in kept + gone if run["cmake-test"].drop(r)] == gone
 
 
 @pytest.mark.parametrize("task", SYNTHETIC)
@@ -99,13 +204,14 @@ def test_the_stub_fails_the_reference_passes_and_the_agent_never_sees_the_hidden
     assert sorted(shipped) == sorted(task["files"]) and not set(task["hidden"]) & set(shipped)  # the agent's side
     ok, why = e2e1.check_hidden(task, repo)
     assert not ok and re.fullmatch(r"hidden tests: [0-2] of 2 ran, [0-2] not passed", why), why
+    assert not repo.with_name("repo.hidden.cache").exists()  # the check's private copy of the warm cache: removed
     for name, text in task["solution"].items():
         (repo / name).write_text(text)
     after = tree(repo)
     assert e2e1.check_hidden(task, repo) == (True, "hidden tests: 2 of 2 ran, 0 not passed")
     assert tree(repo) == after  # nothing is written into the agent's tree: no hidden test, no build output
-    for name, text in task["hidden"].items():  # the scored copy held them
-        assert (repo.with_name("repo.hidden") / name).read_text() == text
+    for name, text in task["hidden"].items():  # the scored copy held them, with upstream's disabled tests on
+        assert (repo.with_name("repo.hidden") / name).read_text() == e2e1.RUNNERS[task["check"]].scored(text)
 
 
 @pytest.mark.parametrize("task", SYNTHETIC)
@@ -114,16 +220,94 @@ def test_the_agents_own_tests_and_its_edit_of_a_support_file_do_not_count(task, 
     a hidden test's name is replaced by the hidden one, and a shipped file that is not editable runs as shipped."""
     repo = tmp_path / "repo"
     e2e1.make_repo(repo, {**task["files"], **task["solution"]})
-    hidden = next(iter(task["hidden"]))
-    own = {"go": "mine_test.go", "rust": "tests/mine.rs"}[task["lang"]]
-    failing = {"go": "package double\n\nimport \"testing\"\n\nfunc TestMine(t *testing.T) {\n\tt.Fatal()\n}\n",
-               "rust": "#[test]\nfn mine() {\n    panic!();\n}\n"}[task["lang"]]
-    for name in (own, hidden):
-        (repo / name).parent.mkdir(exist_ok=True)
-        (repo / name).write_text(failing)
-    if task["lang"] == "go":
-        (repo / "go.mod").write_text("module other\n\ngo 9.99\n")  # not editable: restored in the copy
+    own, build, rewrite = OWN[task["lang"]]
+    for name in (own, next(iter(task["hidden"]))):
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(FAILING[task["lang"]])
+    if build:
+        (repo / build).write_text(rewrite)  # not editable: as shipped in the copy
     assert e2e1.check_hidden(task, repo) == (True, "hidden tests: 2 of 2 ran, 0 not passed")
+
+
+NO_TESTS = {"javascript": "import { quad } from './quad';\n\nquad(1);\n",
+            "java": "public class QuintTest {\n    public void zero() {\n        new Quint().quint(0);\n    }\n}\n",
+            "cpp": "#include \"six_fold.h\"\n#include \"test/catch.hpp\"\n\nint unused()\n{\n"
+                   "    return six_fold::six(0);\n}\n"}
+SKIPS = {"javascript": ("  test('zero'", "  test.skip('zero'"), "java": ("    @Test\n    public void zero",
+                                                                       "    @Disabled\n    @Test\n"
+                                                                        "    public void zero"),
+         "cpp": ('TEST_CASE("zero")', 'TEST_CASE("zero", "[.]")')}
+
+
+@pytest.mark.parametrize("task", [p for p in SYNTHETIC if p.id in NO_TESTS])
+def test_no_test_and_a_skipped_test_are_not_passes_in_the_runners_of_version_2(task, tmp_path):
+    """On the reference solution: a hidden file that defines no test is not a pass (0 of 0; jest exits 1 on it), and
+    a test the tool reports as skipped (or does not run) is not passed."""
+    name = next(iter(task["hidden"]))
+    NONE_RAN = r"hidden tests: (0 of 0 ran, 0 not passed|the run did not finish \(rc 1\))"
+    for i, (hidden, why) in enumerate([(NO_TESTS[task["lang"]], NONE_RAN),
+                                       (task["hidden"][name].replace(*SKIPS[task["lang"]]),
+                                        r"hidden tests: (2 of 2 ran, 1 not passed|1 of 2 ran, 0 not passed)")]):
+        assert hidden != task["hidden"][name]
+        repo = tmp_path / f"repo{i}"
+        e2e1.make_repo(repo, {**task["files"], **task["solution"]})
+        ok, got = e2e1.check_hidden({**task, "hidden": {name: hidden}}, repo)
+        assert not ok and re.fullmatch(why, got), got
+
+
+def test_a_dependency_directory_that_is_not_the_pinned_one_is_refused(tmp_path, monkeypatch):
+    deps = tmp_path / "deps"
+    for part in e2e1.LANG.DEPS:
+        (deps / part).mkdir(parents=True)
+        (deps / part / "f").write_text(part)
+    sha, parts = e2e1.deps_sha256(deps)
+    assert sorted(parts) == ["cargo", "gradle-8.7", "gradle-ro", "js"]
+    monkeypatch.setattr(e2e1, "DEVSET2_DEPS", deps)
+    monkeypatch.setattr(e2e1, "DEVSET2_DEPS_SHA256", sha)
+    e2e1.devset2_deps.cache_clear()
+    try:
+        assert e2e1.devset2_deps() == deps
+        for change in (lambda: (deps / "js/f").write_text("other"), lambda: (deps / "js/f").chmod(0o755),
+                       lambda: (deps / "cargo/new").symlink_to("f"), lambda: shutil.rmtree(deps / "gradle-ro")):
+            before = e2e1.deps_sha256(deps)[0]
+            change()
+            e2e1.devset2_deps.cache_clear()
+            assert e2e1.deps_sha256(deps)[0] not in (sha, before)  # every change moves the digest
+            with pytest.raises(SystemExit, match="not the pinned dependency directory"):
+                e2e1.devset2_deps()
+        e2e1.make_repo(tmp_path / "repo", JS_TASK["files"])
+        monkeypatch.setattr(e2e1, "DEVSET2_DEPS_SHA256", "0" * 64)
+        e2e1.devset2_deps.cache_clear()
+        with pytest.raises(SystemExit, match="not the pinned dependency directory"):  # no score with other packages
+            e2e1.check_hidden(JS_TASK, tmp_path / "repo")
+        with pytest.raises(SystemExit, match="not the pinned dependency directory"):  # nor an agent's box with them
+            e2e1.sandbox_cmd(tmp_path / "repo", tmp_path / "home", tmp_path / "s.log", "/usr/bin/true", 1,
+                             tmp_path / "sock", build=True)
+    finally:
+        e2e1.devset2_deps.cache_clear()
+
+
+@needs("node", deps=True)
+def test_the_real_dependency_directory_is_the_pinned_one_and_its_manifest_records_it():
+    sha, parts = e2e1.deps_sha256(e2e1.DEVSET2_DEPS)
+    assert sha == e2e1.DEVSET2_DEPS_SHA256 == MANIFEST["deps"]["sha256"] and parts == MANIFEST["deps"]["parts"]
+
+
+@needs("go")
+def test_the_warm_cache_is_the_harness_s_and_no_check_writes_it(tmp_path, monkeypatch):
+    """G751 b: built once in a box, by toolchain version; a check gets a private copy, so what one agent's build
+    writes never reaches another check, and the agent's box cannot write it."""
+    monkeypatch.setattr(e2e1, "DEVSET2_DEPS", tmp_path / "deps")
+    cache = e2e1.warm_cache("go-test")
+    assert cache.parent == tmp_path / "deps/cache" and (cache / "TOOLCHAIN").read_text().startswith("go version")
+    before = {p.relative_to(cache).as_posix() for p in cache.rglob("*")}
+    assert len(before) > 100 and e2e1.warm_cache("go-test") == cache
+    repo = tmp_path / "repo"
+    e2e1.make_repo(repo, {**GO_TASK["files"], **GO_TASK["solution"]})
+    assert e2e1.check_hidden(GO_TASK, repo)[0]
+    assert {p.relative_to(cache).as_posix() for p in cache.rglob("*")} == before
+    r = subprocess.run([*e2e1.box([repo]), "touch", str(cache / "x")], capture_output=True, text=True)
+    assert r.returncode != 0 and not (cache / "x").exists()
 
 
 @needs("go")
@@ -158,21 +342,42 @@ def test_the_agents_box_runs_the_tool_offline_on_the_visible_files(task, tmp_pat
     """The `build` variant: the agent may run the language's tool, and its box (the harness's box with its HOME and
     the repository writable, as sandbox_cmd binds them) has the toolchain read-only and needs no network."""
     variant = e2e1.parse_variant("build,run")
-    tool = e2e1.RUNNERS[task["check"]].tool
+    tools = e2e1.RUNNERS[task["check"]].tools
     flags = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", variant)
-    assert f"Bash({tool}:*)" in flags[flags.index("--allowedTools"):flags.index("--disallowedTools")]
-    assert f"Bash({tool}:*)" not in e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("run",))
-    repo, home = tmp_path / "repo", tmp_path / "home"
+    plain = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", ("run",))
+    for tool in tools:
+        assert f"Bash({tool}:*)" in flags[flags.index("--allowedTools"):flags.index("--disallowedTools")]
+        assert f"Bash({tool}:*)" not in plain
+    work = tmp_path / "w"
+    repo, home = work / task["name"], work / "home"  # C++: the exercise is named by its directory (run: repo_x/x)
     e2e1.make_repo(repo, {**task["files"], **task["solution"]})
-    visible = {"go": ("double_test.go", "package double\n\nimport \"testing\"\n\nfunc TestV(t *testing.T) {\n"
-                                        "\tif Double(2) != 4 {\n\t\tt.Fatal()\n\t}\n}\n"),
-               "rust": ("tests/v.rs", "#[test]\nfn v() {\n    assert_eq!(triple::triple(1), 3);\n}\n")}[task["lang"]]
-    (repo / visible[0]).parent.mkdir(exist_ok=True)
-    (repo / visible[0]).write_text(visible[1])
+    name, text = VISIBLE[task["lang"]]
+    (repo / name).parent.mkdir(parents=True, exist_ok=True)
+    (repo / name).write_text(text)
     env = {**e2e1.claude_env(home, 1), **e2e1.variant_env(variant)}
-    r = subprocess.run([*e2e1.box([home, repo]), tool, "test"], cwd=repo, env=env, capture_output=True, text=True,
+    (work / "sock").mkdir()
+    (work / "net_relay.py").touch()
+    boxed = e2e1.sandbox_cmd(repo, home, work / "s.log", "/usr/bin/true", 1, work / "sock", build=True)
+    assert boxed[-5:-3] == ["python3", "-I"]  # the relay that starts the client: replaced here by the tool
+    r = subprocess.run([*boxed[:-5], *AGENT_RUNS[task["lang"]]], cwd=repo, env=env, capture_output=True, text=True,
                        timeout=300)
-    assert r.returncode == 0 and re.search(r"^ok\s|test result: ok\. 1 passed", r.stdout, re.M), r.stdout + r.stderr
+    assert r.returncode == 0 and re.search(PASSED[task["lang"]], r.stdout + r.stderr, re.M), r.stdout + r.stderr
+    for part in e2e1.LANG.DEPS:  # the dependencies are read-only in its box
+        w = subprocess.run([*boxed[:-5], "touch", f"{e2e1.LANG.DEPS_AT}/{part}/x"], cwd=repo, env=env)
+        assert w.returncode != 0
+
+
+VISIBLE = {"go": ("double_test.go", "package double\n\nimport \"testing\"\n\nfunc TestV(t *testing.T) {\n"
+                                    "\tif Double(2) != 4 {\n\t\tt.Fatal()\n\t}\n}\n"),
+           "rust": ("tests/v.rs", "#[test]\nfn v() {\n    assert_eq!(triple::triple(1), 3);\n}\n"),
+           "javascript": ("quad.spec.js", "import { quad } from './quad';\n\ntest('v', () => {\n"
+                                          "  expect(quad(1)).toBe(4);\n});\n"),
+           "java": ("src/test/java/QuintTest.java", JAVA_TEST),
+           "cpp": ("six_fold_test.cpp", CPP_TASK["hidden"]["six_fold_test.cpp"])}
+AGENT_RUNS = {"go": ["go", "test"], "rust": ["cargo", "test"], "javascript": ["npm", "test"],
+              "java": ["gradle", "test"], "cpp": ["sh", "-c", "cmake -S . -B build && make -C build"]}
+PASSED = {"go": r"^ok\s", "rust": r"test result: ok\. 1 passed", "javascript": r"^Tests:\s+1 passed, 1 total",
+          "java": r"^QuintTest > zero\(\) PASSED", "cpp": r"^All tests passed \(1 assertion in 1 test case\)"}
 
 
 # ---------------------------------------------------------------- the set
@@ -183,10 +388,14 @@ def test_the_set_is_loaded_as_data_and_pinned_by_its_manifest():
         == e2e1.heldout_sha256(TASKS, e2e1.DEVSET2_FIELDS)
     assert DEVSET2.SUITE_SHA256 == e2e1.devset2_tasks().SUITE_SHA256 and DEVSET2.CONTINUITY == ()  # stable
     assert e2e1.file_sha256(Path(DEVSET2.__file__)) == MANIFEST["file_sha256"]
-    assert len({t["lang"] for t in TASKS}) >= 2
-    assert {t["lang"]: t["check"] for t in TASKS} == {r.lang: k for k, r in e2e1.RUNNERS.items()}
+    assert MANIFEST["version"] == 2 and MANIFEST["languages"] == dict(sorted(
+        (lang, sum(t["lang"] == lang for t in TASKS)) for lang in {t["lang"] for t in TASKS}))
+    assert len(TASKS) >= 50 and {t["lang"]: t["check"] for t in TASKS} == {r.lang: k for k, r in e2e1.RUNNERS.items()}
+    shared = json.loads(Path(DEVSET2.__file__).read_text())["shared"]  # a file many tasks ship: stored once
+    assert all(len(text) > 10_000 for text in shared.values())
     for t in TASKS:
-        assert set(t["editable"]) <= set(t["files"]) and set(t["solution"]) <= set(t["editable"])
+        assert set(t["editable"]) <= set(t["files"]) and set(t["solution"]) & set(t["editable"])
+        assert not set(t["solution"]) & (set(t["files"]) - set(t["editable"]))  # a reference may add a file (Java)
         assert t["hidden"] and not set(t["hidden"]) & set(t["files"])
         assert t["prompt"].endswith("\n\nWrite your solution in " + " and ".join(t["editable"]) + ".")
         for text in [*t["files"].values(), t["prompt"]]:  # neither a hidden test nor the reference is shown
@@ -200,6 +409,9 @@ def test_the_set_shares_no_exercise_with_the_held_out_set_or_e2e2():
     assert DEVSET2.SUITE_SHA256 not in (e2e1.HELDOUT_SHA256, e2e1.e2e2_tasks().SUITE_SHA256)
     dropped = {(d["lang"], d["name"]) for d in MANIFEST["dropped"]}  # every exercise of a kept language: accounted for
     assert not names & {n for _, n in dropped if n in HELDOUT_NAMES} and len(dropped) == len(MANIFEST["dropped"])
+    assert all(d["reason"] for d in MANIFEST["dropped"])
+    kept = {(t["lang"], t["name"]) for t in TASKS}  # one language per exercise: the others are dropped with the reason
+    assert not kept & dropped and len(names) == len(TASKS)
 
 
 def test_the_set_is_hidden_from_every_box():
@@ -254,9 +466,12 @@ def test_the_other_sets_are_as_they_were():
     assert not any(x in " ".join(flags) for x in ("Bash(go", "Bash(cargo")) and e2e1.variant_env(("run", "short")) == {}
 
 
-TOOLS = {"go": needs("go"), "rust": needs("cargo")}
+WHOLE_SET = pytest.mark.skipif(os.environ.get("CARTHAGE_TEST_DEVSET2_SET") != "1",
+                               reason="every task of the set, minutes of CPU: "
+                                      "CARTHAGE_TEST_DEVSET2_SET=1, once per queue")
 
 
+@WHOLE_SET
 @pytest.mark.parametrize("task", [pytest.param(t, marks=TOOLS[t["lang"]], id=t["name"]) for t in TASKS])
 def test_hidden_tests_fail_on_the_stub_and_pass_on_the_reference(task, tmp_path):
     repo = tmp_path / "repo"
@@ -272,7 +487,7 @@ def test_hidden_tests_fail_on_the_stub_and_pass_on_the_reference(task, tmp_path)
 def test_the_cli_offers_the_suite_and_the_committed_files_name_no_local_path():
     r = subprocess.run(["python3", str(E2E1_PY), "run", "--help"], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and re.search(r"--suite \{[\w,]*devset2[\w,]*\}", r.stdout), r.stdout + r.stderr
-    for p in [*DIR.iterdir(), Path(__file__)]:
-        if p.is_file():
+    for p in [*DIR.rglob("*"), Path(__file__)]:
+        if p.is_file() and "__pycache__" not in p.parts:
             text = p.read_text()
             assert str(Path.home()) not in text and "/var" + "/tmp/" not in text, p.name

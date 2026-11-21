@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
 import hashlib
 import importlib.util
 import json
@@ -509,25 +510,74 @@ def heldout_tasks() -> Any:
 
 
 # The second development set (N5 G744 b, research/n5/results/n37/devset2/README.md): public tasks in other languages,
-# disjoint from E2E-2 and from the held-out set, free to develop and diagnose on. The held-out set's shape plus `lang`
+# for development (transcripts may be read, rules may be diagnosed on it). A task has the held-out fields plus `lang`
 # and `check`: the key of the RUNNERS entry that runs its hidden tests (lang_runners.py; a name, never a command).
 # Data from outside, pinned the same way: by DEVSET2_SHA256 here, over every field.
 DEVSET2_TASKS = ROOT / "research/n5/results/n37/devset2/devset2_tasks.json"
 DEVSET2_FIELDS = (*HELDOUT_FIELDS, "lang", "check")
-DEVSET2_SHA256 = "483aafde523ae8e436ff3617d128615aa7cfead2d144bd84b877c0f428e17b61"
+DEVSET2_SHA256 = "fe523fd8ae6de0fa4933f3ebf0353ce6a0b2da387a66c4ef424aa66922a6fac0"
 LANG = beside("lang_runners")
 RUNNERS = LANG.RUNNERS
+# Version 2 (N5 G751 a): the offline dependency directory of the runners that need one (jest and babel, Gradle and
+# the JUnit / AssertJ jars, the vendored crates), prepared once by devset2/prepare_deps.py and never fetched by a
+# run. Downloaded code: it is only ever read inside a box, bound read-only at LANG.DEPS_AT. Pinned by
+# DEVSET2_DEPS_SHA256, over every file of the parts the runners name (LANG.DEPS); the `cache` directory beside them
+# (warm_cache) is the harness's own build output and is not part of the digest.
+DEVSET2_DEPS = Path(os.environ.get("CARTHAGE_DEVSET2_DEPS", "/models/carthage-archive/devset2_deps"))
+DEVSET2_DEPS_SHA256 = "25e4fb1c1423d53b9f6cd4165ad936fc0903da411acbd01ecfc56d9e4d49c221"
+TASK_AT = "/tmp/task"  # a scored copy is at TASK_AT/<task name> in its box (a C++ exercise is named by its directory)
+
+
+def tree_sha256(root: Path) -> str:
+    """The digest of a directory: every entry's path, kind, executable bit and bytes (a link: its target), sorted."""
+    h = hashlib.sha256()
+    for here, dirs, files in os.walk(root):
+        dirs.sort()
+        for name in sorted([*dirs, *files]):
+            p = Path(here) / name
+            rel, mode = p.relative_to(root).as_posix(), os.lstat(p).st_mode
+            if stat.S_ISLNK(mode):
+                h.update(f"L {rel} {os.readlink(p)}\n".encode())
+            elif stat.S_ISDIR(mode):
+                h.update(f"D {rel}\n".encode())
+            else:
+                h.update(f"F {rel} {int(bool(mode & 0o111))} {file_sha256(p)}\n".encode())
+    return h.hexdigest()
+
+
+def deps_sha256(root: Path) -> tuple[str, dict[str, str]]:
+    """(the dependency directory's digest, the digest of each pinned part; a missing part is 'missing')."""
+    parts = {d: tree_sha256(root / d) if (root / d).is_dir() else "missing" for d in LANG.DEPS}
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest(), parts
+
+
+@functools.lru_cache(maxsize=None)
+def devset2_deps() -> Path:
+    """The offline dependency directory, checked once per process against its pin: a run with other packages than
+    the validated ones is refused."""
+    sha, parts = deps_sha256(DEVSET2_DEPS)
+    if sha != DEVSET2_DEPS_SHA256:
+        raise SystemExit(f"{DEVSET2_DEPS}: not the pinned dependency directory of the second development set (it "
+                         f"hashes to {sha}, pinned at {DEVSET2_DEPS_SHA256}; parts: {parts}). Prepare it with "
+                         "research/n5/results/n37/devset2/prepare_deps.py or point CARTHAGE_DEVSET2_DEPS at it")
+    return DEVSET2_DEPS
 
 
 def devset2_tasks() -> Any:
-    """The second development set, with the names a task set module gives (TASKS, SUITE_SHA256, CONTINUITY)."""
-    tasks = json.loads(DEVSET2_TASKS.read_text())["tasks"]
+    """The second development set, loaded as data (never imported), with the names a task set module gives. A file
+    that several tasks ship with the same bytes (C++: the test framework's header) is stored once, under `shared`;
+    the digest is over the tasks with every file's text in place."""
+    data = json.loads(DEVSET2_TASKS.read_text())
+    tasks, shared = data["tasks"], data.get("shared", {})
     for t in tasks:
         if set(t) != set(DEVSET2_FIELDS):
             raise SystemExit(f"{DEVSET2_TASKS.name}: task {t.get('name')!r}: its fields are not exactly "
                              f"{', '.join(DEVSET2_FIELDS)}")
         if t["check"] not in RUNNERS or RUNNERS[t["check"]].lang != t["lang"]:
             raise SystemExit(f"{DEVSET2_TASKS.name}: task {t['name']!r}: no runner {t['check']!r} for {t['lang']!r}")
+        if isinstance(t["files"], dict):
+            t["files"] = {name: shared.get(text.get("shared"), text) if isinstance(text, dict) else text
+                          for name, text in t["files"].items()}
     sha = heldout_sha256(tasks, DEVSET2_FIELDS)
     if sha != DEVSET2_SHA256:
         raise SystemExit(f"{DEVSET2_TASKS.name}: not the pinned set (its tasks hash to {sha}, pinned at "
@@ -775,9 +825,10 @@ def exposed(binds: list[list[str]], protected: list[Path]) -> list[str]:
 
 def box(rw: list[Path], ro: tuple[Path, ...] | list[Path] = (), at: Binds = ()) -> list[str]:
     """A bubblewrap prefix for code the model wrote or chose: the host is read-only, /home, /run, /tmp and /var are
-    empty in-memory mounts private to the command (so the host's pathname sockets there are out of reach too), the PID and network namespaces are its own (no host service, loopback
-    included). rw / ro: the only host paths bound back writable / readable over the hidden ones; at: binds at another
-    path in the box (mode, host path, path in the box). A mount list that shows a PROTECTED path is refused."""
+    empty in-memory mounts private to the command (so the host's pathname sockets there are out of reach too), the PID
+    and network namespaces are its own (no host service, loopback included). rw / ro: the only host paths bound back
+    writable / readable over the hidden ones; at: binds at another path in the box (mode, host path, path in the box).
+    A mount list that shows a PROTECTED path is refused."""
     binds = mounts(rw, ro, at)
     bad = exposed(binds, PROTECTED)
     if bad:
@@ -846,37 +897,83 @@ def place(dest: Path, name: str, data: bytes) -> None:
 
 
 RUNNER_ENV = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp", "LANG": "C.UTF-8"}  # claude_env's PATH
+TASK_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
+
+
+def fresh(*dirs: Path) -> None:
+    """Remove what an earlier score left at the harness's own directories beside a tree (a link is never followed)."""
+    for d in dirs:
+        if d.is_dir() and not d.is_symlink():
+            shutil.rmtree(d)
+        elif d.is_symlink() or d.exists():
+            d.unlink()
+
+
+def warm_cache(check: str) -> Path:
+    """The harness's build cache for a runner that has one (N5 G751 b; Go: the standard library, compiled once
+    instead of in every check, 13-20 s -> under 1 s measured): filled by the runner's `warm` command in a box of its
+    own, with the runner's environment, and kept under DEVSET2_DEPS/cache by toolchain version. No agent's code ever
+    runs with it writable: check_runner gives each check a private copy, and the agent's box sees it read-only like
+    the rest of the host (its own cache is in its HOME)."""
+    runner = RUNNERS[check]
+    tool = subprocess.run([runner.warm[0], "version"], capture_output=True, text=True, check=True).stdout
+    final = DEVSET2_DEPS / "cache" / f"{check}-{hashlib.sha256(tool.encode()).hexdigest()[:16]}"
+    if final.is_dir():
+        return final
+    final.parent.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=final.name + ".", dir=final.parent))
+    try:
+        subprocess.run([*box([], at=[("rw", tmp, runner.cache)]), "--chdir", "/tmp", *runner.warm], check=True,
+                       capture_output=True, stdin=subprocess.DEVNULL, env={**RUNNER_ENV, **runner.env})
+        (tmp / "TOOLCHAIN").write_text(tool)
+        os.chmod(tmp, 0o755)
+        os.rename(tmp, final)  # atomic: a second process that warmed it first wins, and this copy is removed
+    except OSError:
+        if not final.is_dir():
+            raise
+    finally:
+        fresh(tmp)
+    return final
 
 
 def check_runner(task: dict, repo: Path) -> tuple[bool, str]:
     """Success of a task that names a runner (`check`, a key of RUNNERS; anything else is refused): the runner's test
     command on the task's hidden test files, in the box (no network, the host read-only, its caches under the box's
-    own /tmp), within HIDDEN_TIMEOUT_S. As in check_hidden nothing is written into the agent's tree: the run is in a
-    fresh copy, <repo>.hidden, without what the runner drops (the agent's own tests, build output and build scripts),
-    with the shipped files that are not editable targets as shipped (restored) and the hidden tests written last.
-    Passed: the command exits 0, every test the hidden files define ran (at least one), and none did not pass."""
+    own /tmp, the pinned dependency directory read-only at LANG.DEPS_AT), within HIDDEN_TIMEOUT_S. As in check_hidden
+    nothing is written into the agent's tree: the run is in a fresh copy, <repo>.hidden, without what the runner
+    drops (the agent's own tests, build output, build scripts and tool configuration), with the shipped files that
+    are not editable targets as shipped (restored) and the hidden tests written last, as the runner scores them
+    (`scored`). The copy is at TASK_AT/<task name> in the box. Passed: the command exits 0, every test the hidden
+    files define ran (at least one), and none did not pass."""
     runner = RUNNERS.get(task["check"])
     if runner is None:
         raise SystemExit(f"task {task['name']!r}: unknown runner {task['check']!r} (known: {sorted(RUNNERS)})")
+    if not TASK_NAME.fullmatch(task["name"]):
+        raise SystemExit(f"task {task['name']!r}: not a name a directory of the box can take")
     bad = exposed(mounts([repo]), PROTECTED)
     if bad:
         raise SystemExit("box: refused, it would show what the agent must not see: " + "; ".join(bad))
-    run_dir = repo.with_name(repo.name + ".hidden")
-    if run_dir.is_dir() and not run_dir.is_symlink():  # an earlier score of this tree
-        shutil.rmtree(run_dir)
-    elif run_dir.is_symlink() or run_dir.exists():
-        run_dir.unlink()
+    run_dir, cache = repo.with_name(repo.name + ".hidden"), repo.with_name(repo.name + ".hidden.cache")
+    fresh(run_dir, cache)
     regular_copy(repo, run_dir, drop=runner.drop)
     for name in restored(task):
         place(run_dir, name, task["files"][name].encode())
     for name, text in task["hidden"].items():
-        place(run_dir, name, text.encode())
+        place(run_dir, name, runner.scored(text).encode())
+    at = [("rw", run_dir, f"{TASK_AT}/{task['name']}")]
+    if runner.deps:
+        at.append(("ro", devset2_deps(), LANG.DEPS_AT))
     try:
-        r = subprocess.run([*box([run_dir]), *runner.argv(sorted(task["hidden"]))], cwd=run_dir, capture_output=True,
-                           text=True, errors="replace", stdin=subprocess.DEVNULL, timeout=HIDDEN_TIMEOUT_S,
-                           env={**RUNNER_ENV, **runner.env})
+        if runner.warm:
+            shutil.copytree(warm_cache(task["check"]), cache)
+            at.append(("rw", cache, runner.cache))
+        r = subprocess.run([*box([], at=at), "--chdir", at[0][2], *runner.argv(sorted(task["hidden"]))], cwd=run_dir,
+                           capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL,
+                           timeout=HIDDEN_TIMEOUT_S, env={**RUNNER_ENV, **runner.env})
     except subprocess.TimeoutExpired:
         return False, f"{HIDDEN_TIMED_OUT} {HIDDEN_TIMEOUT_S} s"
+    finally:
+        fresh(cache)
     want, (ran, bad_n) = runner.want(task["hidden"], r.stdout), runner.counts(r.stdout)
     if r.returncode != 0 and (ran, bad_n) == (want, 0):
         return False, f"hidden tests: the run did not finish (rc {r.returncode})"
@@ -908,11 +1005,7 @@ def check_hidden(task: dict, repo: Path) -> tuple[bool, str]:
     if bad:
         raise SystemExit("box: refused, it would show what the agent must not see: " + "; ".join(bad))
     run_dir, tests_dir = repo.with_name(repo.name + ".hidden"), repo.with_name(repo.name + ".hidden.tests")
-    for d in (run_dir, tests_dir):  # an earlier score of this tree (the harness's own directories)
-        if d.is_dir() and not d.is_symlink():
-            shutil.rmtree(d)
-        elif d.is_symlink() or d.exists():
-            d.unlink()
+    fresh(run_dir, tests_dir)  # an earlier score of this tree (the harness's own directories)
     regular_copy(repo, run_dir, drop=lambda rel: Path(rel).name.startswith("test_hidden_"))
     for name in restored(task):  # the support files as shipped, in the copy only
         place(run_dir, name, task["files"][name].encode())
@@ -1555,7 +1648,7 @@ CLAUSES = ("Before you edit any file, list every rule that the task statement an
 LESSONS_FILE = ROOT / "research/n5/results/n37/lessons/lessons.md"
 LESSONS = LESSONS_FILE.read_text().strip()
 # 'build' (N5 G744 b): what 'run' is for Python, for the languages of RUNNERS: the agent may run their tool itself
-# (go, cargo), offline (AGENT_ENV). No text.
+# (AGENT_ALLOWED), offline (AGENT_ENV), with the offline dependency directory in its box (sandbox_cmd). No text.
 VARIANT_ENV = {"nohdr": {"CLAUDE_CODE_ATTRIBUTION_HEADER": "0"}, "build": LANG.AGENT_ENV}
 VARIANTS = {"run": ["Bash(python3:*)", "Bash(python:*)"], "build": LANG.AGENT_ALLOWED, "terse": TERSE, "short": None,
             "open": OPEN, "edits": EDITS, "check": CHECK, "free": None, "verify": VERIFY, "hint": HINT,
@@ -1696,13 +1789,15 @@ def claude_cmd(claude: str, prompt: str, strace_log: Path, variant: tuple[str, .
 
 
 def sandbox_cmd(repo: Path, home: Path, strace_log: Path, claude: str, port: int, sock: Path,
-                short: bool = False, read_only: bool = False) -> list[str]:
+                short: bool = False, read_only: bool = False, build: bool = False) -> list[str]:
     """The agent's box (G372, Codex r1-r4): its tools execute code (pytest, python3 with 'run'). Writable: its HOME,
     this task's repository and its strace log, nothing else (not the other tasks' repositories). The one route out of
     its network namespace is net_relay.py: 127.0.0.1:port inside -> the Unix socket in sock (a short path: sun_path
     holds 108 bytes) -> the harness's proxy. short: the repository is bound at SHORT only, and the agent starts there.
     read_only: the repository is bound read-only (N5 G622 b: a turn that must not edit, such as the search loop's plan
-    turn); its HOME and its strace log stay writable."""
+    turn); its HOME and its strace log stay writable. build (the `build` variant): the offline dependency directory,
+    when there is one, is bound read-only at LANG.DEPS_AT, where the variant's environment points the tools, and
+    cargo's registry configuration is put in the agent's HOME."""
     if short and (Path(*repo.resolve().parts[:2]) not in HIDDEN or repo.resolve().is_relative_to(home.resolve())
                   or any(p.resolve().is_relative_to(SHORT) for p in (repo, home, strace_log))):
         # the read-only host bind, or the home bind, would still show it under its long path; SHORT would cover the rest
@@ -1712,6 +1807,13 @@ def sandbox_cmd(repo: Path, home: Path, strace_log: Path, claude: str, port: int
     strace_log.touch()
     mode = "ro" if read_only else "rw"
     at: list[tuple[str, Path, str]] = [(mode, repo, SHORT)] if short else []
+    if build and DEVSET2_DEPS.is_dir():
+        deps = devset2_deps()  # the agent's tools run only the pinned packages, as the scorer does
+        at.append(("ro", deps, LANG.DEPS_AT))
+        src, dest = deps / LANG.AGENT_CARGO[0], home / LANG.AGENT_CARGO[1]
+        if src.is_file() and not dest.exists():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dest)
     plain = not short and not read_only
     rw = [home, repo, strace_log] if plain else [home, strace_log]
     ro = [Path(claude), relay, *([repo] if read_only and not short else [])]
@@ -1739,7 +1841,7 @@ def run_task(name: str, prompt: str, repo: Path, work: Path, env: dict, claude: 
     strace_log = work / f"strace_{name}.log"
     t0 = time.monotonic()
     boxed = sandbox_cmd(repo, Path(env["HOME"]), strace_log, claude, proxy.port, sock, "short" in variant,
-                        read_only=read_only)
+                        read_only=read_only, build="build" in variant)
     p = subprocess.Popen(boxed + claude_cmd(claude, prompt, strace_log, variant, read_only), cwd=repo,
                          env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          start_new_session=True)  # no stdin: claude -p otherwise waits 3 s for piped input (G377)
@@ -1889,8 +1991,13 @@ def main() -> None:
     a.work.mkdir(parents=True)
     work, repo, home = a.work.resolve(), a.work.resolve() / "repo", a.work.resolve() / "home"
     suite = SUITES[a.suite]() if a.suite in SUITES else None
+    if a.suite == "devset2":
+        devset2_deps()  # refused before anything runs when the dependency directory is not the pinned one
     # (name, prompt, its repository, the E2E-2 task or None)
-    plan = [(t["name"], t["prompt"], work / f"repo_{t['name']}", t) for t in suite.TASKS] if suite else \
+    # a task with a runner: its repository is a directory of the task's name (a C++ exercise's CMakeLists.txt names
+    # the exercise after its directory, so the agent's own build needs it; with `short` the name is SHORT's, G751)
+    plan = [(t["name"], t["prompt"], work / f"repo_{t['name']}" / (t["name"] if "check" in t else ""), t)
+            for t in suite.TASKS] if suite else \
         [(n, p, repo, None) for n, p in TASKS]
     if a.tasks:
         unknown = set(a.tasks.split(",")) - {n for n, *_ in plan}

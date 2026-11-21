@@ -1,36 +1,81 @@
 {
- "format": "carthage-devset2-manifest/1",
+ "format": "carthage-devset2-manifest/2",
+ "version": 2,
  "source": {
   "url": "https://github.com/Aider-AI/polyglot-benchmark",
   "commit": "7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f",
   "paths": [
-   "rust/exercises/practice",
-   "go/exercises/practice"
+   "cpp/exercises/practice",
+   "go/exercises/practice",
+   "java/exercises/practice",
+   "javascript/exercises/practice",
+   "rust/exercises/practice"
   ],
   "fetched": "2026-11-21, shallow sparse clone (python/ excluded)",
-  "licence": "MIT (exercism/go and exercism/rust, the upstream tracks). The polyglot-benchmark repository has no licence file at this commit; its README attributes all content to Exercism's tracks and defers to their licences."
+  "licence": "MIT (exercism/cpp, go, java, javascript and rust, the upstream tracks). The polyglot-benchmark repository has no licence file at this commit; its README attributes all content to Exercism's tracks and defers to their licences."
  },
  "conversion": {
   "prompt": "the exercise's .docs/introduction.md, instructions.md and instructions.append.md (those present, in that order; hints.md left out), joined by a blank line, unedited, then the line 'Write your solution in <files.solution, joined by and>.'",
-  "files": "every regular file outside the dot directories that is not hidden",
+  "files": "every regular file outside the dot directories that is not hidden (Java: without the Gradle wrapper, gradlew, gradlew.bat and gradle/)",
   "editable": ".meta/config.json files.solution",
-  "hidden": "go: every top-level *_test.go; rust: tests/*; unedited",
-  "solution": ".meta/config.json files.example, each under the solution file of the same suffix",
-  "duplicates": "an exercise in several kept languages is kept once, in the first of ['rust', 'go'] that validates it"
+  "hidden": "cpp: the top-level *_test.cpp; go: every *_test.go; java: src/test/**; javascript: *.spec.js; rust: tests/*; unedited (the runner's switch for the tests upstream ships disabled is applied in the scored copy only)",
+  "solution": ".meta/config.json files.example, each under the solution file of the same suffix (java: .meta/src/reference/java/<path> under src/main/java/<path>; rust: .meta/Cargo-example.toml, when there is one, as Cargo.toml)",
+  "duplicates": "one language per exercise, by build_devset2.assign over the validation results: exercises with the fewest validated languages first (then by name), each to the language with the fewest tasks so far, a tie to the first of ['cpp', 'go', 'java', 'javascript', 'rust']; ['cpp'] only when no other language validates the exercise (its stubs declare no function)"
  },
- "validation": "e2e1.check_hidden -> check_runner (bwrap box, own network namespace, lang_runners.RUNNERS), twice with identical results: every kept stub fails its hidden tests, every kept reference passes them",
+ "validation": "e2e1.check_hidden -> check_runner (bwrap box, own network namespace, lang_runners.RUNNERS), twice with identical results, every candidate in every language: every kept stub fails its hidden tests, every kept reference passes them",
+ "validation_wall_s": 3032,
+ "validation_jobs": 2,
+ "candidates_validated": 98,
  "toolchains": {
   "go": "go version go1.26.5 (Red Hat 1.26.5-1.el10_2) linux/amd64",
   "cargo": "cargo 1.92.0 (344c4567c 2025-10-21) (Red Hat 1.92.0-1.el10)",
-  "rustc": "rustc 1.92.0 (ded5c06cf 2025-12-08) (Red Hat 1.92.0-1.el10)"
+  "rustc": "rustc 1.92.0 (ded5c06cf 2025-12-08) (Red Hat 1.92.0-1.el10)",
+  "node": "v22.23.4",
+  "java": "openjdk 21.0.12 2026-07-21 LTS",
+  "cmake": "cmake version 3.31.8",
+  "make": "GNU Make 4.4.1",
+  "c++": "c++ (GCC) 14.3.1 20251022 (Red Hat 14.3.1-4)",
+  "boost": "boost-devel-1.83.0-8.el10.x86_64"
  },
- "suite_sha256": "483aafde523ae8e436ff3617d128615aa7cfead2d144bd84b877c0f428e17b61",
- "suite_sha256_rule": "sha256 of json.dumps([{name, prompt, files, hidden, solution, editable, lang, check} per task], sort_keys=True): e2e1.heldout_sha256(tasks, e2e1.DEVSET2_FIELDS), checked against the constant e2e1.DEVSET2_SHA256",
- "file_sha256": "0cc4df06cbf91a2be468fbc99303f5d6b43edd8404ed24b33764e3ccf8ac9007",
- "tasks_per_language": {
-  "rust": 12,
-  "go": 11
+ "deps": {
+  "sha256": "25e4fb1c1423d53b9f6cd4165ad936fc0903da411acbd01ecfc56d9e4d49c221",
+  "parts": {
+   "cargo": "ebdb8c35d81f55deead79c617fff54191f312b6e44ff347913dd80da3b143927",
+   "gradle-8.7": "9ccad2b25210b07b4737c7d9ad966871d598467973999f748e3b5167aa083d97",
+   "gradle-ro": "655aa426e52e97df068265e7578a0efaedeed127081c6ecd0f09c48852642485",
+   "js": "194dd0fbf706ebaff6d75599f557db2fd91e59f319b44739a4516da32df1e214"
+  },
+  "recipe": "prepare_deps.py, deps_recipe/",
+  "recipe_sha256": {
+   "Cargo.lock": "17228160200157cb3d3ff2dd09a192ba58c26d44eb9fd56fd0761495f085c805",
+   "Cargo.toml": "ec73bbfdafd4d573c83a14dfd32a1c2beedb07d84007233bc3f705f68b0ed9b2",
+   "build.gradle": "69c176e8be10dc9f0c1e8f476ba3e3c862e5174ad0e62b5ca1c66222356b76d5",
+   "package-lock.json": "9e69fd164c33884accfc68371e4cb41c3ee3e7ff744e8afab3ddbc2d174d63cd",
+   "package.json": "3dede0e24bc31e4dc82aa9a9ff7dd041ca1264d252d8ca80f68828aa34e2f70f"
+  },
+  "rule": "e2e1.deps_sha256: sha256 over the digests of the parts, each the digest of every entry's path, kind, executable bit and bytes; checked against the constant e2e1.DEVSET2_DEPS_SHA256"
  },
+ "suite_sha256": "fe523fd8ae6de0fa4933f3ebf0353ce6a0b2da387a66c4ef424aa66922a6fac0",
+ "suite_sha256_rule": "sha256 of json.dumps([{name, prompt, files, hidden, solution, editable, lang, check} per task], sort_keys=True), every shared file's text in place: e2e1.heldout_sha256(tasks, e2e1.DEVSET2_FIELDS), checked against the constant e2e1.DEVSET2_SHA256",
+ "file_sha256": "57795953dc74e90e7e142706af15a45be7448097bb64f25b89527c57a984d783",
+ "languages": {
+  "cpp": 9,
+  "go": 12,
+  "java": 13,
+  "javascript": 13,
+  "rust": 13
+ },
+ "api_only_in_hidden_tests": [
+  "allergies",
+  "binary-search-tree",
+  "clock",
+  "diamond",
+  "knapsack",
+  "linked-list",
+  "perfect-numbers",
+  "spiral-matrix",
+  "yacht"
+ ],
  "tasks": [
   {
    "name": "accumulate",
@@ -51,6 +96,24 @@
    "reference_result": "hidden tests: 10 of 10 ran, 0 not passed"
   },
   {
+   "name": "all-your-base",
+   "lang": "java",
+   "check": "gradle-test",
+   "sha256": "838eb687b1335fcc9d93d8fa84eb346ba7aa87682b718eba63679e8f58e4910e",
+   "solution_sha256": "2fb4d4b6eb278dfe80ac52b3a9145de25829e9d584d33ec856a1e8eaa490ee1d",
+   "stub_result": "hidden tests: 20 of 20 ran, 20 not passed",
+   "reference_result": "hidden tests: 20 of 20 ran, 0 not passed"
+  },
+  {
+   "name": "allergies",
+   "lang": "cpp",
+   "check": "cmake-test",
+   "sha256": "b2f00779440f466743071a80b8d234f52e2eb13597d1076123262cfbb5f52fde",
+   "solution_sha256": "866f38ec9ea609ea016b5a2de6d74ab0c4d5b3b40b2312c1324940fc316bff50",
+   "stub_result": "hidden tests: 0 of 50 ran, 0 not passed",
+   "reference_result": "hidden tests: 50 of 50 ran, 0 not passed"
+  },
+  {
    "name": "alphametics",
    "lang": "go",
    "check": "go-test",
@@ -60,6 +123,69 @@
    "reference_result": "hidden tests: 1 of 1 ran, 0 not passed"
   },
   {
+   "name": "bank-account",
+   "lang": "java",
+   "check": "gradle-test",
+   "sha256": "7623e134b9c2f8ae7b4a68a25dd4b5c508b3506be65e70d9bee6e5c5668beb57",
+   "solution_sha256": "7927616bd2405eccb8fd5c73f935cce9d239a4ced9ec29a44562c7a254bb9a21",
+   "stub_result": "hidden tests: 17 of 17 ran, 17 not passed",
+   "reference_result": "hidden tests: 17 of 17 ran, 0 not passed"
+  },
+  {
+   "name": "binary",
+   "lang": "javascript",
+   "check": "jest-test",
+   "sha256": "923157e516720c73d345d530b4c344253c8d6a34d2d501a2b95671c7d000d1b7",
+   "solution_sha256": "70afb85e4ee211707683b699b83fdcc4d2775bee043cb99cba6ccdc7b0e859a8",
+   "stub_result": "hidden tests: 10 of 10 ran, 10 not passed",
+   "reference_result": "hidden tests: 10 of 10 ran, 0 not passed"
+  },
+  {
+   "name": "binary-search-tree",
+   "lang": "cpp",
+   "check": "cmake-test",
+   "sha256": "ea35f9f9fec7fbba104e1511ec8fb2834a985c5ecadbcd954fa658e5ea2cadad",
+   "solution_sha256": "3aaccd8ab7fccdb8f46d482d84b778a1e51111454aeaf7e57de60ddeb4c55d01",
+   "stub_result": "hidden tests: 0 of 12 ran, 0 not passed",
+   "reference_result": "hidden tests: 12 of 12 ran, 0 not passed"
+  },
+  {
+   "name": "change",
+   "lang": "java",
+   "check": "gradle-test",
+   "sha256": "1213a6259d6dbcd08e372c5a33925407747c2504219901e2d6486846fc3a0b7f",
+   "solution_sha256": "4b694b02e9fb1fe7828a22b1f652b389000ace59e432fea4653dcb5bf9c2a613",
+   "stub_result": "hidden tests: 13 of 13 ran, 13 not passed",
+   "reference_result": "hidden tests: 13 of 13 ran, 0 not passed"
+  },
+  {
+   "name": "circular-buffer",
+   "lang": "java",
+   "check": "gradle-test",
+   "sha256": "b0c1c68e7bd24db53860bb901c6ad2e74de4ed57bd966d4c7ddc3b6548deed44",
+   "solution_sha256": "d8c2bca0b7c547636fa1248bf7a819a197ad7dc3892ae5510d768e80f3611a23",
+   "stub_result": "hidden tests: 14 of 14 ran, 14 not passed",
+   "reference_result": "hidden tests: 14 of 14 ran, 0 not passed"
+  },
+  {
+   "name": "clock",
+   "lang": "cpp",
+   "check": "cmake-test",
+   "sha256": "f3b3560c81ead6e9050794faf67d0a1abb0bb98b5f895515aff0a0c9e4b58d83",
+   "solution_sha256": "345450315d2fe7eebf8340a29e486d2c68cc8e8e2349f7a896f239da6291b788",
+   "stub_result": "hidden tests: 0 of 3 ran, 0 not passed",
+   "reference_result": "hidden tests: 3 of 3 ran, 0 not passed"
+  },
+  {
+   "name": "complex-numbers",
+   "lang": "javascript",
+   "check": "jest-test",
+   "sha256": "2fff12a33832c301f8ed364a217d640c0f2b6e9c2adcf90ad71c06c258218bcd",
+   "solution_sha256": "6a164f17fcf098ab046c6cd12a0bd17a3943e95441c20ce9a99dabf05d6b4227",
+   "stub_result": "hidden tests: 31 of 31 ran, 31 not passed",
+   "reference_result": "hidden tests: 31 of 31 ran, 0 not passed"
+  },
+  {
    "name": "crypto-square",
    "lang": "go",
    "check": "go-test",
@@ -67,6 +193,33 @@
    "solution_sha256": "fda13ad39afc39de33a04a26d667375b4eb79a8b2ca952fa3c49de44330b41a6",
    "stub_result": "hidden tests: 1 of 1 ran, 1 not passed",
    "reference_result": "hidden tests: 1 of 1 ran, 0 not passed"
+  },
+  {
+   "name": "custom-set",
+   "lang": "java",
+   "check": "gradle-test",
+   "sha256": "94e5dcb440b7350f3ad1c7977f5fc81fd2700d3b13866ae436b87280fe5fd7c2",
+   "solution_sha256": "ce33c594fb623edb523b7b876981e28e948322419a939583b9f8f06b59e5a378",
+   "stub_result": "hidden tests: 40 of 40 ran, 40 not passed",
+   "reference_result": "hidden tests: 40 of 40 ran, 0 not passed"
+  },
+  {
+   "name": "decimal",
+   "lang": "rust",
+   "check": "cargo-test",
+   "sha256": "46c1462d1cb0bcf375ba9fbd82449b732cf553b2da8041c3de4e7962ae4dd2bc",
+   "solution_sha256": "97fbfb6538b604a0f5090eaa63031fc8dde5105e8bce50b57b3c1c2bd3c93fd1",
+   "stub_result": "hidden tests: 0 of 44 ran, 0 not passed",
+   "reference_result": "hidden tests: 44 of 44 ran, 0 not passed"
+  },
+  {
+   "name": "diamond",
+   "lang": "cpp",
+   "check": "cmake-test",
+   "sha256": "88917fb34655602b40d28da4e7aa059abbfe49549edc03c48c67dd08a3cf9014",
+   "solution_sha256": "7f8e17d0516d8c7189b6a054f523ae228a816b726595c83c1357e0dfc5b1325f",
+   "stub_result": "hidden tests: 0 of 5 ran, 0 not passed",
+   "reference_result": "hidden tests: 5 of 5 ran, 0 not passed"
   },
   {
    "name": "dnd-character",
@@ -105,6 +258,33 @@
    "reference_result": "hidden tests: 7 of 7 ran, 0 not passed"
   },
   {
+   "name": "gigasecond",
+   "lang": "rust",
+   "check": "cargo-test",
+   "sha256": "58701cce01a098987720c02d19c8c8bc13180883f025c270b52f66bd21e7b5dd",
+   "solution_sha256": "411529df8333ce272126904347f2e089d8c4d9fdeb725ad9024e723d4de22681",
+   "stub_result": "hidden tests: 5 of 5 ran, 5 not passed",
+   "reference_result": "hidden tests: 5 of 5 ran, 0 not passed"
+  },
+  {
+   "name": "house",
+   "lang": "java",
+   "check": "gradle-test",
+   "sha256": "ded3d71b604fe2bd73341b73d5e21f7ad478b5c90f50111592c74aa7dba8b371",
+   "solution_sha256": "4eeee586b641596ca0ac6474c32015e842d3b1ef6d598895af10ff70154c7a38",
+   "stub_result": "hidden tests: 14 of 14 ran, 14 not passed",
+   "reference_result": "hidden tests: 14 of 14 ran, 0 not passed"
+  },
+  {
+   "name": "killer-sudoku-helper",
+   "lang": "javascript",
+   "check": "jest-test",
+   "sha256": "dfe91d33433f01b94328ed0a9c83dcc4fd4fc845d67b68833ce74b20c70a36f5",
+   "solution_sha256": "d400f7cc073077c029dec484939345db13ee77ea9a68190f2912913084c52bbd",
+   "stub_result": "hidden tests: 13 of 13 ran, 13 not passed",
+   "reference_result": "hidden tests: 13 of 13 ran, 0 not passed"
+  },
+  {
    "name": "kindergarten-garden",
    "lang": "go",
    "check": "go-test",
@@ -112,6 +292,24 @@
    "solution_sha256": "50cb008920ccabf6c0f64058f3edaea0cc4158728bdea8d86a40dbb61a00f37f",
    "stub_result": "hidden tests: 0 of 3 ran, 0 not passed",
    "reference_result": "hidden tests: 3 of 3 ran, 0 not passed"
+  },
+  {
+   "name": "knapsack",
+   "lang": "cpp",
+   "check": "cmake-test",
+   "sha256": "7b5928bb9de13504367d107c646b03302426a3797b2ad4550a00871819e25bf4",
+   "solution_sha256": "64fbe16ab456f6d50f286a86002983d014fb4882e6d04803d15bd9f6e90ad20b",
+   "stub_result": "hidden tests: 0 of 7 ran, 0 not passed",
+   "reference_result": "hidden tests: 7 of 7 ran, 0 not passed"
+  },
+  {
+   "name": "linked-list",
+   "lang": "cpp",
+   "check": "cmake-test",
+   "sha256": "2d76961cfc39c050b951212b23f54d08be3f72d620f853981dc6ce546c64f5d1",
+   "solution_sha256": "55946748ca0149eca0f617cf27a1ffeca7a7310e11c8fa4bb61a9fd4efde785c",
+   "stub_result": "hidden tests: 0 of 19 ran, 0 not passed",
+   "reference_result": "hidden tests: 19 of 19 ran, 0 not passed"
   },
   {
    "name": "luhn-from",
@@ -139,6 +337,24 @@
    "solution_sha256": "57d62cd5f92f8034a52db65c8964a0b19e34eba2cd4eeb49c81c96bf07be873d",
    "stub_result": "hidden tests: 0 of 4 ran, 0 not passed",
    "reference_result": "hidden tests: 4 of 4 ran, 0 not passed"
+  },
+  {
+   "name": "mazy-mice",
+   "lang": "java",
+   "check": "gradle-test",
+   "sha256": "d17cce2ece8900b78e770b6d873acab7ffba0188d2d0ab90996c29cc192fdeed",
+   "solution_sha256": "c2f123d278b9ecfc4ddc8e8aedb8280a17737cee7014de6268374357ef63dc86",
+   "stub_result": "hidden tests: 13 of 13 ran, 13 not passed",
+   "reference_result": "hidden tests: 13 of 13 ran, 0 not passed"
+  },
+  {
+   "name": "meetup",
+   "lang": "javascript",
+   "check": "jest-test",
+   "sha256": "dea9c9d82b4153f20af2c766ac842d2a82b396c695e3d32c944ba178a1dce6ce",
+   "solution_sha256": "bc0378a0259861e0de439e5239eeca0ffdb67a449a159fa37f3198fd1bee1058",
+   "stub_result": "hidden tests: 95 of 95 ran, 95 not passed",
+   "reference_result": "hidden tests: 95 of 95 ran, 0 not passed"
   },
   {
    "name": "nucleotide-codons",
@@ -169,12 +385,30 @@
   },
   {
    "name": "parallel-letter-frequency",
-   "lang": "rust",
-   "check": "cargo-test",
-   "sha256": "a0773723bec2bf3a08a4db76623e7a67d6fc5a21daf9c785871a4b09bf788e85",
-   "solution_sha256": "07e5ce9bfe598919f32ce4ec0a7ff657252c7c39b3860c3aad56f9cf934c5c3c",
-   "stub_result": "hidden tests: 10 of 10 ran, 10 not passed",
-   "reference_result": "hidden tests: 10 of 10 ran, 0 not passed"
+   "lang": "javascript",
+   "check": "jest-test",
+   "sha256": "21f3eab3694f0086dd4bd904c34fb6b69adc5cbb31cbcf0be4564758ce33f8e5",
+   "solution_sha256": "8ceccef52ab205a3a5d6817b3517619cc28c73503593943755e375d76069970e",
+   "stub_result": "hidden tests: 13 of 13 ran, 13 not passed",
+   "reference_result": "hidden tests: 13 of 13 ran, 0 not passed"
+  },
+  {
+   "name": "perfect-numbers",
+   "lang": "cpp",
+   "check": "cmake-test",
+   "sha256": "c1c919679f8060d71c48dd54ecab0ccce0e36f965c7220ecb1ece0e9f57b22a2",
+   "solution_sha256": "b15e97abab962f487d85a0b2aa7271dfd9f36aa8977589d7e5df966335029ce6",
+   "stub_result": "hidden tests: 0 of 13 ran, 0 not passed",
+   "reference_result": "hidden tests: 13 of 13 ran, 0 not passed"
+  },
+  {
+   "name": "promises",
+   "lang": "javascript",
+   "check": "jest-test",
+   "sha256": "9b8b9c5904f9cc2a7dcee70f12c717c12313a428058aaf9de9c73d660f7de21b",
+   "solution_sha256": "6e99a30fa0cf9565e1ce722ead32993c02805ce8b343c897bc266641ac164c1c",
+   "stub_result": "hidden tests: 0 of 27 ran, 0 not passed",
+   "reference_result": "hidden tests: 27 of 27 ran, 0 not passed"
   },
   {
    "name": "protein-translation",
@@ -186,6 +420,51 @@
    "reference_result": "hidden tests: 3 of 3 ran, 0 not passed"
   },
   {
+   "name": "pythagorean-triplet",
+   "lang": "java",
+   "check": "gradle-test",
+   "sha256": "9a6b78bc0b4f1bf06783b42a91ff212fa52d11af002ad29a8a7015af0edf9b55",
+   "solution_sha256": "a0cab4027de781d61c9f1987ffb36233955130f5d049c6b1056f6acbfcb4f1d9",
+   "stub_result": "hidden tests: 9 of 9 ran, 9 not passed",
+   "reference_result": "hidden tests: 9 of 9 ran, 0 not passed"
+  },
+  {
+   "name": "queen-attack",
+   "lang": "java",
+   "check": "gradle-test",
+   "sha256": "957a17ba15dc46ba4c788f0fc3e92b66edda8dd1d1354dee627e1ac66cbe271e",
+   "solution_sha256": "b3bedc7d7cff2474ceb7e4bfe1e2018096f34fff2c9a60cb303ee4047752b435",
+   "stub_result": "hidden tests: 15 of 15 ran, 15 not passed",
+   "reference_result": "hidden tests: 15 of 15 ran, 0 not passed"
+  },
+  {
+   "name": "rational-numbers",
+   "lang": "java",
+   "check": "gradle-test",
+   "sha256": "356cfd255a05ca6286414f669def5cf19cc892ea4efb6acb5c3d954a5bd8840f",
+   "solution_sha256": "11f5271928e4f92a039133beb4b134c2fd55d71fc617300d79f7a15ce474a046",
+   "stub_result": "hidden tests: 41 of 41 ran, 41 not passed",
+   "reference_result": "hidden tests: 41 of 41 ran, 0 not passed"
+  },
+  {
+   "name": "rectangles",
+   "lang": "javascript",
+   "check": "jest-test",
+   "sha256": "f3da86bfa4e29ce139039577380f34f5a470e922dd7e3bac2cf8f92237da8a64",
+   "solution_sha256": "a748c4048a02d27b01ab89bd0e1bce70d26b1da3c34821c0a9a1dcc8ed242fa2",
+   "stub_result": "hidden tests: 14 of 14 ran, 14 not passed",
+   "reference_result": "hidden tests: 14 of 14 ran, 0 not passed"
+  },
+  {
+   "name": "resistor-color-trio",
+   "lang": "javascript",
+   "check": "jest-test",
+   "sha256": "067795caeb4fdf4624cd16ceb7395ad4e6d84eb4825e11adf9c84e6fd86b2e4b",
+   "solution_sha256": "af24fd4f64f82473b0e158d79019e8bfe9bde8c3909115c19a5344e0c1a95146",
+   "stub_result": "hidden tests: 6 of 6 ran, 6 not passed",
+   "reference_result": "hidden tests: 6 of 6 ran, 0 not passed"
+  },
+  {
    "name": "robot-simulator",
    "lang": "go",
    "check": "go-test",
@@ -195,13 +474,67 @@
    "reference_result": "hidden tests: 11 of 11 ran, 0 not passed"
   },
   {
+   "name": "satellite",
+   "lang": "java",
+   "check": "gradle-test",
+   "sha256": "85b637d8e5e4350243dce912af1c2b529e2ee1b95a5717e323caba48e0e40ac7",
+   "solution_sha256": "ab2555cfeabe2bbc7ca06ed5d32754a2f77423cb7e481dd2ef53febf2ada1470",
+   "stub_result": "hidden tests: 9 of 9 ran, 6 not passed",
+   "reference_result": "hidden tests: 9 of 9 ran, 0 not passed"
+  },
+  {
    "name": "say",
+   "lang": "go",
+   "check": "go-test",
+   "sha256": "9b73f4b25c68b475d93a01193d89dfca0eace6a648b3d59d0ea431d863c92cb4",
+   "solution_sha256": "5fba0ddc3d5fa44cf1ef59422be6ed998b68651d5851d6c7afaf11d3949a3d8e",
+   "stub_result": "hidden tests: 1 of 1 ran, 1 not passed",
+   "reference_result": "hidden tests: 1 of 1 ran, 0 not passed"
+  },
+  {
+   "name": "series",
+   "lang": "java",
+   "check": "gradle-test",
+   "sha256": "4e89db9fe86b521c47d1d43746d31bedbfdcc4ee7748de80062a24e1528ae0fe",
+   "solution_sha256": "948e20b9101548b79658392de497313b980673314607fbae6facf46a57501a97",
+   "stub_result": "hidden tests: 11 of 11 ran, 11 not passed",
+   "reference_result": "hidden tests: 11 of 11 ran, 0 not passed"
+  },
+  {
+   "name": "simple-cipher",
    "lang": "rust",
    "check": "cargo-test",
-   "sha256": "743f3623d1591d6cb77cb4d1b0c4747859e2d0960a0cb3fbd4ce1d02a1839ed7",
-   "solution_sha256": "466ac399a5dee561d727fbb0b8a6931dbb0694c001de602c3ce89d6dd957881a",
-   "stub_result": "hidden tests: 19 of 19 ran, 19 not passed",
-   "reference_result": "hidden tests: 19 of 19 ran, 0 not passed"
+   "sha256": "bf13d078c0766446cf9fd935b7ffe2e42a1a34323167ccdf64aea0f4d750ef24",
+   "solution_sha256": "8602911414fd5e75c1ae9805a0e3198af9116acb993144df83f335405bd1fb37",
+   "stub_result": "hidden tests: 23 of 23 ran, 23 not passed",
+   "reference_result": "hidden tests: 23 of 23 ran, 0 not passed"
+  },
+  {
+   "name": "space-age",
+   "lang": "javascript",
+   "check": "jest-test",
+   "sha256": "793e19ab3e57fe2cec3f5543de7e96cfdcbda6a9abc7b26ccb5702cd893b849b",
+   "solution_sha256": "151694782fa7672d33c99a9b4737f897e13b703a087a73f151fac959302394c2",
+   "stub_result": "hidden tests: 8 of 8 ran, 8 not passed",
+   "reference_result": "hidden tests: 8 of 8 ran, 0 not passed"
+  },
+  {
+   "name": "spiral-matrix",
+   "lang": "cpp",
+   "check": "cmake-test",
+   "sha256": "0ecc47403b3cd6f807e3b9f3c845d0f3f94eb08661355ddbdb5efc55bba70f8e",
+   "solution_sha256": "5bc7ad284044358faa0c00f6bf2a9f73458d1d6b2bd6d860c0392f8aad8b9759",
+   "stub_result": "hidden tests: 0 of 6 ran, 0 not passed",
+   "reference_result": "hidden tests: 6 of 6 ran, 0 not passed"
+  },
+  {
+   "name": "state-of-tic-tac-toe",
+   "lang": "java",
+   "check": "gradle-test",
+   "sha256": "263df2e0845113da5d0c7dfb6c52fff9b6f9f9070c7d9eebafce5e656dc8aa99",
+   "solution_sha256": "4458736b473e61b6761bfb053bad412b5bc25e8f713e0a3f1a18d7cd0de07667",
+   "stub_result": "hidden tests: 27 of 27 ran, 27 not passed",
+   "reference_result": "hidden tests: 27 of 27 ran, 0 not passed"
   },
   {
    "name": "sublist",
@@ -211,6 +544,42 @@
    "solution_sha256": "cec508ef1fe3a9a296ab5f6642d63d9876baee84edb591b05f6f254e24d93fda",
    "stub_result": "hidden tests: 1 of 1 ran, 1 not passed",
    "reference_result": "hidden tests: 1 of 1 ran, 0 not passed"
+  },
+  {
+   "name": "sum-of-multiples",
+   "lang": "javascript",
+   "check": "jest-test",
+   "sha256": "27d2c57b6b2746aeaad5ea67928553b369bff6a50ae720f68488faf6506293d9",
+   "solution_sha256": "844a835e134a5b1efb81a5582f0e36069c6a5a3d13ae74f830dff3209978a5af",
+   "stub_result": "hidden tests: 16 of 16 ran, 16 not passed",
+   "reference_result": "hidden tests: 16 of 16 ran, 0 not passed"
+  },
+  {
+   "name": "tournament",
+   "lang": "javascript",
+   "check": "jest-test",
+   "sha256": "606e782fdb272d492e8fffa5de95d5fe969f6624b87a5700bd818864b70b06c9",
+   "solution_sha256": "969c50a12987de80a3df61a74c3cbcdd6d0718bd43c9bd12c57732cbb2a7360a",
+   "stub_result": "hidden tests: 12 of 12 ran, 12 not passed",
+   "reference_result": "hidden tests: 12 of 12 ran, 0 not passed"
+  },
+  {
+   "name": "triangle",
+   "lang": "javascript",
+   "check": "jest-test",
+   "sha256": "2bb7cd3d222517c7b32661c7d8083e619ddcce59690e6d7fd641d9d9113d9793",
+   "solution_sha256": "150f6c65e41f013aa9012c912dd934c56dd380bf2db000717784cced1bc7d762",
+   "stub_result": "hidden tests: 19 of 19 ran, 19 not passed",
+   "reference_result": "hidden tests: 19 of 19 ran, 0 not passed"
+  },
+  {
+   "name": "twelve-days",
+   "lang": "javascript",
+   "check": "jest-test",
+   "sha256": "7da0950998d46c18288b2c905f73152c39c7dc0f6a2e23b37f0aacc2d23df067",
+   "solution_sha256": "7c2bf34a2b68a927bca2e704bd9c7bc05053faf85d301cfb9a6e14ef9e8b9a01",
+   "stub_result": "hidden tests: 15 of 15 ran, 15 not passed",
+   "reference_result": "hidden tests: 15 of 15 ran, 0 not passed"
   },
   {
    "name": "word-count",
@@ -238,9 +607,129 @@
    "solution_sha256": "5d1d977ff9d8f3e7185a3e6264be45cdf4d6c55b8b4fc61eed63530095472410",
    "stub_result": "hidden tests: 0 of 109 ran, 0 not passed",
    "reference_result": "hidden tests: 77 of 77 ran, 0 not passed"
+  },
+  {
+   "name": "yacht",
+   "lang": "cpp",
+   "check": "cmake-test",
+   "sha256": "e2b0c51c01371fb438fa4e6c6752ce4a2fb9c9e1ac0fd733eeb5656560335683",
+   "solution_sha256": "33545c3973e56a88cfa96f097de70bc4dd4bfeb690630d4f13589e73c5e35e5b",
+   "stub_result": "hidden tests: 0 of 29 ran, 0 not passed",
+   "reference_result": "hidden tests: 29 of 29 ran, 0 not passed"
   }
  ],
  "dropped": [
+  {
+   "lang": "cpp",
+   "name": "all-your-base",
+   "reason": "the same exercise is kept in java",
+   "stub_result": "hidden tests: 0 of 17 ran, 0 not passed",
+   "reference_result": "hidden tests: 17 of 17 ran, 0 not passed"
+  },
+  {
+   "lang": "cpp",
+   "name": "bank-account",
+   "reason": "the same exercise is kept in java",
+   "stub_result": "hidden tests: 0 of 17 ran, 0 not passed",
+   "reference_result": "hidden tests: 17 of 17 ran, 0 not passed"
+  },
+  {
+   "lang": "cpp",
+   "name": "circular-buffer",
+   "reason": "the same exercise is kept in java",
+   "stub_result": "hidden tests: 0 of 16 ran, 0 not passed",
+   "reference_result": "hidden tests: 16 of 16 ran, 0 not passed"
+  },
+  {
+   "lang": "cpp",
+   "name": "complex-numbers",
+   "reason": "the same exercise is kept in javascript",
+   "stub_result": "hidden tests: 0 of 40 ran, 0 not passed",
+   "reference_result": "hidden tests: 40 of 40 ran, 0 not passed"
+  },
+  {
+   "lang": "cpp",
+   "name": "crypto-square",
+   "reason": "the same exercise is kept in go",
+   "stub_result": "hidden tests: 0 of 8 ran, 0 not passed",
+   "reference_result": "hidden tests: 8 of 8 ran, 0 not passed"
+  },
+  {
+   "lang": "cpp",
+   "name": "dnd-character",
+   "reason": "the same exercise is kept in go",
+   "stub_result": "hidden tests: 0 of 18 ran, 0 not passed",
+   "reference_result": "hidden tests: 18 of 18 ran, 0 not passed"
+  },
+  {
+   "lang": "cpp",
+   "name": "gigasecond",
+   "reason": "the same exercise is kept in rust",
+   "stub_result": "hidden tests: 0 of 5 ran, 0 not passed",
+   "reference_result": "hidden tests: 5 of 5 ran, 0 not passed"
+  },
+  {
+   "lang": "cpp",
+   "name": "grade-school",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "cpp",
+   "name": "kindergarten-garden",
+   "reason": "the same exercise is kept in go",
+   "stub_result": "hidden tests: 0 of 17 ran, 0 not passed",
+   "reference_result": "hidden tests: 17 of 17 ran, 0 not passed"
+  },
+  {
+   "lang": "cpp",
+   "name": "meetup",
+   "reason": "the same exercise is kept in javascript",
+   "stub_result": "hidden tests: 0 of 90 ran, 0 not passed",
+   "reference_result": "hidden tests: 90 of 90 ran, 0 not passed"
+  },
+  {
+   "lang": "cpp",
+   "name": "parallel-letter-frequency",
+   "reason": "the reference fails its hidden tests (hidden tests: 12 of 13 ran, 0 not passed)",
+   "stub_result": "hidden tests: 0 of 13 ran, 0 not passed",
+   "reference_result": "hidden tests: 12 of 13 ran, 0 not passed"
+  },
+  {
+   "lang": "cpp",
+   "name": "phone-number",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "cpp",
+   "name": "queen-attack",
+   "reason": "the same exercise is kept in java",
+   "stub_result": "hidden tests: 0 of 14 ran, 0 not passed",
+   "reference_result": "hidden tests: 14 of 14 ran, 0 not passed"
+  },
+  {
+   "lang": "cpp",
+   "name": "robot-name",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "cpp",
+   "name": "space-age",
+   "reason": "the same exercise is kept in javascript",
+   "stub_result": "hidden tests: 0 of 9 ran, 0 not passed",
+   "reference_result": "hidden tests: 9 of 9 ran, 0 not passed"
+  },
+  {
+   "lang": "cpp",
+   "name": "sublist",
+   "reason": "the same exercise is kept in go",
+   "stub_result": "hidden tests: 0 of 18 ran, 0 not passed",
+   "reference_result": "hidden tests: 18 of 18 ran, 0 not passed"
+  },
+  {
+   "lang": "cpp",
+   "name": "zebra-puzzle",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
   {
    "lang": "go",
    "name": "beer-song",
@@ -339,11 +828,6 @@
   },
   {
    "lang": "go",
-   "name": "say",
-   "reason": "the same exercise is kept in rust"
-  },
-  {
-   "lang": "go",
    "name": "scale-generator",
    "reason": "a held-out exercise (the same statement in another language)"
   },
@@ -388,9 +872,399 @@
    "reason": "a held-out exercise (the same statement in another language)"
   },
   {
+   "lang": "java",
+   "name": "affine-cipher",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "alphametics",
+   "reason": "the same exercise is kept in go",
+   "stub_result": "hidden tests: 10 of 10 ran, 10 not passed",
+   "reference_result": "hidden tests: 10 of 10 ran, 0 not passed"
+  },
+  {
+   "lang": "java",
+   "name": "book-store",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "bottle-song",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "bowling",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "connect",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "dominoes",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "food-chain",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "forth",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "go-counting",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "hangman",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "kindergarten-garden",
+   "reason": "the same exercise is kept in go",
+   "stub_result": "hidden tests: 17 of 17 ran, 17 not passed",
+   "reference_result": "hidden tests: 17 of 17 ran, 0 not passed"
+  },
+  {
+   "lang": "java",
+   "name": "ledger",
+   "reason": "the stub already passes its hidden tests (nothing to solve that the scorer can see)",
+   "stub_result": "hidden tests: 11 of 11 ran, 0 not passed",
+   "reference_result": "hidden tests: 11 of 11 ran, 0 not passed"
+  },
+  {
+   "lang": "java",
+   "name": "ocr-numbers",
+   "reason": "the same exercise is kept in rust",
+   "stub_result": "hidden tests: 17 of 17 ran, 17 not passed",
+   "reference_result": "hidden tests: 17 of 17 ran, 0 not passed"
+  },
+  {
+   "lang": "java",
+   "name": "palindrome-products",
+   "reason": "the same exercise is kept in go",
+   "stub_result": "hidden tests: 12 of 12 ran, 12 not passed",
+   "reference_result": "hidden tests: 12 of 12 ran, 0 not passed"
+  },
+  {
+   "lang": "java",
+   "name": "phone-number",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "pig-latin",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "poker",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "pov",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "protein-translation",
+   "reason": "the same exercise is kept in go",
+   "stub_result": "hidden tests: 31 of 31 ran, 31 not passed",
+   "reference_result": "hidden tests: 31 of 31 ran, 0 not passed"
+  },
+  {
+   "lang": "java",
+   "name": "react",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "resistor-color-trio",
+   "reason": "the same exercise is kept in javascript",
+   "stub_result": "hidden tests: 10 of 10 ran, 10 not passed",
+   "reference_result": "hidden tests: 10 of 10 ran, 0 not passed"
+  },
+  {
+   "lang": "java",
+   "name": "rest-api",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "sgf-parsing",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "simple-linked-list",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "transpose",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "tree-building",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "twelve-days",
+   "reason": "the same exercise is kept in javascript",
+   "stub_result": "hidden tests: 15 of 15 ran, 15 not passed",
+   "reference_result": "hidden tests: 15 of 15 ran, 0 not passed"
+  },
+  {
+   "lang": "java",
+   "name": "two-bucket",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "variable-length-quantity",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "word-search",
+   "reason": "the same exercise is kept in go",
+   "stub_result": "hidden tests: 24 of 24 ran, 24 not passed",
+   "reference_result": "hidden tests: 24 of 24 ran, 0 not passed"
+  },
+  {
+   "lang": "java",
+   "name": "wordy",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "zebra-puzzle",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "java",
+   "name": "zipper",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "affine-cipher",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "alphametics",
+   "reason": "the same exercise is kept in go",
+   "stub_result": "hidden tests: 9 of 9 ran, 9 not passed",
+   "reference_result": "hidden tests: 9 of 9 ran, 0 not passed"
+  },
+  {
+   "lang": "javascript",
+   "name": "beer-song",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "book-store",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "bottle-song",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "bowling",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "connect",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "food-chain",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "forth",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "go-counting",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "grade-school",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "grep",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "house",
+   "reason": "the same exercise is kept in java",
+   "stub_result": "hidden tests: 14 of 14 ran, 14 not passed",
+   "reference_result": "hidden tests: 14 of 14 ran, 0 not passed"
+  },
+  {
+   "lang": "javascript",
+   "name": "ledger",
+   "reason": "the stub already passes its hidden tests (nothing to solve that the scorer can see)",
+   "stub_result": "hidden tests: 11 of 11 ran, 0 not passed",
+   "reference_result": "hidden tests: 11 of 11 ran, 0 not passed"
+  },
+  {
+   "lang": "javascript",
+   "name": "list-ops",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "ocr-numbers",
+   "reason": "the same exercise is kept in rust",
+   "stub_result": "hidden tests: 16 of 16 ran, 16 not passed",
+   "reference_result": "hidden tests: 16 of 16 ran, 0 not passed"
+  },
+  {
+   "lang": "javascript",
+   "name": "palindrome-products",
+   "reason": "the reference fails its hidden tests (hidden tests: 12 of 12 ran, 1 not passed)",
+   "stub_result": "hidden tests: 12 of 12 ran, 12 not passed",
+   "reference_result": "hidden tests: 12 of 12 ran, 1 not passed"
+  },
+  {
+   "lang": "javascript",
+   "name": "phone-number",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "pig-latin",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "poker",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "queen-attack",
+   "reason": "the same exercise is kept in java",
+   "stub_result": "hidden tests: 19 of 19 ran, 19 not passed",
+   "reference_result": "hidden tests: 19 of 19 ran, 0 not passed"
+  },
+  {
+   "lang": "javascript",
+   "name": "rational-numbers",
+   "reason": "the same exercise is kept in java",
+   "stub_result": "hidden tests: 36 of 36 ran, 36 not passed",
+   "reference_result": "hidden tests: 36 of 36 ran, 0 not passed"
+  },
+  {
+   "lang": "javascript",
+   "name": "react",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "rest-api",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "robot-name",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "say",
+   "reason": "the same exercise is kept in go",
+   "stub_result": "hidden tests: 16 of 16 ran, 16 not passed",
+   "reference_result": "hidden tests: 16 of 16 ran, 0 not passed"
+  },
+  {
+   "lang": "javascript",
+   "name": "scale-generator",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "simple-linked-list",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "state-of-tic-tac-toe",
+   "reason": "the same exercise is kept in java",
+   "stub_result": "hidden tests: 27 of 27 ran, 27 not passed",
+   "reference_result": "hidden tests: 27 of 27 ran, 0 not passed"
+  },
+  {
+   "lang": "javascript",
+   "name": "transpose",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "two-bucket",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "variable-length-quantity",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "word-search",
+   "reason": "the same exercise is kept in go",
+   "stub_result": "hidden tests: 22 of 22 ran, 22 not passed",
+   "reference_result": "hidden tests: 22 of 22 ran, 0 not passed"
+  },
+  {
+   "lang": "javascript",
+   "name": "wordy",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "zebra-puzzle",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "javascript",
+   "name": "zipper",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
    "lang": "rust",
    "name": "alphametics",
-   "reason": "needs external crates (itertools, permutohedron; the stub's Cargo.toml or the reference's Cargo-example.toml): none is vendored and the box has no network"
+   "reason": "the same exercise is kept in go",
+   "stub_result": "hidden tests: 10 of 10 ran, 10 not passed",
+   "reference_result": "hidden tests: 10 of 10 ran, 0 not passed"
   },
   {
    "lang": "rust",
@@ -404,11 +1278,6 @@
   },
   {
    "lang": "rust",
-   "name": "decimal",
-   "reason": "needs external crates (num-bigint, num-traits; the stub's Cargo.toml or the reference's Cargo-example.toml): none is vendored and the box has no network"
-  },
-  {
-   "lang": "rust",
    "name": "dot-dsl",
    "reason": "a held-out exercise (the same statement in another language)"
   },
@@ -419,11 +1288,6 @@
   },
   {
    "lang": "rust",
-   "name": "gigasecond",
-   "reason": "needs external crates (time; the stub's Cargo.toml or the reference's Cargo-example.toml): none is vendored and the box has no network"
-  },
-  {
-   "lang": "rust",
    "name": "grade-school",
    "reason": "a held-out exercise (the same statement in another language)"
   },
@@ -431,6 +1295,13 @@
    "lang": "rust",
    "name": "grep",
    "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "rust",
+   "name": "parallel-letter-frequency",
+   "reason": "the same exercise is kept in javascript",
+   "stub_result": "hidden tests: 10 of 10 ran, 10 not passed",
+   "reference_result": "hidden tests: 10 of 10 ran, 0 not passed"
   },
   {
    "lang": "rust",
@@ -454,13 +1325,15 @@
   },
   {
    "lang": "rust",
-   "name": "scale-generator",
-   "reason": "a held-out exercise (the same statement in another language)"
+   "name": "say",
+   "reason": "the same exercise is kept in go",
+   "stub_result": "hidden tests: 19 of 19 ran, 19 not passed",
+   "reference_result": "hidden tests: 19 of 19 ran, 0 not passed"
   },
   {
    "lang": "rust",
-   "name": "simple-cipher",
-   "reason": "needs external crates (rand; the stub's Cargo.toml or the reference's Cargo-example.toml): none is vendored and the box has no network"
+   "name": "scale-generator",
+   "reason": "a held-out exercise (the same statement in another language)"
   },
   {
    "lang": "rust",
@@ -479,9 +1352,6 @@
   }
  ],
  "languages_dropped": {
-  "python": "the held-out set itself (never opened here)",
-  "cpp": "every stub is an empty namespace: the API exists only in the test file, which is hidden, so a task would be underdetermined (two exercises also need Boost, which is not installed)",
-  "java": "the tests need Gradle with junit-bom 5.10.0 and assertj-core 3.25.1; neither Gradle nor those jars are available offline inside the box",
-  "javascript": "the tests need jest and babel from npm; not installed, and rewriting the tests for `node --test` would not be the upstream tests"
+  "python": "the held-out set itself (never opened here)"
  }
 }

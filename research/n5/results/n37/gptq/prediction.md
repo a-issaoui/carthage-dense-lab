@@ -57,3 +57,40 @@ spread over the positions and not confined to near-tie tokens. This is the patte
 the head: the 6-bit head (C3) is not indicated and is not run unless a round-1 row leaves the content classes behind.
 Each round-1 candidate that reaches Level B is read by this table. Limits: 14 Edit values, 94 tool names, no thinking
 spans in the data.
+
+## Round 1 read 2026-11-21 13:18 [measured, /var/tmp/kat_gptq/evalfit/evalfit.json; fit tasks, 8,905 positions]
+| row | predicted KL [estimate] | measured KL | delta NLL | top-1 changed |
+|---|---|---|---|---|
+| shipped (plain W4 g128) | | 0.0217 | | |
+| s_all (search, every W4 class incl. experts and head) | | 0.0162 | 0.0203 | 1,133 |
+| g128m | 0.013 to 0.016 | 0.0214 | 0.0102 | 1,206 |
+| g64m | 0.011 to 0.014 | 0.0136 | 0.0120 | 1,170 |
+| g64am | 0.010 to 0.013 | 0.0157 | 0.0129 | 1,149 |
+| g64am_d10 | within 0.001 of g64am | 0.0163 | 0.0136 | 1,137 |
+| g64am_qkv8 | 0.009 to 0.012 | 0.0151 | 0.0152 | 1,130 |
+| d8 (the eight classes at W8) | | 0.0078 | 0.0044 | 965 |
+
+Reading by the fixed rule: the best row (g64m, 0.0136) is between 0.0080 and 0.0162: round 2. No row reaches 0.0080.
+Prediction misses (more than 15%), to be explained before any claim:
+- g128m: GPTQ at group 128 gives no KL gain over the shipped file (0.0214 against 0.0217), though its delta NLL is the
+  lowest. The gain of g64m may come from the group, not from GPTQ: not separated by round 1.
+- the activation-aware range (`a`) is worse than the MSE range alone (0.0157 against 0.0136), and more damping is no better.
+- dn_qkv at W8 on top of g64am gains 0.0006 only.
+- Round 1's rows leave the experts and the head at plain rounding, while s_all searched them too: the rows are not
+  like for like with 0.0162. The five KL values differ by less than their task-level intervals; top-1 changes move by 6%.
+
+## Round 2 (rows_gptq2.json; same Grams, CPU only, about 50 min), written before the run
+Every row adds the search on experts and head (zero speed cost), so rows compare with s_all:
+| row | what it separates | predicted KL [estimate] |
+|---|---|---|
+| r64s_xs | group 64 with the search and no GPTQ: is GPTQ needed at all | 0.014 to 0.016 |
+| g64_xs | GPTQ on the min/max grid | 0.013 to 0.016 |
+| g64m_xs | round 1's best, like for like | 0.011 to 0.013 |
+| g64m_qkv8_xs | dn_qkv at W8 on the best row | 0.010 to 0.012 |
+| g64m_attn8_xs | q, q_gate, k, o at W8 (10 layers) on the best row | 0.010 to 0.012 |
+
+Rule, fixed now: the lowest-cost row within 0.001 of the best is the candidate (no GPTQ beats GPTQ; W4 beats W8). If
+the candidate is at or under 0.0125 (a 40% cut of the shipped file's 0.0217) it is converted and goes to Level B, the
+launch-count test (G749), the decode row and one E2E-2 row. If no row is under 0.0150, the dense group-64 work is
+cancelled and search on every W4 class ships (0.0162, no kernel or launch change). 0.0080 is not reachable at W4 on
+this evidence; the GGUF's 0.0076 is bought with 2.6 GB more bytes (G741).
