@@ -229,3 +229,20 @@ replay vs real stderr lines (flag-on runs, whole run, (fresh, top n, notes in pr
   n37/t1_recovery/rec_b real 3 replay 3 equal True suffix_equal True fresh/top equal True
   n37/t2_recovery/t2_rec real 3 replay 3 equal True suffix_equal True fresh/top equal True
   n37/t2_recovery/t2_rec2 real 5 replay 5 equal True suffix_equal True fresh/top equal True
+
+
+==== ADDENDUM 2 [measured]: D2' (no shell write heuristic; reset only by a successful edit-tool call inside the second block) and B = existing stagnation.h rule at its first n>=3 note; 622 task-runs, 207 failing
+det | fired fail pass | prec recall | FAIL median [range]: fire turn; total turns; turns after; model wall after s | fail sum model wall after s | unique transcripts fired/fail/pass
+D2' | 23 23 0 | 1.0 0.111 | 12 [7..27] ; 28 [20..53] ; 15 [3..44] ; 224.5 [59..321.1] | 4599 | 16/16/0
+   FAIL {'undo': 10, 'weekdays': 5, 'ringbuffer': 3, 'movefn': 2, 'template': 1, 'config': 1, 'logstats': 1} PASS {}
+D2'_k2 | 23 23 0 | 1.0 0.111 | 12 [7..27] ; 28 [20..53] ; 15 [3..44] ; 224.5 [59..321.1] | 4599 | 16/16/0
+   FAIL {'undo': 10, 'weekdays': 5, 'ringbuffer': 3, 'movefn': 2, 'template': 1, 'config': 1, 'logstats': 1} PASS {}
+B_note_n>=3 | 48 42 6 | 0.875 0.203 | 8 [4..29] ; 22 [6..53] ; 4 [1..45] ; 91.2 [8.1..327.7] | 5703 | 29/25/4
+   FAIL {'undo': 11, 'weekdays': 8, 'template': 8, 'roman': 6, 'ringbuffer': 3, 'winner': 2, 'movefn': 2, 'config': 1, 'logstats': 1} PASS {'flatten': 2, 'slugify': 2, 'ringbuffer': 1, 'weekdays': 1}
+D2' firing turn unchanged when the firing answer's own (not yet known) edit result is ignored: any k 622/622 task-runs, k2 622/622
+D2' vs earlier D2: both 23, D2' only 0 (fail 0), D2 only 0
+passing task-runs where D2' fires:
+B vs D3b (set difference):
+  D3b only: fail 6 {'winner': 1, 'undo': 5} | pass 1 {'defaults': 1}
+  B only: fail 0 {} | pass 0 {}
+  both: fail 42 {'roman': 6, 'winner': 2, 'undo': 11, 'weekdays': 8, 'template': 8, 'ringbuffer': 3, 'movefn': 2, 'config': 1, 'logstats': 1} | pass 6 {'flatten': 2, 'slugify': 2, 'ringbuffer': 1, 'weekdays': 1}

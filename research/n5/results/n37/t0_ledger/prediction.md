@@ -96,10 +96,18 @@ that is the definition under which D3b measured 87.3%. No record shows a note of
 into a passing one (T1 and T2 of G707: none attributed); the expected task gain of a better-aimed note is 0 to 1
 task [estimate], its certain effect is that the directive is no longer skipped.
 
-## Decision 2026-11-22
-Built behind a flag, as a note, by the rule: the period-k answer repeat (D2) and the epoch barrier for the existing
-call-level count (D3b's definition), both in native/stagnation.h, one implementation. D3 and D4 are cancelled. T1 on
-undo and extract in call order plus guards decides any default. Registered: G765.
+## Decision 2026-11-22 (amended 01:30 after the sizing addendum, report.txt ADDENDUM 2, final.py) [measured]
+- D2 without any shell-write heuristic (D2': the last k answers' calls equal the k before, no successful edit-tool
+  call among the last k) fires on the same 23 task-runs, 0 passing; k = 2 alone gives the same 23; ignoring the firing
+  answer's own edit result changes no firing turn in 622 of 622 task-runs, so the server can decide it from the request.
+  Tasks: undo 10, weekdays 5, ringbuffer 3, movefn 2, template 1, config 1, logstats 1.
+- The existing rule (native/stagnation.h) at its first note with the directive fires on 48 task-runs (42 failing, 6
+  passing: 87.5%, 20.3% of failures), a strict subset of D3b. The epoch barrier would add 6 failing (undo 5, winner 1)
+  and 1 passing (defaults) and needs a list of shell commands that may write. Not built: small, and the list is the
+  kind of table the engine avoids. This replaces the first decision below ("both built").
+- Built: D2' only, as a note, behind `--stagnation-cycle on` (default off), in native/stagnation.h (G765). D3 and D4
+  stay cancelled. Its T1: ../t1_cycle.
+- First decision (00:20, superseded): the period-k repeat and the epoch barrier, both built.
 
 ## grep (T0, results in ../t0_grep) [measured]
 29 grep task-runs (11 unique transcripts), 18 pass, 11 fail, all 11 voluntary stops in 4 to 5 turns. No run ever

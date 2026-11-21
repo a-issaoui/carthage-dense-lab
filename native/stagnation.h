@@ -148,9 +148,129 @@ inline std::vector<Stagnant> stagnant(const cj::Value& b, const std::set<std::st
     return out;
 }
 
-inline ResultNotes stagnation_notes(const std::vector<Stagnant>& found) {
+// N5 G765, the cycle note (--stagnation-cycle on; research/n5/results/n37/t0_ledger/prediction.md, rule D2'): rule D2
+// above compares one call with its result; a model that alternates between two commands whose output differs each
+// time, or that meets a new command on the way (a barrier under (b)), repeats whole answers without a directive.
+//   answer   an assistant message with at least one tool call; its signature is its calls' keys, in order (results
+//            are not compared); an assistant message with no call empties the window
+//   edit     an answer with a successful call of an edit tool (or one with no paired result: unknown outcome, fewer
+//            notes, never more) ends the epoch: the answers after it are a new one
+//   A cycle of period k (2 to 8, the smallest that holds) ends at answer t when the signatures of the last k answers
+//   equal those of the k before them and the last k are all inside the epoch. The first cycle of an epoch gets the
+//   sentence, on the result of the last call of answer t (in call order) whose result carries a text; later ones
+//   none (one sentence per epoch).
+// Measured on 622 recorded task-runs: 23 fire, all failing (timeouts), none passing; k = 2 covers the 23.
+// As rule D2, the verdict depends on the messages up to the result only, and the sentence says what the server saw.
+struct Cycle {
+    size_t msg, block;  // the tool_result that carries the sentence, as the client sent it
+    int k;              // the period, in answers
+    std::string first;  // the first call of the repeated block: its tool and its input, capped
+};
+
+inline constexpr int kCycleMax = 8;      // the longest period looked for (the recorded cycles: 2; undo's longest: 6)
+inline constexpr size_t kCycleQuote = 120;  // bytes of the quoted call (one line of a terminal; the call is in the prompt in full)
+
+inline std::string cycle_note(const Cycle& c) {
+    const std::string k = std::to_string(c.k);
+    return "[The last " + k + " answers made the same calls as the " + k + " before them, starting with " + c.first +
+           ", and no edit call succeeded among them. The same calls give the same results. Do something different: "
+           "change the code, run a different check, or say what blocks you.]";
+}
+
+inline std::vector<Cycle> cycles(const cj::Value& b, const std::set<std::string>& edit_tools) {
+    std::vector<Cycle> out;
+    try {
+        if (!b.has("messages") || b["messages"].kind != cj::Value::Arr) return {};
+        const cj::Value& ms = b["messages"];
+        const auto is = [](const cj::Value& v, const char* k, const char* want) {
+            return v.has(k) && v[k].kind == cj::Value::Str && v[k].str == want;
+        };
+        struct Answer { std::string sig, first; };
+        std::vector<Answer> seq;  // the answers since the last assistant message with no call
+        size_t epoch = 0;         // the answers of seq inside the current epoch (at its end)
+        bool fired = false;       // this epoch has its sentence
+        for (size_t i = 0; i < ms.arr.size(); ++i) {
+            const cj::Value& x = ms.arr[i];
+            if (!is(x, "role", "assistant")) continue;
+            size_t u = i + 1, asst = 0;
+            while (u < ms.arr.size() && is(ms.arr[u], "role", "system")) ++u;
+            std::vector<std::pair<size_t, size_t>> pairs;
+            if (u < ms.arr.size() && is(ms.arr[u], "role", "user")) pairs = result_calls(ms, u, &asst);
+            const size_t none = (size_t)-1;
+            const size_t blocks = x.has("content") && x["content"].kind == cj::Value::Arr ? x["content"].arr.size() : 0;
+            std::vector<size_t> block(blocks, none);
+            for (const auto& pr : pairs) block[pr.first] = pr.second;
+            Answer a;
+            bool edited = false;
+            size_t pos = 0, last = none;  // last: the result block of the last call whose result carries a text
+            for (size_t c = 0; c < blocks; ++c) {
+                const cj::Value& call = x["content"].arr[c];
+                if (!is(call, "type", "tool_use")) continue;
+                const size_t p = pos++;
+                if (!call.has("name") || call["name"].kind != cj::Value::Str || !call.has("input")) continue;
+                const std::string& name = call["name"].str;
+                std::string in;
+                tmpl::json_dump(in, tmpl::from_json(call["input"]), false, -1, true, 0, true);
+                if (a.sig.empty()) a.first = name + " " + in;
+                a.sig += quote(name) + in + "\n";  // a quoted name and a JSON value hold no raw newline
+                const cj::Value* res = block[p] != none ? &ms.arr[u]["content"].arr[block[p]] : nullptr;
+                bool error = false;
+                if (res && res->has("is_error")) {
+                    if ((*res)["is_error"].kind != cj::Value::Bool) res = nullptr;  // refused by the mapping
+                    else error = (*res)["is_error"].b;
+                }
+                if (edit_tools.count(name) && !(res && error)) edited = true;
+                if (res && res->has("content")) {
+                    const cj::Value& rc = (*res)["content"];
+                    bool text = rc.kind == cj::Value::Str;
+                    if (rc.kind == cj::Value::Arr)
+                        for (const cj::Value& blk : rc.arr) text = text || is(blk, "type", "text");
+                    if (text) last = block[p];
+                }
+            }
+            if (a.sig.empty()) {  // no call: the model spoke, the window starts again
+                seq.clear();
+                epoch = 0;
+                continue;
+            }
+            seq.push_back(std::move(a));
+            if (edited) {
+                epoch = 0;
+                fired = false;
+                continue;
+            }
+            ++epoch;
+            if (fired || last == none) continue;
+            const size_t t = seq.size();
+            for (size_t k = 2; k <= (size_t)kCycleMax && 2 * k <= t && k <= epoch; ++k) {
+                bool same = true;
+                for (size_t d = 0; d < k && same; ++d) same = seq[t - 1 - d].sig == seq[t - 1 - d - k].sig;
+                if (!same) continue;
+                std::string first = seq[t - k].first;
+                if (first.size() > kCycleQuote) {  // cut on a character boundary (the writer's output is valid UTF-8)
+                    size_t n = kCycleQuote;
+                    while (n > 0 && ((unsigned char)first[n] & 0xC0) == 0x80) --n;
+                    first = first.substr(0, n) + "...";
+                }
+                out.push_back({u, last, (int)k, std::move(first)});
+                fired = true;
+                break;
+            }
+        }
+    } catch (const std::exception&) {  // as stagnant(): map_request names the fault
+        return {};
+    }
+    return out;
+}
+
+// The text per result: rule D2's note, then the cycle's sentence where one result has both.
+inline ResultNotes stagnation_notes(const std::vector<Stagnant>& found, const std::vector<Cycle>& cyc = {}) {
     ResultNotes notes;
     for (const Stagnant& s : found) notes[{s.msg, s.block}] = stagnation_note(s.n);
+    for (const Cycle& c : cyc) {
+        std::string& n = notes[{c.msg, c.block}];
+        n += (n.empty() ? "" : " ") + cycle_note(c);
+    }
     return notes;
 }
 

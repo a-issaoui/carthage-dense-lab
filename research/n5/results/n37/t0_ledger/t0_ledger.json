@@ -35332,5 +35332,7778 @@
     "fresh_top_equal": true
    }
   ]
+ },
+ "d2prime_and_existing_rule": {
+  "summary": {
+   "D2'": {
+    "fired": 23,
+    "fail": 23,
+    "pass": 0,
+    "precision": 1.0,
+    "recall": 0.111,
+    "fail_fire_turn": "12 [7..27]",
+    "fail_total_turns": "28 [20..53]",
+    "fail_turns_after": "15 [3..44]",
+    "fail_model_wall_after_s": "224.5 [59..321.1]",
+    "fail_sum_model_wall_after_s": 4599,
+    "unique": [
+     16,
+     16,
+     0
+    ],
+    "fail_tasks": {
+     "undo": 10,
+     "weekdays": 5,
+     "ringbuffer": 3,
+     "movefn": 2,
+     "template": 1,
+     "config": 1,
+     "logstats": 1
+    },
+    "pass_tasks": {}
+   },
+   "D2'_k2": {
+    "fired": 23,
+    "fail": 23,
+    "pass": 0,
+    "precision": 1.0,
+    "recall": 0.111,
+    "fail_fire_turn": "12 [7..27]",
+    "fail_total_turns": "28 [20..53]",
+    "fail_turns_after": "15 [3..44]",
+    "fail_model_wall_after_s": "224.5 [59..321.1]",
+    "fail_sum_model_wall_after_s": 4599,
+    "unique": [
+     16,
+     16,
+     0
+    ],
+    "fail_tasks": {
+     "undo": 10,
+     "weekdays": 5,
+     "ringbuffer": 3,
+     "movefn": 2,
+     "template": 1,
+     "config": 1,
+     "logstats": 1
+    },
+    "pass_tasks": {}
+   },
+   "B_note_n>=3": {
+    "fired": 48,
+    "fail": 42,
+    "pass": 6,
+    "precision": 0.875,
+    "recall": 0.203,
+    "fail_fire_turn": "8 [4..29]",
+    "fail_total_turns": "22 [6..53]",
+    "fail_turns_after": "4 [1..45]",
+    "fail_model_wall_after_s": "91.2 [8.1..327.7]",
+    "fail_sum_model_wall_after_s": 5703,
+    "unique": [
+     29,
+     25,
+     4
+    ],
+    "fail_tasks": {
+     "undo": 11,
+     "weekdays": 8,
+     "template": 8,
+     "roman": 6,
+     "ringbuffer": 3,
+     "winner": 2,
+     "movefn": 2,
+     "config": 1,
+     "logstats": 1
+    },
+    "pass_tasks": {
+     "flatten": 2,
+     "slugify": 2,
+     "ringbuffer": 1,
+     "weekdays": 1
+    }
+   }
+  },
+  "B_vs_D3b": {
+   "D3b only": {
+    "fail": {
+     "winner": 1,
+     "undo": 5
+    },
+    "pass": {
+     "defaults": 1
+    }
+   },
+   "B only": {
+    "fail": {},
+    "pass": {}
+   },
+   "both": {
+    "fail": {
+     "roman": 6,
+     "winner": 2,
+     "undo": 11,
+     "weekdays": 8,
+     "template": 8,
+     "ringbuffer": 3,
+     "movefn": 2,
+     "config": 1,
+     "logstats": 1
+    },
+    "pass": {
+     "flatten": 2,
+     "slugify": 2,
+     "ringbuffer": 1,
+     "weekdays": 1
+    }
+   }
+  },
+  "task_runs": [
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "38f9ce56fc77",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "792335aed87c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "lru",
+    "success": true,
+    "ending": "pass",
+    "hash": "bd868298aca4",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "acae451f6996",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "roman",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "6856606929cc",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 6,
+      "total_turns": 7,
+      "turns_after": 1,
+      "model_wall_after_s": 8.5,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "d2946bd9db78",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "rename",
+    "success": true,
+    "ending": "pass",
+    "hash": "314eaf3db236",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "intervals",
+    "success": true,
+    "ending": "pass",
+    "hash": "a352a49a757e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "config",
+    "success": true,
+    "ending": "pass",
+    "hash": "7af3ea2bfec2",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "611ab0f64a22",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "a1a6bd7acfc1",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "flatten",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "a10568663080",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "3acc36822cdd",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "duration",
+    "success": true,
+    "ending": "pass",
+    "hash": "49a61a11806f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "binsearch",
+    "success": true,
+    "ending": "pass",
+    "hash": "34de85479f08",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "65f815044ad9",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "e714f196bc4a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "unique",
+    "success": true,
+    "ending": "pass",
+    "hash": "1206c6c5eb50",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "movefn",
+    "success": true,
+    "ending": "pass",
+    "hash": "b771fbcb9334",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "validate",
+    "success": true,
+    "ending": "pass",
+    "hash": "4bc514dbee5a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "winner",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "200c7f93eb30",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "wrap",
+    "success": true,
+    "ending": "pass",
+    "hash": "33f1a943a5a6",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "table",
+    "success": true,
+    "ending": "pass",
+    "hash": "744717a548bd",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "48cc05826bbe",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "undo",
+    "success": true,
+    "ending": "pass",
+    "hash": "bf259b80f840",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "getpath",
+    "success": false,
+    "ending": "timeout",
+    "hash": "8f6503dcf9aa",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "92671e9a2fd3",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "de3d043b918f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "extract",
+    "success": true,
+    "ending": "pass",
+    "hash": "a0f220b8be3d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "4ab0123bed97",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "e0f2d060bb7f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r1",
+    "task": "template",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "684ef676f86e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "38f9ce56fc77",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "792335aed87c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "lru",
+    "success": true,
+    "ending": "pass",
+    "hash": "bd868298aca4",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "78d6cb627acd",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "roman",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "6856606929cc",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 6,
+      "total_turns": 7,
+      "turns_after": 1,
+      "model_wall_after_s": 8.5,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "ff22f8b21dda",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "rename",
+    "success": true,
+    "ending": "pass",
+    "hash": "314eaf3db236",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "intervals",
+    "success": true,
+    "ending": "pass",
+    "hash": "a352a49a757e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "config",
+    "success": true,
+    "ending": "pass",
+    "hash": "ae6c5c6096eb",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "611ab0f64a22",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "a1a6bd7acfc1",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "flatten",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "a10568663080",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "3acc36822cdd",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "duration",
+    "success": false,
+    "ending": "timeout",
+    "hash": "1617e65fe58d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "binsearch",
+    "success": true,
+    "ending": "pass",
+    "hash": "34de85479f08",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "c3eee3d58468",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "e714f196bc4a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "unique",
+    "success": true,
+    "ending": "pass",
+    "hash": "1206c6c5eb50",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "movefn",
+    "success": true,
+    "ending": "pass",
+    "hash": "b771fbcb9334",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "validate",
+    "success": true,
+    "ending": "pass",
+    "hash": "e197e4a33417",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "winner",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "23be01693b71",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 6,
+      "total_turns": 7,
+      "turns_after": 1,
+      "model_wall_after_s": 8.2,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "wrap",
+    "success": true,
+    "ending": "pass",
+    "hash": "33f1a943a5a6",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "table",
+    "success": true,
+    "ending": "pass",
+    "hash": "744717a548bd",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "356c4c6931cf",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "undo",
+    "success": false,
+    "ending": "timeout",
+    "hash": "c912f8bd4d1b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "getpath",
+    "success": false,
+    "ending": "timeout",
+    "hash": "af771ea8d63e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "b27620b64e85",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "de3d043b918f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "extract",
+    "success": true,
+    "ending": "pass",
+    "hash": "a3f3cba48952",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "c96c5b5ac699",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "1083c81a23a2",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r2",
+    "task": "template",
+    "success": true,
+    "ending": "pass",
+    "hash": "733c3f273737",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "38f9ce56fc77",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "792335aed87c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "lru",
+    "success": true,
+    "ending": "pass",
+    "hash": "bd868298aca4",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "acae451f6996",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "roman",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "6856606929cc",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 6,
+      "total_turns": 7,
+      "turns_after": 1,
+      "model_wall_after_s": 8.5,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "d2946bd9db78",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "rename",
+    "success": true,
+    "ending": "pass",
+    "hash": "314eaf3db236",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "intervals",
+    "success": true,
+    "ending": "pass",
+    "hash": "a352a49a757e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "config",
+    "success": true,
+    "ending": "pass",
+    "hash": "daa2bbc14d47",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "611ab0f64a22",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "a1a6bd7acfc1",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "flatten",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "a10568663080",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "3acc36822cdd",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "duration",
+    "success": true,
+    "ending": "pass",
+    "hash": "66afe062faeb",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "binsearch",
+    "success": true,
+    "ending": "pass",
+    "hash": "34de85479f08",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "b9da47e11a52",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "e714f196bc4a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "unique",
+    "success": true,
+    "ending": "pass",
+    "hash": "1206c6c5eb50",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "movefn",
+    "success": true,
+    "ending": "pass",
+    "hash": "6849f5616b16",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "validate",
+    "success": true,
+    "ending": "pass",
+    "hash": "dac191a42bc3",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "winner",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "200c7f93eb30",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "wrap",
+    "success": true,
+    "ending": "pass",
+    "hash": "33f1a943a5a6",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "table",
+    "success": true,
+    "ending": "pass",
+    "hash": "744717a548bd",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "787a2e9d4161",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "undo",
+    "success": false,
+    "ending": "timeout",
+    "hash": "a0f7d354ac3a",
+    "det": {
+     "D2'": {
+      "fire_turn": 13,
+      "total_turns": 44,
+      "turns_after": 31,
+      "model_wall_after_s": 232.8,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from editor import || Bash {\"command\": \"python3 test_editor.py\", \"descri"
+     },
+     "D2'_k2": {
+      "fire_turn": 13,
+      "total_turns": 44,
+      "turns_after": 31,
+      "model_wall_after_s": 232.8,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from editor import || Bash {\"command\": \"python3 test_editor.py\", \"descri"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 14,
+      "total_turns": 44,
+      "turns_after": 30,
+      "model_wall_after_s": 225.7,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "getpath",
+    "success": false,
+    "ending": "timeout",
+    "hash": "330ea0a80e41",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "92671e9a2fd3",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "de3d043b918f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "extract",
+    "success": true,
+    "ending": "pass",
+    "hash": "dbdeee994a0d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "d89f4bf3bbb6",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "b23cc34a05ec",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/e2e2_combined_r3",
+    "task": "template",
+    "success": true,
+    "ending": "pass",
+    "hash": "612af9954dcd",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/combined/preflight_slugify",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "38f9ce56fc77",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "ef3c04fa243a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "b4c5e63cc0d8",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "lru",
+    "success": true,
+    "ending": "pass",
+    "hash": "0fce93869f94",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "de2345eda3e5",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "roman",
+    "success": true,
+    "ending": "pass",
+    "hash": "cd57ad2eae68",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "79ef2c538700",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "rename",
+    "success": true,
+    "ending": "pass",
+    "hash": "329af683703c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "intervals",
+    "success": true,
+    "ending": "pass",
+    "hash": "01ebe487b354",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "config",
+    "success": true,
+    "ending": "pass",
+    "hash": "eaaebfe3c860",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "inventory",
+    "success": true,
+    "ending": "pass",
+    "hash": "6a22d86807cb",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "wordfreq",
+    "success": true,
+    "ending": "pass",
+    "hash": "41cde05a463e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "flatten",
+    "success": true,
+    "ending": "pass",
+    "hash": "10c092caf99a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "c9999af85345",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "duration",
+    "success": true,
+    "ending": "pass",
+    "hash": "092d1e7276be",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "binsearch",
+    "success": true,
+    "ending": "pass",
+    "hash": "b11f8d7c409e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "05c40081ca19",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "grep",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "d80c68d4fd14",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "unique",
+    "success": true,
+    "ending": "pass",
+    "hash": "ac3265b77269",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "movefn",
+    "success": true,
+    "ending": "pass",
+    "hash": "11a11f42220b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "validate",
+    "success": true,
+    "ending": "pass",
+    "hash": "9c2240d4b4cc",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "winner",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "d7f241bff0c6",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "wrap",
+    "success": true,
+    "ending": "pass",
+    "hash": "7952f8ff5a1d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "table",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "6fa2228e8ddd",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "a6b3890dc08f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "undo",
+    "success": true,
+    "ending": "pass",
+    "hash": "9510a20c64cd",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "getpath",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "91537a0ba0a4",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "fb7bb7539cbc",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "0f016ebed245",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "extract",
+    "success": true,
+    "ending": "pass",
+    "hash": "459e9a9e920c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "fb1944eba47b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "fea0b49796ff",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/gptq/g64s_w32",
+    "task": "template",
+    "success": true,
+    "ending": "pass",
+    "hash": "ff9419068b85",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armA",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "ccabe6f9ccf2",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armA",
+    "task": "config",
+    "success": true,
+    "ending": "pass",
+    "hash": "81da683483ef",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armA",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "4ba6ae4e237a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armA",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "771c9ebc7fcc",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armA",
+    "task": "duration",
+    "success": true,
+    "ending": "pass",
+    "hash": "d11636aa8b19",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armA",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "b53724db190c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armA",
+    "task": "movefn",
+    "success": true,
+    "ending": "pass",
+    "hash": "568aac02a13b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armA",
+    "task": "winner",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "94bcc6ffb642",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armA",
+    "task": "wrap",
+    "success": true,
+    "ending": "pass",
+    "hash": "9435ff06e017",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armA",
+    "task": "table",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "03e5aa7d173e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armA",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "9f91c0e4b387",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armA",
+    "task": "undo",
+    "success": true,
+    "ending": "pass",
+    "hash": "4b39647cd951",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armA",
+    "task": "weekdays",
+    "success": false,
+    "ending": "timeout",
+    "hash": "29774e55a961",
+    "det": {
+     "D2'": {
+      "fire_turn": 7,
+      "total_turns": 22,
+      "turns_after": 15,
+      "model_wall_after_s": 242.2,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from days import we || Bash {\"command\": \"python3 -c \\\"from days import we"
+     },
+     "D2'_k2": {
+      "fire_turn": 7,
+      "total_turns": 22,
+      "turns_after": 15,
+      "model_wall_after_s": 242.2,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from days import we || Bash {\"command\": \"python3 -c \\\"from days import we"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 4,
+      "total_turns": 22,
+      "turns_after": 18,
+      "model_wall_after_s": 285.2,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armA",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "4ec283c739a9",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armA",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "b271a4c56708",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armA",
+    "task": "template",
+    "success": false,
+    "ending": "timeout",
+    "hash": "128b00de504b",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 26,
+      "total_turns": 28,
+      "turns_after": 2,
+      "model_wall_after_s": 59.6,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armB",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "ff22f8b21dda",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armB",
+    "task": "config",
+    "success": true,
+    "ending": "pass",
+    "hash": "306f566b6ecd",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armB",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "611ab0f64a22",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armB",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "timeout",
+    "hash": "d1ac82063827",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armB",
+    "task": "duration",
+    "success": true,
+    "ending": "pass",
+    "hash": "786e20217d94",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armB",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "85906f885854",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armB",
+    "task": "movefn",
+    "success": true,
+    "ending": "pass",
+    "hash": "3aecc0a0e849",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armB",
+    "task": "winner",
+    "success": true,
+    "ending": "pass",
+    "hash": "d51b6455997e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armB",
+    "task": "wrap",
+    "success": true,
+    "ending": "pass",
+    "hash": "33f1a943a5a6",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armB",
+    "task": "table",
+    "success": true,
+    "ending": "pass",
+    "hash": "744717a548bd",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armB",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "fff68ca35a17",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armB",
+    "task": "undo",
+    "success": false,
+    "ending": "timeout",
+    "hash": "c2a5ac7eab9c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armB",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "92671e9a2fd3",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armB",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "de3d043b918f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armB",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "49336c4e4fd4",
+    "det": {},
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/stack/e2e2_armB",
+    "task": "template",
+    "success": false,
+    "ending": "timeout",
+    "hash": "2cb7cb7f7796",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_clauses",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "7d3b2bb61748",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_clauses",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "220aebd8af09",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_clauses",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "e0fbebffaebf",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_clauses",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "be4faf301b71",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_clauses",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "fd1e5b09bb3d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_clauses",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "27e952c6477a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_clauses",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "e7c6510e2078",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_clauses",
+    "task": "winner",
+    "success": true,
+    "ending": "pass",
+    "hash": "e709734c1795",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_clauses",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "e2963fd03f03",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_clauses",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "479a5ccd38af",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_clauses_rerun",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "be4faf301b71",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_clauses_rerun",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "fd1e5b09bb3d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_clauses_rerun",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "27e952c6477a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_clauses_rerun",
+    "task": "winner",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "47e21f1dc186",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_clauses_rerun",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "e2963fd03f03",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_clauses_rerun",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "479a5ccd38af",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_noval",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "225453387f14",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_noval",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "a1dabe72ce93",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_noval",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "e405eed3ed7d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_noval",
+    "task": "roman",
+    "success": true,
+    "ending": "pass",
+    "hash": "d1ce288b4db6",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_noval",
+    "task": "flatten",
+    "success": true,
+    "ending": "pass",
+    "hash": "62700a57eae6",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_noval",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "6cfafdc939c2",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_noval",
+    "task": "template",
+    "success": true,
+    "ending": "pass",
+    "hash": "2c35b7ad388d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_srv1",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "38f9ce56fc77",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_srv1",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "6895f4d9df77",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_srv1",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "a5d4953c490d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_srv1",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "ae3b529c4efa",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_srv1",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "c7cae52cb9bf",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_srv1",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "8ebfd137a72e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_srv1",
+    "task": "template",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "097373b57022",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_srv2",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "38f9ce56fc77",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_srv2",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "6895f4d9df77",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_srv2",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "a5d4953c490d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_srv2",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "e5b4327d10a6",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_srv2",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "c7cae52cb9bf",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_srv2",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "673b8e4baebe",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_batch/b_srv2",
+    "task": "template",
+    "success": true,
+    "ending": "pass",
+    "hash": "404bb13ef646",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_free/t1_free",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "423561ec155e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_free/t1_free",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "792335aed87c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_free/t1_free",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "a5d4953c490d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_free/t1_free",
+    "task": "roman",
+    "success": true,
+    "ending": "pass",
+    "hash": "daf3b3e993ae",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_free/t1_free",
+    "task": "config",
+    "success": true,
+    "ending": "pass",
+    "hash": "53a37d42bad8",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_free/t1_free",
+    "task": "flatten",
+    "success": true,
+    "ending": "pass",
+    "hash": "da98fcf06b83",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_free/t1_free",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "28f0182dccf0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_free/t1_free",
+    "task": "duration",
+    "success": true,
+    "ending": "pass",
+    "hash": "020a3f5a583a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_free/t1_free",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "cf0d28fd6a2c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_free/t1_free",
+    "task": "winner",
+    "success": true,
+    "ending": "pass",
+    "hash": "53cd3be6a29a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_free/t1_free",
+    "task": "undo",
+    "success": false,
+    "ending": "timeout",
+    "hash": "e9f522d1be3b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_free/t1_free",
+    "task": "getpath",
+    "success": true,
+    "ending": "pass",
+    "hash": "18e61f021d3b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_free/t1_free",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "cfb26982db8d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_free/t1_free",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "1ee7fa7695cb",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_free/t1_free",
+    "task": "template",
+    "success": true,
+    "ending": "pass",
+    "hash": "aa09b0c8ea10",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g640/g640_a",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "423561ec155e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g640/g640_a",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "792335aed87c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g640/g640_a",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "a5d4953c490d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g640/g640_a",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "8bbf594b5520",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g640/g640_a",
+    "task": "weekdays",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "e70c8e9e890a",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 5,
+      "total_turns": 6,
+      "turns_after": 1,
+      "model_wall_after_s": 79.3,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g640/g640_a",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "53bbef1cfb1b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g640/g640_a",
+    "task": "template",
+    "success": false,
+    "ending": "timeout",
+    "hash": "0d12018c4734",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g640/g640_b",
+    "task": "weekdays",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "e70c8e9e890a",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 5,
+      "total_turns": 6,
+      "turns_after": 1,
+      "model_wall_after_s": 78.9,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g695/g695_a",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "38f9ce56fc77",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g695/g695_a",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "f72332bbf076",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g695/g695_a",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "67dfe2550ddf",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g695/g695_a",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "8a5d8ed2a735",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g695/g695_a",
+    "task": "weekdays",
+    "success": false,
+    "ending": "timeout",
+    "hash": "04dc6f060940",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 5,
+      "total_turns": 9,
+      "turns_after": 4,
+      "model_wall_after_s": 273.2,
+      "edit_or_write_after_turn": 9,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g695/g695_a",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "d12990e92890",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g695/g695_a",
+    "task": "template",
+    "success": true,
+    "ending": "pass",
+    "hash": "bf9fc7c86531",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g695/g695_end",
+    "task": "roman",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "6856606929cc",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 6,
+      "total_turns": 7,
+      "turns_after": 1,
+      "model_wall_after_s": 8.5,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g695/g695_end",
+    "task": "flatten",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "a10568663080",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g695/g695_end",
+    "task": "winner",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "200c7f93eb30",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g695/g695_remind",
+    "task": "roman",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "6a6c68903b8a",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 6,
+      "total_turns": 8,
+      "turns_after": 2,
+      "model_wall_after_s": 23.6,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g695/g695_remind",
+    "task": "flatten",
+    "success": true,
+    "ending": "pass",
+    "hash": "bb0dcdc36fb3",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 9,
+      "total_turns": 14,
+      "turns_after": 5,
+      "model_wall_after_s": 81.2,
+      "edit_or_write_after_turn": 10,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g695/g695_remind",
+    "task": "winner",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "66f3de7c654f",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 6,
+      "total_turns": 8,
+      "turns_after": 2,
+      "model_wall_after_s": 22.8,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g695/g695_remind_r2",
+    "task": "roman",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "6a6c68903b8a",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 6,
+      "total_turns": 8,
+      "turns_after": 2,
+      "model_wall_after_s": 23.7,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g695/g695_remind_r2",
+    "task": "flatten",
+    "success": true,
+    "ending": "pass",
+    "hash": "bb0dcdc36fb3",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 9,
+      "total_turns": 14,
+      "turns_after": 5,
+      "model_wall_after_s": 87.7,
+      "edit_or_write_after_turn": 10,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g695/g695_remind_r2",
+    "task": "winner",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "7df3495cc26e",
+    "det": {},
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_a",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "308c0bf514e3",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_a",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "9895967abffa",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_a",
+    "task": "grep",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "d80c68d4fd14",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_a",
+    "task": "movefn",
+    "success": true,
+    "ending": "pass",
+    "hash": "a4d2769622d5",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_a",
+    "task": "undo",
+    "success": false,
+    "ending": "timeout",
+    "hash": "0294d4e9068d",
+    "det": {},
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_a",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "fb7bb7539cbc",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_a",
+    "task": "extract",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "8fcfb913d66a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_a",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "fb1944eba47b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_a",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "fea0b49796ff",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_a",
+    "task": "template",
+    "success": true,
+    "ending": "pass",
+    "hash": "ff9419068b85",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_b",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "94361fe6f4d7",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_b",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "9895967abffa",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_b",
+    "task": "grep",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "d80c68d4fd14",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_b",
+    "task": "movefn",
+    "success": true,
+    "ending": "pass",
+    "hash": "a4d2769622d5",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_b",
+    "task": "undo",
+    "success": false,
+    "ending": "timeout",
+    "hash": "0294d4e9068d",
+    "det": {},
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_b",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "fb7bb7539cbc",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_b",
+    "task": "extract",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "8fcfb913d66a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_b",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "fb1944eba47b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_b",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "fea0b49796ff",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_g731_order/ro_b",
+    "task": "template",
+    "success": true,
+    "ending": "pass",
+    "hash": "ff9419068b85",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_noselfcheck/t1_noselfcheck",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "0a1655db2eca",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_noselfcheck/t1_noselfcheck",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "2a5cc3f2ddb4",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_noselfcheck/t1_noselfcheck",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "cc80b1b8ef5c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_noselfcheck/t1_noselfcheck",
+    "task": "roman",
+    "success": true,
+    "ending": "pass",
+    "hash": "a7492ae1eb50",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_noselfcheck/t1_noselfcheck",
+    "task": "config",
+    "success": true,
+    "ending": "pass",
+    "hash": "e3799d297f2c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_noselfcheck/t1_noselfcheck",
+    "task": "flatten",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "11e13859d749",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_noselfcheck/t1_noselfcheck",
+    "task": "duration",
+    "success": true,
+    "ending": "pass",
+    "hash": "b041b64b6352",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_noselfcheck/t1_noselfcheck",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "5795163cc30f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_noselfcheck/t1_noselfcheck",
+    "task": "movefn",
+    "success": true,
+    "ending": "pass",
+    "hash": "6954edd7863a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_noselfcheck/t1_noselfcheck",
+    "task": "table",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "9633db5f7c93",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_noselfcheck/t1_noselfcheck",
+    "task": "getpath",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "2af94ee154cc",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_noselfcheck/t1_noselfcheck",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "5693f3f88861",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_noselfcheck/t1_noselfcheck",
+    "task": "template",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "14df7b7c697e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_a",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "423561ec155e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_a",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "c3874b752eaa",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_a",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "529c5e73c5c4",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_a",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "3ccf2413524f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_a",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "28f0182dccf0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_a",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "50cdaa91109a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_a",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "0139f7a4f3ed",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_a",
+    "task": "undo",
+    "success": true,
+    "ending": "pass",
+    "hash": "317f50be5713",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_a",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "728a4b4a1a64",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_a",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "e1a673eed5ae",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_b",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "8e14e1cbff65",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_b",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "c3874b752eaa",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_b",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "529c5e73c5c4",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_b",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "3ccf2413524f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_b",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "28f0182dccf0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_b",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "50cdaa91109a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_b",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "787a2e9d4161",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_b",
+    "task": "undo",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "7cd02099a45f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_b",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "728a4b4a1a64",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop/pre_b",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "d6185b3d4b0b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_a",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "879124ea1c85",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 6,
+      "total_turns": 7,
+      "turns_after": 1,
+      "model_wall_after_s": 6.7,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_a",
+    "task": "paginate",
+    "success": true,
+    "ending": "pass",
+    "hash": "c06dc6e5c894",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_a",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "1a13aed3ef9e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_a",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "457099ba9b3e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_a",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "28f0182dccf0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_a",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "80864d16545c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_a",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "5f0f07939d6f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_a",
+    "task": "undo",
+    "success": true,
+    "ending": "pass",
+    "hash": "a507f36b8faa",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_a",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "65f8d2e7faf2",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_a",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "3186fd8c681f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_b",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "879124ea1c85",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 6,
+      "total_turns": 7,
+      "turns_after": 1,
+      "model_wall_after_s": 6.7,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_b",
+    "task": "paginate",
+    "success": true,
+    "ending": "pass",
+    "hash": "c06dc6e5c894",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_b",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "1a13aed3ef9e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_b",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "457099ba9b3e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_b",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "28f0182dccf0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_b",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "80864d16545c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_b",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "787a2e9d4161",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_b",
+    "task": "undo",
+    "success": false,
+    "ending": "timeout",
+    "hash": "1300827fca07",
+    "det": {
+     "D2'": {
+      "fire_turn": 15,
+      "total_turns": 20,
+      "turns_after": 5,
+      "model_wall_after_s": 139.5,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor || Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor"
+     },
+     "D2'_k2": {
+      "fire_turn": 15,
+      "total_turns": 20,
+      "turns_after": 5,
+      "model_wall_after_s": 139.5,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor || Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_b",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "83e94861c464",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_call/call_b",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "3d7ae5f077d1",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_a",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "7148a7bfb47a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_a",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "f1c97e151bc6",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_a",
+    "task": "inventory",
+    "success": true,
+    "ending": "pass",
+    "hash": "b7a4b6aec7b5",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_a",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "496c816c3815",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_a",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "a02bdd0a5cac",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_a",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "bf29dce708d8",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_a",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "2a3a26ae7f23",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_a",
+    "task": "undo",
+    "success": false,
+    "ending": "timeout",
+    "hash": "1300827fca07",
+    "det": {
+     "D2'": {
+      "fire_turn": 15,
+      "total_turns": 20,
+      "turns_after": 5,
+      "model_wall_after_s": 139.7,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor || Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor"
+     },
+     "D2'_k2": {
+      "fire_turn": 15,
+      "total_turns": 20,
+      "turns_after": 5,
+      "model_wall_after_s": 139.7,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor || Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_a",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "bd243d9f0596",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_a",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "76f2415dbee2",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_b",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "423561ec155e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_b",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "216a0403285b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_b",
+    "task": "inventory",
+    "success": true,
+    "ending": "pass",
+    "hash": "b7a4b6aec7b5",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_b",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "496c816c3815",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_b",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "28f0182dccf0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_b",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "bf29dce708d8",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_b",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "2a3a26ae7f23",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_b",
+    "task": "undo",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "0f54d8ecf354",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 21,
+      "total_turns": 22,
+      "turns_after": 1,
+      "model_wall_after_s": 8.1,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_b",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "bd243d9f0596",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_prestop_contract/con_b",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "8563341be2a0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_a",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "38f9ce56fc77",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_a",
+    "task": "roman",
+    "success": true,
+    "ending": "pass",
+    "hash": "daf3b3e993ae",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_a",
+    "task": "intervals",
+    "success": true,
+    "ending": "pass",
+    "hash": "02ba2c33d8ba",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_a",
+    "task": "flatten",
+    "success": true,
+    "ending": "pass",
+    "hash": "da98fcf06b83",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_a",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "28f0182dccf0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_a",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "cf0d28fd6a2c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_a",
+    "task": "winner",
+    "success": true,
+    "ending": "pass",
+    "hash": "53cd3be6a29a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_a",
+    "task": "undo",
+    "success": false,
+    "ending": "timeout",
+    "hash": "1300827fca07",
+    "det": {
+     "D2'": {
+      "fire_turn": 15,
+      "total_turns": 20,
+      "turns_after": 5,
+      "model_wall_after_s": 139.2,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor || Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor"
+     },
+     "D2'_k2": {
+      "fire_turn": 15,
+      "total_turns": 20,
+      "turns_after": 5,
+      "model_wall_after_s": 139.2,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor || Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_a",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "56ca08258a2f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_a",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "7334dddfe44a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_a",
+    "task": "template",
+    "success": false,
+    "ending": "timeout",
+    "hash": "2476f86f37fe",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_b",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "38f9ce56fc77",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_b",
+    "task": "roman",
+    "success": true,
+    "ending": "pass",
+    "hash": "daf3b3e993ae",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_b",
+    "task": "intervals",
+    "success": true,
+    "ending": "pass",
+    "hash": "02ba2c33d8ba",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_b",
+    "task": "flatten",
+    "success": true,
+    "ending": "pass",
+    "hash": "da98fcf06b83",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_b",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "28f0182dccf0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_b",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "cf0d28fd6a2c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_b",
+    "task": "winner",
+    "success": true,
+    "ending": "pass",
+    "hash": "53cd3be6a29a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_b",
+    "task": "undo",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "0f54d8ecf354",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 21,
+      "total_turns": 22,
+      "turns_after": 1,
+      "model_wall_after_s": 8.1,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_b",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "56ca08258a2f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_b",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "6cc049734b3c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t1_recovery/rec_b",
+    "task": "template",
+    "success": true,
+    "ending": "pass",
+    "hash": "d7a5bf2d7ca0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/reruns/rerun1",
+    "task": "roman",
+    "success": true,
+    "ending": "pass",
+    "hash": "daf3b3e993ae",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/reruns/rerun1",
+    "task": "flatten",
+    "success": true,
+    "ending": "pass",
+    "hash": "da98fcf06b83",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/reruns/rerun1",
+    "task": "winner",
+    "success": true,
+    "ending": "pass",
+    "hash": "53cd3be6a29a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/reruns/rerun1",
+    "task": "getpath",
+    "success": true,
+    "ending": "pass",
+    "hash": "18e61f021d3b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/reruns/rerun1",
+    "task": "weekdays",
+    "success": false,
+    "ending": "timeout",
+    "hash": "44cd38f15fc6",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "423561ec155e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "792335aed87c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "lru",
+    "success": true,
+    "ending": "pass",
+    "hash": "91f4a766a434",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "d8c8ce413628",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "roman",
+    "success": true,
+    "ending": "pass",
+    "hash": "daf3b3e993ae",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "ff22f8b21dda",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "rename",
+    "success": true,
+    "ending": "pass",
+    "hash": "314eaf3db236",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "intervals",
+    "success": true,
+    "ending": "pass",
+    "hash": "02ba2c33d8ba",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "config",
+    "success": true,
+    "ending": "pass",
+    "hash": "c8b3a810d100",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "611ab0f64a22",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "a1a6bd7acfc1",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "flatten",
+    "success": true,
+    "ending": "pass",
+    "hash": "da98fcf06b83",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "28f0182dccf0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "duration",
+    "success": true,
+    "ending": "pass",
+    "hash": "f18b60750200",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "binsearch",
+    "success": true,
+    "ending": "pass",
+    "hash": "86f8e3f71f44",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "070fa974b096",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "cf0d28fd6a2c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "unique",
+    "success": true,
+    "ending": "pass",
+    "hash": "1206c6c5eb50",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "movefn",
+    "success": true,
+    "ending": "pass",
+    "hash": "bf9061eca325",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "validate",
+    "success": true,
+    "ending": "pass",
+    "hash": "88b82c3f461c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "winner",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "8c16c693b262",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "wrap",
+    "success": true,
+    "ending": "pass",
+    "hash": "1a4a5a1a2885",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "table",
+    "success": true,
+    "ending": "pass",
+    "hash": "3f30e17da11c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "fff68ca35a17",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "undo",
+    "success": false,
+    "ending": "timeout",
+    "hash": "151f236d2597",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "getpath",
+    "success": true,
+    "ending": "pass",
+    "hash": "18e61f021d3b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "weekdays",
+    "success": false,
+    "ending": "timeout",
+    "hash": "44cd38f15fc6",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "0381dc94c376",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "extract",
+    "success": true,
+    "ending": "pass",
+    "hash": "61d3c3d41709",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "0d25ff56ebce",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "2946cbfd48c7",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free/t2_free",
+    "task": "template",
+    "success": true,
+    "ending": "pass",
+    "hash": "c8bc397473e5",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/reruns/t2f2_client",
+    "task": "intervals",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "821c72877c43",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/reruns/t2f2_client",
+    "task": "grep",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "139ac3b6debd",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/reruns/t2f2_r1",
+    "task": "intervals",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "f5499ff3e8f2",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/reruns/t2f2_r1",
+    "task": "grep",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "4bde3d1e888c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/reruns/t2f2_r1",
+    "task": "undo",
+    "success": true,
+    "ending": "pass",
+    "hash": "b385d59815df",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/reruns/t2f2_r2",
+    "task": "intervals",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "f5499ff3e8f2",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/reruns/t2f2_r2",
+    "task": "grep",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "4bde3d1e888c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/reruns/t2f2_r2",
+    "task": "undo",
+    "success": true,
+    "ending": "pass",
+    "hash": "b2b260de7270",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/reruns/t2f2_validator",
+    "task": "intervals",
+    "success": true,
+    "ending": "pass",
+    "hash": "02ba2c33d8ba",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/reruns/t2f2_validator",
+    "task": "grep",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "90d5da0a7b55",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/reruns/t2f2_validator_client",
+    "task": "intervals",
+    "success": true,
+    "ending": "pass",
+    "hash": "02ba2c33d8ba",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/reruns/t2f2_validator_client",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "cf0d28fd6a2c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "225453387f14",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "a1dabe72ce93",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "lru",
+    "success": true,
+    "ending": "pass",
+    "hash": "9815e59e8739",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "e405eed3ed7d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "roman",
+    "success": true,
+    "ending": "pass",
+    "hash": "d1ce288b4db6",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "a8457b675806",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "rename",
+    "success": true,
+    "ending": "pass",
+    "hash": "48fe7f627cf1",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "intervals",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "f5499ff3e8f2",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "config",
+    "success": true,
+    "ending": "pass",
+    "hash": "1b1f231c4e10",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "df5d6b8aebcb",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "b9b5ace4b564",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "flatten",
+    "success": true,
+    "ending": "pass",
+    "hash": "62700a57eae6",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "1c1dd69d658a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "duration",
+    "success": true,
+    "ending": "pass",
+    "hash": "7f905f3fce09",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "binsearch",
+    "success": true,
+    "ending": "pass",
+    "hash": "a990ef9fff57",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "6cfafdc939c2",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "grep",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "4bde3d1e888c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "unique",
+    "success": true,
+    "ending": "pass",
+    "hash": "943dfb0e1dc6",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "movefn",
+    "success": true,
+    "ending": "pass",
+    "hash": "bc9d9e6bc412",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "validate",
+    "success": true,
+    "ending": "pass",
+    "hash": "97098e897bdf",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "winner",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "46f78dd29f22",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "wrap",
+    "success": true,
+    "ending": "pass",
+    "hash": "b44c73385f88",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "table",
+    "success": true,
+    "ending": "pass",
+    "hash": "75dc03f08284",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "509e8333e264",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "undo",
+    "success": true,
+    "ending": "pass",
+    "hash": "ff8f83dd1c5d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "getpath",
+    "success": true,
+    "ending": "pass",
+    "hash": "5fb09cde4dde",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "6227bedf178c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "f03fbb1d9820",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "extract",
+    "success": true,
+    "ending": "pass",
+    "hash": "6e10de64379c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "23334c1c9e39",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "861bc8490d36",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/t2_free2",
+    "task": "template",
+    "success": true,
+    "ending": "pass",
+    "hash": "2c35b7ad388d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free2/template_r1",
+    "task": "template",
+    "success": true,
+    "ending": "pass",
+    "hash": "2c35b7ad388d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/reruns/t2f3_r1",
+    "task": "grep",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "90d5da0a7b55",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/reruns/t2f3_r1",
+    "task": "undo",
+    "success": false,
+    "ending": "timeout",
+    "hash": "8edf8190af46",
+    "det": {
+     "D2'": {
+      "fire_turn": 22,
+      "total_turns": 28,
+      "turns_after": 6,
+      "model_wall_after_s": 81.6,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Edit {\"file_path\": \"/tmp/w/editor.py\", \"new_string || Edit {\"file_path\": \"/tmp/w/editor.py\", \"new_string"
+     },
+     "D2'_k2": {
+      "fire_turn": 22,
+      "total_turns": 28,
+      "turns_after": 6,
+      "model_wall_after_s": 81.6,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Edit {\"file_path\": \"/tmp/w/editor.py\", \"new_string || Edit {\"file_path\": \"/tmp/w/editor.py\", \"new_string"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 21,
+      "total_turns": 28,
+      "turns_after": 7,
+      "model_wall_after_s": 92.8,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/reruns/t2f3_r1",
+    "task": "template",
+    "success": false,
+    "ending": "timeout",
+    "hash": "dcb4eabac740",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/reruns/t2f3_r2",
+    "task": "grep",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "90d5da0a7b55",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/reruns/t2f3_r2",
+    "task": "undo",
+    "success": false,
+    "ending": "timeout",
+    "hash": "8edf8190af46",
+    "det": {
+     "D2'": {
+      "fire_turn": 22,
+      "total_turns": 28,
+      "turns_after": 6,
+      "model_wall_after_s": 81.4,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Edit {\"file_path\": \"/tmp/w/editor.py\", \"new_string || Edit {\"file_path\": \"/tmp/w/editor.py\", \"new_string"
+     },
+     "D2'_k2": {
+      "fire_turn": 22,
+      "total_turns": 28,
+      "turns_after": 6,
+      "model_wall_after_s": 81.4,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Edit {\"file_path\": \"/tmp/w/editor.py\", \"new_string || Edit {\"file_path\": \"/tmp/w/editor.py\", \"new_string"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 21,
+      "total_turns": 28,
+      "turns_after": 7,
+      "model_wall_after_s": 92.6,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/reruns/t2f3_r2",
+    "task": "template",
+    "success": false,
+    "ending": "timeout",
+    "hash": "2c1deeb981cc",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "38f9ce56fc77",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "6895f4d9df77",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "lru",
+    "success": true,
+    "ending": "pass",
+    "hash": "91f4a766a434",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "a5d4953c490d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "roman",
+    "success": true,
+    "ending": "pass",
+    "hash": "daf3b3e993ae",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "ff22f8b21dda",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "rename",
+    "success": true,
+    "ending": "pass",
+    "hash": "9c6fae86db73",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "intervals",
+    "success": true,
+    "ending": "pass",
+    "hash": "02ba2c33d8ba",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "config",
+    "success": true,
+    "ending": "pass",
+    "hash": "83ee615bacd0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "611ab0f64a22",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "a1a6bd7acfc1",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "flatten",
+    "success": true,
+    "ending": "pass",
+    "hash": "8aa6237b990c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "28f0182dccf0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "duration",
+    "success": true,
+    "ending": "pass",
+    "hash": "1af7297bbffd",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "binsearch",
+    "success": true,
+    "ending": "pass",
+    "hash": "86f8e3f71f44",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "a2d7e7e9a090",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "grep",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "90d5da0a7b55",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "unique",
+    "success": true,
+    "ending": "pass",
+    "hash": "1206c6c5eb50",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "movefn",
+    "success": true,
+    "ending": "pass",
+    "hash": "3aecc0a0e849",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "validate",
+    "success": true,
+    "ending": "pass",
+    "hash": "254b2e83f32f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "winner",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "845397c85e03",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "wrap",
+    "success": true,
+    "ending": "pass",
+    "hash": "1a4a5a1a2885",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "table",
+    "success": true,
+    "ending": "pass",
+    "hash": "3f30e17da11c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "356c4c6931cf",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "undo",
+    "success": false,
+    "ending": "timeout",
+    "hash": "93dcdc5b3f37",
+    "det": {
+     "D2'": {
+      "fire_turn": 15,
+      "total_turns": 20,
+      "turns_after": 5,
+      "model_wall_after_s": 137.2,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor || Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor"
+     },
+     "D2'_k2": {
+      "fire_turn": 15,
+      "total_turns": 20,
+      "turns_after": 5,
+      "model_wall_after_s": 137.2,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor || Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 17,
+      "total_turns": 20,
+      "turns_after": 3,
+      "model_wall_after_s": 79.1,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "getpath",
+    "success": true,
+    "ending": "pass",
+    "hash": "18e61f021d3b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "c7cae52cb9bf",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "0381dc94c376",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "extract",
+    "success": true,
+    "ending": "pass",
+    "hash": "602390596646",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "cfab55336202",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "02e903eb0fce",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_free3/t2_free3",
+    "task": "template",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "563e5a24b789",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 9,
+      "total_turns": 10,
+      "turns_after": 1,
+      "model_wall_after_s": 13.1,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "38f9ce56fc77",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "792335aed87c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "lru",
+    "success": true,
+    "ending": "pass",
+    "hash": "91f4a766a434",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "a5d4953c490d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "roman",
+    "success": true,
+    "ending": "pass",
+    "hash": "daf3b3e993ae",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "d2946bd9db78",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "rename",
+    "success": true,
+    "ending": "pass",
+    "hash": "314eaf3db236",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "intervals",
+    "success": true,
+    "ending": "pass",
+    "hash": "02ba2c33d8ba",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "config",
+    "success": true,
+    "ending": "pass",
+    "hash": "c5ba5dd6948b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "611ab0f64a22",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "a1a6bd7acfc1",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "flatten",
+    "success": true,
+    "ending": "pass",
+    "hash": "da98fcf06b83",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "28f0182dccf0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "duration",
+    "success": true,
+    "ending": "pass",
+    "hash": "09f3f5ec01ea",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "binsearch",
+    "success": true,
+    "ending": "pass",
+    "hash": "86f8e3f71f44",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "6dca589ff0e2",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "cf0d28fd6a2c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "unique",
+    "success": true,
+    "ending": "pass",
+    "hash": "1206c6c5eb50",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "movefn",
+    "success": true,
+    "ending": "pass",
+    "hash": "5ad98b2065cc",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "validate",
+    "success": true,
+    "ending": "pass",
+    "hash": "963aefe9f2c6",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "winner",
+    "success": true,
+    "ending": "pass",
+    "hash": "53cd3be6a29a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "wrap",
+    "success": true,
+    "ending": "pass",
+    "hash": "1a4a5a1a2885",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "table",
+    "success": true,
+    "ending": "pass",
+    "hash": "3f30e17da11c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "356c4c6931cf",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "undo",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "0f54d8ecf354",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 21,
+      "total_turns": 22,
+      "turns_after": 1,
+      "model_wall_after_s": 8.3,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "getpath",
+    "success": true,
+    "ending": "pass",
+    "hash": "18e61f021d3b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "56ca08258a2f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "0381dc94c376",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "extract",
+    "success": true,
+    "ending": "pass",
+    "hash": "61d3c3d41709",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "b11912dc7718",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "182d8661716e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec",
+    "task": "template",
+    "success": true,
+    "ending": "pass",
+    "hash": "4f5d682d6af7",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "423561ec155e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "792335aed87c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "lru",
+    "success": true,
+    "ending": "pass",
+    "hash": "91f4a766a434",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "a5d4953c490d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "roman",
+    "success": true,
+    "ending": "pass",
+    "hash": "daf3b3e993ae",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "d2946bd9db78",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "rename",
+    "success": true,
+    "ending": "pass",
+    "hash": "314eaf3db236",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "intervals",
+    "success": true,
+    "ending": "pass",
+    "hash": "02ba2c33d8ba",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "config",
+    "success": true,
+    "ending": "pass",
+    "hash": "36146b6b5d42",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "611ab0f64a22",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "a1a6bd7acfc1",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "flatten",
+    "success": true,
+    "ending": "pass",
+    "hash": "da98fcf06b83",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "28f0182dccf0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "duration",
+    "success": true,
+    "ending": "pass",
+    "hash": "2e31f95cc69e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "binsearch",
+    "success": true,
+    "ending": "pass",
+    "hash": "86f8e3f71f44",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "b03cf38e3bb1",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "cf0d28fd6a2c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "unique",
+    "success": true,
+    "ending": "pass",
+    "hash": "1206c6c5eb50",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "movefn",
+    "success": true,
+    "ending": "pass",
+    "hash": "3aecc0a0e849",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "validate",
+    "success": true,
+    "ending": "pass",
+    "hash": "12489875b5fa",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "winner",
+    "success": true,
+    "ending": "pass",
+    "hash": "53cd3be6a29a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "wrap",
+    "success": true,
+    "ending": "pass",
+    "hash": "1a4a5a1a2885",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "table",
+    "success": true,
+    "ending": "pass",
+    "hash": "3f30e17da11c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "48cc05826bbe",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "undo",
+    "success": false,
+    "ending": "server_ended",
+    "hash": "0f54d8ecf354",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 21,
+      "total_turns": 22,
+      "turns_after": 1,
+      "model_wall_after_s": 8.3,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "getpath",
+    "success": true,
+    "ending": "pass",
+    "hash": "18e61f021d3b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "a092c930af10",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "0381dc94c376",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "extract",
+    "success": true,
+    "ending": "pass",
+    "hash": "29625993a18d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "887de75d74a1",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "f9fec7c32311",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n37/t2_recovery/t2_rec2",
+    "task": "template",
+    "success": false,
+    "ending": "timeout",
+    "hash": "914902f4d5c3",
+    "det": {
+     "D2'": {
+      "fire_turn": 22,
+      "total_turns": 25,
+      "turns_after": 3,
+      "model_wall_after_s": 59.0,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 << 'PYEOF'\\nfrom templat || Bash {\"command\": \"python3 << 'PYEOF'\\nfrom templat"
+     },
+     "D2'_k2": {
+      "fire_turn": 22,
+      "total_turns": 25,
+      "turns_after": 3,
+      "model_wall_after_s": 59.0,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 << 'PYEOF'\\nfrom templat || Bash {\"command\": \"python3 << 'PYEOF'\\nfrom templat"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 24,
+      "total_turns": 25,
+      "turns_after": 1,
+      "model_wall_after_s": 17.9,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_count",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "dc5d61d1f646",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_count",
+    "task": "ringbuffer",
+    "success": false,
+    "ending": "timeout",
+    "hash": "ef6dc436b917",
+    "det": {
+     "D2'": {
+      "fire_turn": 10,
+      "total_turns": 30,
+      "turns_after": 20,
+      "model_wall_after_s": 271.8,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from ring import Ri || Bash {\"command\": \"python3 -c \\\"from ring import Ri"
+     },
+     "D2'_k2": {
+      "fire_turn": 10,
+      "total_turns": 30,
+      "turns_after": 20,
+      "model_wall_after_s": 271.8,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from ring import Ri || Bash {\"command\": \"python3 -c \\\"from ring import Ri"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 7,
+      "total_turns": 30,
+      "turns_after": 23,
+      "model_wall_after_s": 309.2,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_count",
+    "task": "movefn",
+    "success": true,
+    "ending": "pass",
+    "hash": "2b27d4cd7c93",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_count",
+    "task": "undo",
+    "success": false,
+    "ending": "timeout",
+    "hash": "8e57a8bfe559",
+    "det": {
+     "D2'": {
+      "fire_turn": 27,
+      "total_turns": 36,
+      "turns_after": 9,
+      "model_wall_after_s": 117.1,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor || Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor"
+     },
+     "D2'_k2": {
+      "fire_turn": 27,
+      "total_turns": 36,
+      "turns_after": 9,
+      "model_wall_after_s": 117.1,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor || Bash {\"command\": \"python3 -c \\\"\\nfrom editor impor"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 29,
+      "total_turns": 36,
+      "turns_after": 7,
+      "model_wall_after_s": 92.1,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_count",
+    "task": "getpath",
+    "success": true,
+    "ending": "pass",
+    "hash": "5332b1ea4811",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_count",
+    "task": "weekdays",
+    "success": false,
+    "ending": "timeout",
+    "hash": "29774e55a961",
+    "det": {
+     "D2'": {
+      "fire_turn": 7,
+      "total_turns": 22,
+      "turns_after": 15,
+      "model_wall_after_s": 225.4,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from days import we || Bash {\"command\": \"python3 -c \\\"from days import we"
+     },
+     "D2'_k2": {
+      "fire_turn": 7,
+      "total_turns": 22,
+      "turns_after": 15,
+      "model_wall_after_s": 225.4,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from days import we || Bash {\"command\": \"python3 -c \\\"from days import we"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 4,
+      "total_turns": 22,
+      "turns_after": 18,
+      "model_wall_after_s": 266.7,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_count",
+    "task": "template",
+    "success": false,
+    "ending": "timeout",
+    "hash": "5fe9018ebde1",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 26,
+      "total_turns": 30,
+      "turns_after": 4,
+      "model_wall_after_s": 91.4,
+      "edit_or_write_after_turn": 30,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_end",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "8a3616de266f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_end",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "df479f3cc9f6",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 7,
+      "total_turns": 8,
+      "turns_after": 1,
+      "model_wall_after_s": 12.9,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_end",
+    "task": "movefn",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "ee2d14f26c8c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_end",
+    "task": "undo",
+    "success": true,
+    "ending": "pass",
+    "hash": "adc680a1aadc",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_end",
+    "task": "getpath",
+    "success": true,
+    "ending": "pass",
+    "hash": "5332b1ea4811",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_end",
+    "task": "weekdays",
+    "success": true,
+    "ending": "pass",
+    "hash": "361455a7ffd8",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 4,
+      "total_turns": 5,
+      "turns_after": 1,
+      "model_wall_after_s": 12.6,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_end",
+    "task": "template",
+    "success": false,
+    "ending": "timeout",
+    "hash": "5fe9018ebde1",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 26,
+      "total_turns": 30,
+      "turns_after": 4,
+      "model_wall_after_s": 91.1,
+      "edit_or_write_after_turn": 30,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_nudge",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "8a3616de266f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_nudge",
+    "task": "ringbuffer",
+    "success": true,
+    "ending": "pass",
+    "hash": "b53724db190c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_nudge",
+    "task": "movefn",
+    "success": false,
+    "ending": "timeout",
+    "hash": "0add14d3b7ce",
+    "det": {
+     "D2'": {
+      "fire_turn": 9,
+      "total_turns": 48,
+      "turns_after": 39,
+      "model_wall_after_s": 274.4,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"grep -rn \\\"parse_date\\\" /tmp/w - || Bash {\"command\": \"grep -rn \\\"parse_date\\\" /tmp/w -"
+     },
+     "D2'_k2": {
+      "fire_turn": 9,
+      "total_turns": 48,
+      "turns_after": 39,
+      "model_wall_after_s": 274.4,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"grep -rn \\\"parse_date\\\" /tmp/w - || Bash {\"command\": \"grep -rn \\\"parse_date\\\" /tmp/w -"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 8,
+      "total_turns": 48,
+      "turns_after": 40,
+      "model_wall_after_s": 280.9,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_nudge",
+    "task": "undo",
+    "success": true,
+    "ending": "pass",
+    "hash": "f81d6185eef9",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_nudge",
+    "task": "getpath",
+    "success": true,
+    "ending": "pass",
+    "hash": "5332b1ea4811",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_nudge",
+    "task": "weekdays",
+    "success": false,
+    "ending": "timeout",
+    "hash": "00c61d009b1b",
+    "det": {
+     "D2'": {
+      "fire_turn": 7,
+      "total_turns": 22,
+      "turns_after": 15,
+      "model_wall_after_s": 224.5,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from days import we || Bash {\"command\": \"python3 -c \\\"from days import we"
+     },
+     "D2'_k2": {
+      "fire_turn": 7,
+      "total_turns": 22,
+      "turns_after": 15,
+      "model_wall_after_s": 224.5,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from days import we || Bash {\"command\": \"python3 -c \\\"from days import we"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 4,
+      "total_turns": 22,
+      "turns_after": 18,
+      "model_wall_after_s": 274.5,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/breaker/e2e2_nudge",
+    "task": "template",
+    "success": false,
+    "ending": "timeout",
+    "hash": "5fe9018ebde1",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 26,
+      "total_turns": 30,
+      "turns_after": 4,
+      "model_wall_after_s": 91.6,
+      "edit_or_write_after_turn": 30,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "dc5d61d1f646",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "c3b2634a43e9",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "lru",
+    "success": true,
+    "ending": "pass",
+    "hash": "9706d4a6bb34",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "a2c05a89aff9",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "roman",
+    "success": true,
+    "ending": "pass",
+    "hash": "db5cf9d6abba",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "ccabe6f9ccf2",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "rename",
+    "success": true,
+    "ending": "pass",
+    "hash": "99fa8b9e7d2d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "intervals",
+    "success": true,
+    "ending": "pass",
+    "hash": "11749177aa8f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "config",
+    "success": true,
+    "ending": "pass",
+    "hash": "bd94d8c17a50",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "6dd7bc1392d7",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "771c9ebc7fcc",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "flatten",
+    "success": true,
+    "ending": "pass",
+    "hash": "dcb4ef5a0cfe",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "69766f4aaa01",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "duration",
+    "success": true,
+    "ending": "pass",
+    "hash": "c47290b4051f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "binsearch",
+    "success": true,
+    "ending": "pass",
+    "hash": "ef76579f0c35",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "ringbuffer",
+    "success": false,
+    "ending": "timeout",
+    "hash": "bb97f25584b7",
+    "det": {
+     "D2'": {
+      "fire_turn": 10,
+      "total_turns": 31,
+      "turns_after": 21,
+      "model_wall_after_s": 279.9,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from ring import Ri || Bash {\"command\": \"python3 -c \\\"from ring import Ri"
+     },
+     "D2'_k2": {
+      "fire_turn": 10,
+      "total_turns": 31,
+      "turns_after": 21,
+      "model_wall_after_s": 279.9,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from ring import Ri || Bash {\"command\": \"python3 -c \\\"from ring import Ri"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 7,
+      "total_turns": 31,
+      "turns_after": 24,
+      "model_wall_after_s": 316.8,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "f69ae4f79a3c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "unique",
+    "success": true,
+    "ending": "pass",
+    "hash": "83a8018dfc2a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "movefn",
+    "success": false,
+    "ending": "timeout",
+    "hash": "0dc339c0a0c9",
+    "det": {
+     "D2'": {
+      "fire_turn": 9,
+      "total_turns": 53,
+      "turns_after": 44,
+      "model_wall_after_s": 321.1,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"grep -rn \\\"parse_date\\\" /tmp/w - || Bash {\"command\": \"grep -rn \\\"parse_date\\\" /tmp/w -"
+     },
+     "D2'_k2": {
+      "fire_turn": 9,
+      "total_turns": 53,
+      "turns_after": 44,
+      "model_wall_after_s": 321.1,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"grep -rn \\\"parse_date\\\" /tmp/w - || Bash {\"command\": \"grep -rn \\\"parse_date\\\" /tmp/w -"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 8,
+      "total_turns": 53,
+      "turns_after": 45,
+      "model_wall_after_s": 327.7,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "validate",
+    "success": true,
+    "ending": "pass",
+    "hash": "4f2a22383b39",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "winner",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "94bcc6ffb642",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "wrap",
+    "success": true,
+    "ending": "pass",
+    "hash": "9435ff06e017",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "table",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "03e5aa7d173e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "6aaa690148b1",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "undo",
+    "success": false,
+    "ending": "timeout",
+    "hash": "422618f556b0",
+    "det": {
+     "D2'": {
+      "fire_turn": 19,
+      "total_turns": 33,
+      "turns_after": 14,
+      "model_wall_after_s": 163.4,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from editor import || Bash {\"command\": \"python3 -c \\\"from editor import "
+     },
+     "D2'_k2": {
+      "fire_turn": 19,
+      "total_turns": 33,
+      "turns_after": 14,
+      "model_wall_after_s": 163.4,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from editor import || Bash {\"command\": \"python3 -c \\\"from editor import "
+     },
+     "B_note_n>=3": {
+      "fire_turn": 11,
+      "total_turns": 33,
+      "turns_after": 22,
+      "model_wall_after_s": 266.6,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "getpath",
+    "success": true,
+    "ending": "pass",
+    "hash": "5332b1ea4811",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "weekdays",
+    "success": false,
+    "ending": "timeout",
+    "hash": "29774e55a961",
+    "det": {
+     "D2'": {
+      "fire_turn": 7,
+      "total_turns": 22,
+      "turns_after": 15,
+      "model_wall_after_s": 220.4,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from days import we || Bash {\"command\": \"python3 -c \\\"from days import we"
+     },
+     "D2'_k2": {
+      "fire_turn": 7,
+      "total_turns": 22,
+      "turns_after": 15,
+      "model_wall_after_s": 220.4,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from days import we || Bash {\"command\": \"python3 -c \\\"from days import we"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 4,
+      "total_turns": 22,
+      "turns_after": 18,
+      "model_wall_after_s": 260.9,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "logstats",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "25039e2b3ae0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "extract",
+    "success": true,
+    "ending": "pass",
+    "hash": "23356f4db55d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "957ec56ef4a8",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "679f6c34fde0",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r1",
+    "task": "template",
+    "success": false,
+    "ending": "timeout",
+    "hash": "5fe9018ebde1",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 26,
+      "total_turns": 30,
+      "turns_after": 4,
+      "model_wall_after_s": 90.5,
+      "edit_or_write_after_turn": 30,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "slugify",
+    "success": true,
+    "ending": "pass",
+    "hash": "dc5d61d1f646",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "median",
+    "success": true,
+    "ending": "pass",
+    "hash": "c3b2634a43e9",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "lru",
+    "success": true,
+    "ending": "pass",
+    "hash": "9706d4a6bb34",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "csvreport",
+    "success": true,
+    "ending": "pass",
+    "hash": "a2c05a89aff9",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "roman",
+    "success": true,
+    "ending": "pass",
+    "hash": "db5cf9d6abba",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "paginate",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "ccabe6f9ccf2",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "rename",
+    "success": true,
+    "ending": "pass",
+    "hash": "99fa8b9e7d2d",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "intervals",
+    "success": true,
+    "ending": "pass",
+    "hash": "11749177aa8f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "config",
+    "success": false,
+    "ending": "timeout",
+    "hash": "61334be5a80b",
+    "det": {
+     "D2'": {
+      "fire_turn": 12,
+      "total_turns": 44,
+      "turns_after": 32,
+      "model_wall_after_s": 287.6,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"git fsck --unreachable\", \"descri || Bash {\"command\": \"git fsck --unreachable\", \"descri"
+     },
+     "D2'_k2": {
+      "fire_turn": 12,
+      "total_turns": 44,
+      "turns_after": 32,
+      "model_wall_after_s": 287.6,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"git fsck --unreachable\", \"descri || Bash {\"command\": \"git fsck --unreachable\", \"descri"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 11,
+      "total_turns": 44,
+      "turns_after": 33,
+      "model_wall_after_s": 295.9,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "inventory",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "d35a3b2a7f20",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "wordfreq",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "771c9ebc7fcc",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "flatten",
+    "success": true,
+    "ending": "pass",
+    "hash": "982843d73468",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "rle",
+    "success": true,
+    "ending": "pass",
+    "hash": "69766f4aaa01",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "duration",
+    "success": true,
+    "ending": "pass",
+    "hash": "ad4dd383515c",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "binsearch",
+    "success": true,
+    "ending": "pass",
+    "hash": "ef76579f0c35",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "ringbuffer",
+    "success": false,
+    "ending": "timeout",
+    "hash": "ef6dc436b917",
+    "det": {
+     "D2'": {
+      "fire_turn": 10,
+      "total_turns": 30,
+      "turns_after": 20,
+      "model_wall_after_s": 274.1,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from ring import Ri || Bash {\"command\": \"python3 -c \\\"from ring import Ri"
+     },
+     "D2'_k2": {
+      "fire_turn": 10,
+      "total_turns": 30,
+      "turns_after": 20,
+      "model_wall_after_s": 274.1,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from ring import Ri || Bash {\"command\": \"python3 -c \\\"from ring import Ri"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 7,
+      "total_turns": 30,
+      "turns_after": 23,
+      "model_wall_after_s": 310.9,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "grep",
+    "success": true,
+    "ending": "pass",
+    "hash": "43a47e14a70b",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "unique",
+    "success": true,
+    "ending": "pass",
+    "hash": "83a8018dfc2a",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "movefn",
+    "success": true,
+    "ending": "pass",
+    "hash": "5af999e36667",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "validate",
+    "success": true,
+    "ending": "pass",
+    "hash": "e65162781cba",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "winner",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "94bcc6ffb642",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "wrap",
+    "success": true,
+    "ending": "pass",
+    "hash": "9435ff06e017",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "table",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "03e5aa7d173e",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "version",
+    "success": false,
+    "ending": "voluntary_stop_text",
+    "hash": "985ea40d97c5",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "undo",
+    "success": false,
+    "ending": "timeout",
+    "hash": "71a737c6be65",
+    "det": {
+     "D2'": {
+      "fire_turn": 17,
+      "total_turns": 23,
+      "turns_after": 6,
+      "model_wall_after_s": 146.5,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 << 'EOF'\\nfrom editor im || Bash {\"command\": \"python3 << 'EOF'\\nfrom editor im"
+     },
+     "D2'_k2": {
+      "fire_turn": 17,
+      "total_turns": 23,
+      "turns_after": 6,
+      "model_wall_after_s": 146.5,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 << 'EOF'\\nfrom editor im || Bash {\"command\": \"python3 << 'EOF'\\nfrom editor im"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 14,
+      "total_turns": 23,
+      "turns_after": 9,
+      "model_wall_after_s": 215.0,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "getpath",
+    "success": true,
+    "ending": "pass",
+    "hash": "5332b1ea4811",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "weekdays",
+    "success": false,
+    "ending": "timeout",
+    "hash": "29774e55a961",
+    "det": {
+     "D2'": {
+      "fire_turn": 7,
+      "total_turns": 22,
+      "turns_after": 15,
+      "model_wall_after_s": 224.7,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from days import we || Bash {\"command\": \"python3 -c \\\"from days import we"
+     },
+     "D2'_k2": {
+      "fire_turn": 7,
+      "total_turns": 22,
+      "turns_after": 15,
+      "model_wall_after_s": 224.7,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"python3 -c \\\"from days import we || Bash {\"command\": \"python3 -c \\\"from days import we"
+     },
+     "B_note_n>=3": {
+      "fire_turn": 4,
+      "total_turns": 22,
+      "turns_after": 18,
+      "model_wall_after_s": 265.5,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "logstats",
+    "success": false,
+    "ending": "timeout",
+    "hash": "343442ecb30b",
+    "det": {
+     "D2'": {
+      "fire_turn": 8,
+      "total_turns": 47,
+      "turns_after": 39,
+      "model_wall_after_s": 315.9,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"git -C /tmp/w log --oneline -5\", || Bash {\"command\": \"git -C /tmp/w log --oneline -5\","
+     },
+     "D2'_k2": {
+      "fire_turn": 8,
+      "total_turns": 47,
+      "turns_after": 39,
+      "model_wall_after_s": 315.9,
+      "edit_or_write_after_turn": null,
+      "what": "k=2: Bash {\"command\": \"git -C /tmp/w log --oneline -5\", || Bash {\"command\": \"git -C /tmp/w log --oneline -5\","
+     },
+     "B_note_n>=3": {
+      "fire_turn": 7,
+      "total_turns": 47,
+      "turns_after": 40,
+      "model_wall_after_s": 323.4,
+      "edit_or_write_after_turn": null,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "extract",
+    "success": true,
+    "ending": "pass",
+    "hash": "877489d61934",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "base",
+    "success": true,
+    "ending": "pass",
+    "hash": "957ec56ef4a8",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "defaults",
+    "success": true,
+    "ending": "pass",
+    "hash": "a78daa48364f",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/e2e2_native_kat_r2",
+    "task": "template",
+    "success": false,
+    "ending": "timeout",
+    "hash": "5fe9018ebde1",
+    "det": {
+     "B_note_n>=3": {
+      "fire_turn": 26,
+      "total_turns": 30,
+      "turns_after": 4,
+      "model_wall_after_s": 90.0,
+      "edit_or_write_after_turn": 30,
+      "what": "note n>=3 on results of this turn"
+     }
+    },
+    "D3b": true,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   },
+   {
+    "run": "n35/stage7/preflight_drynegate",
+    "task": "drynegate",
+    "success": true,
+    "ending": "pass",
+    "hash": "48cdfe181ff7",
+    "det": {},
+    "D3b": false,
+    "D2'_knowable_same": true,
+    "D2'_k2_knowable_same": true
+   }
+  ]
  }
 }

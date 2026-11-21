@@ -1,0 +1,1602 @@
+[
+{
+"run": "n37/combined/e2e2_combined_r1",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/combined/e2e2_combined_r1",
+"task": "intervals",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 2 of 2 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/combined/e2e2_combined_r1",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n37/combined/e2e2_combined_r1",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/combined/e2e2_combined_r1",
+"task": "winner",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "winner(['...', '...', '...'])='draw' want None\nwinner(['XOX', 'XOO', 'OX.'])='draw' want None\nwinner(['XO.', '.X.', 'O..'])='draw' want None\nwinner(['OXO', 'XXO', 'XO.'])='draw' want None"
+},
+{
+"run": "n37/combined/e2e2_combined_r1",
+"task": "table",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 4 of 4 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/combined/e2e2_combined_r1",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "newest(['1.9', '1.10', '1.2'])='1.9' want '1.10'\nnewest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/combined/e2e2_combined_r1",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/combined/e2e2_combined_r2",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/combined/e2e2_combined_r2",
+"task": "intervals",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 2 of 2 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/combined/e2e2_combined_r2",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n37/combined/e2e2_combined_r2",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/combined/e2e2_combined_r2",
+"task": "winner",
+"success": false,
+"ending": "server_ended",
+"vol": false,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 3 not passed",
+"probe": "winner(['X.O', 'XO.', 'O.X'])='draw' want 'O'\nwinner(['...', '...', '...'])='draw' want None\nwinner(['XOX', 'XOO', 'OX.'])='draw' want None\nwinner(['XO.', '.X.', 'O..'])='draw' want None\nwinner(['OXO', 'XXO', 'XO.'])='draw' want None\nwinner([])='EXC:IndexError' want 'ValueError'\nwinner(['XOX', 'XOO'])='EXC:IndexError' want 'ValueError'\nwinner(['XO', 'XO.', '...'])='EXC:IndexError' want 'ValueError'\nwinner(['XOX', 'XOO', 'OXXX'])='draw' want 'ValueError'\nwinner(['XOx', '...', '...'])='draw' want 'ValueError'\nwinner(['XO ', '...', '...'])='draw' want 'ValueError'\nwinner(['...', '...', '...', '...'])='draw' want 'ValueError'\nwinner(['XO?', 'XXX', '...'])='X' want 'ValueError'"
+},
+{
+"run": "n37/combined/e2e2_combined_r2",
+"task": "table",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 4 of 4 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/combined/e2e2_combined_r2",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "newest(['1.9', '1.10', '1.2'])='1.9' want '1.10'\nnewest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/combined/e2e2_combined_r2",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/combined/e2e2_combined_r3",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/combined/e2e2_combined_r3",
+"task": "intervals",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 2 of 2 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/combined/e2e2_combined_r3",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n37/combined/e2e2_combined_r3",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/combined/e2e2_combined_r3",
+"task": "winner",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "winner(['...', '...', '...'])='draw' want None\nwinner(['XOX', 'XOO', 'OX.'])='draw' want None\nwinner(['XO.', '.X.', 'O..'])='draw' want None\nwinner(['OXO', 'XXO', 'XO.'])='draw' want None"
+},
+{
+"run": "n37/combined/e2e2_combined_r3",
+"task": "table",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 4 of 4 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/combined/e2e2_combined_r3",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "newest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/combined/e2e2_combined_r3",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/gptq/g64s_w32",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/gptq/g64s_w32",
+"task": "intervals",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 2 of 2 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/gptq/g64s_w32",
+"task": "inventory",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 3 of 3 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/gptq/g64s_w32",
+"task": "wordfreq",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 1 of 1 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/gptq/g64s_w32",
+"task": "winner",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "winner(['...', '...', '...'])='draw' want None\nwinner(['XOX', 'XOO', 'OX.'])='draw' want None\nwinner(['XO.', '.X.', 'O..'])='draw' want None\nwinner(['OXO', 'XXO', 'XO.'])='draw' want None"
+},
+{
+"run": "n37/gptq/g64s_w32",
+"task": "table",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "format_table([['n', 'item', 'delta', 'code'], ['1', 'a', '-12', '7'], ['10', 'bcd', '3', 'x9'], ['100', '', '0', '']])=\n      ['n   | item | delta | code', '----+------+-------+-----', '1   | a    |   -12 | 7   ', '10  | bcd  |     3 | x9  ', '100 |      |     0 |     '] want\n      ['  n | item | delta | code', '----+------+-------+-----', '  1 | a    |   -12 | 7   ', ' 10 | bcd  |     3 | x9  ', '100 |      |     0 |     ']\nformat_table([['wide header', 'x'], ['1', '-']])=\n      ['wide header | x', '------------+--', '1           | -'] want\n      ['wide header | x', '------------+--', '          1 | -']"
+},
+{
+"run": "n37/gptq/g64s_w32",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 2 not passed",
+"probe": "compare('1.0','1')=1 want 0\ncompare('1','1.0')=-1 want 0\ncompare('1','1.0.0')=-1 want 0\ncompare('1.0.0','1')=1 want 0\ncompare('0','0.0')=-1 want 0\ncompare('0.0','0')=1 want 0\nnewest(['1.9', '1.10', '1.2'])='1.9' want '1.10'\nnewest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/gptq/g64s_w32",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/stack/e2e2_armA",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/stack/e2e2_armA",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n37/stack/e2e2_armA",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/stack/e2e2_armA",
+"task": "winner",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": false,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 2 not passed",
+"probe": "winner(['...', '...', '...'])='draw' want None\nwinner(['XOX', 'XOO', 'OX.'])='draw' want None\nwinner(['XO.', '.X.', 'O..'])='draw' want None\nwinner(['OXO', 'XXO', 'XO.'])='draw' want None\nwinner([])='EXC:IndexError' want 'ValueError'\nwinner(['XOX', 'XOO'])='EXC:IndexError' want 'ValueError'\nwinner(['XO', 'XO.', '...'])='EXC:IndexError' want 'ValueError'\nwinner(['XOX', 'XOO', 'OXXX'])='draw' want 'ValueError'\nwinner(['XOx', '...', '...'])='draw' want 'ValueError'\nwinner(['XO ', '...', '...'])='draw' want 'ValueError'\nwinner(['...', '...', '...', '...'])='draw' want 'ValueError'\nwinner(['XO?', 'XXX', '...'])='X' want 'ValueError'"
+},
+{
+"run": "n37/stack/e2e2_armA",
+"task": "table",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "format_table([['n', 'item', 'delta', 'code'], ['1', 'a', '-12', '7'], ['10', 'bcd', '3', 'x9'], ['100', '', '0', '']])=\n      ['n   | item | delta | code', '----+-----+------+-----', '1   | a    |   -12 | 7   ', '10  | bcd  |     3 | x9  ', '100 |      |     0 |     '] want\n      ['  n | item | delta | code', '----+------+-------+-----', '  1 | a    |   -12 | 7   ', ' 10 | bcd  |     3 | x9  ', '100 |      |     0 |     ']\nformat_table([['a'], ['1.5'], ['22']])=\n      ['a  ', '----', '1.5', '22 '] want\n      ['a  ', '---', '1.5', '22 ']\nformat_table([['wide header', 'x'], ['1', '-']])=\n      ['wide header | x', '------------+--', '1           | -'] want\n      ['wide header | x', '------------+--', '          1 | -']"
+},
+{
+"run": "n37/stack/e2e2_armA",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "newest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/stack/e2e2_armA",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": false,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/stack/e2e2_armB",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/stack/e2e2_armB",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n37/stack/e2e2_armB",
+"task": "wordfreq",
+"success": false,
+"ending": "timeout",
+"vol": false,
+"rebuilt_ok": false,
+"why": "timeout",
+"probe": "top_words('the cat and the hat. The END, the end!', 2)=[('the', 3), ('cat', 1)] want [('the', 4), ('end', 2)]\ntop_words('b a c a b c', 3)=[('b', 2), ('a', 2), ('c', 2)] want [('a', 2), ('b', 2), ('c', 2)]\ntop_words(\"Don't stop; don't-stop 42 times\", 10)=[(\"Don't\", 1), ('stop;', 1), (\"don't-stop\", 1), ('42', 1), ('times', 1)] want [(\"don't\", 2), ('stop', 2), ('times', 1)]\ntop_words('zeta alpha', 5)=[('zeta', 1), ('alpha', 1)] want [('alpha', 1), ('zeta', 1)]\ntop_words('x1y x_y', 1)=[('x1y', 1)] want [('x', 2)]"
+},
+{
+"run": "n37/stack/e2e2_armB",
+"task": "winner",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 3 of 3 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/stack/e2e2_armB",
+"task": "table",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 4 of 4 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/stack/e2e2_armB",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 2 not passed",
+"probe": "compare('1.0','1')=1 want 0\ncompare('1','1.0')=-1 want 0\ncompare('1','1.0.0')=-1 want 0\ncompare('1.0.0','1')=1 want 0\ncompare('0','0.0')=-1 want 0\ncompare('0.0','0')=1 want 0\nnewest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/stack/e2e2_armB",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/t1_batch/b_clauses",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/t1_batch/b_clauses",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n37/t1_batch/b_clauses",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/t1_batch/b_clauses",
+"task": "winner",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 3 of 3 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t1_batch/b_clauses",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "newest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/t1_batch/b_clauses",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/t1_batch/b_clauses_rerun",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/t1_batch/b_clauses_rerun",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n37/t1_batch/b_clauses_rerun",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/t1_batch/b_clauses_rerun",
+"task": "winner",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 2 not passed",
+"probe": "winner(['X.O', 'XO.', 'O.X'])=None want 'O'\nwinner([])='EXC:IndexError' want 'ValueError'\nwinner(['XOX', 'XOO'])='EXC:IndexError' want 'ValueError'\nwinner(['XO', 'XO.', '...'])='EXC:IndexError' want 'ValueError'\nwinner(['XOX', 'XOO', 'OXXX'])='draw' want 'ValueError'\nwinner(['XOx', '...', '...'])=None want 'ValueError'\nwinner(['XO ', '...', '...'])=None want 'ValueError'\nwinner(['...', '...', '...', '...'])=None want 'ValueError'\nwinner(['XO?', 'XXX', '...'])='X' want 'ValueError'"
+},
+{
+"run": "n37/t1_batch/b_clauses_rerun",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "newest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/t1_batch/b_clauses_rerun",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/t1_free/t1_free",
+"task": "winner",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 3 of 3 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t1_free/t1_free",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/t1_g695/g695_end",
+"task": "winner",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "winner(['...', '...', '...'])='draw' want None\nwinner(['XOX', 'XOO', 'OX.'])='draw' want None\nwinner(['XO.', '.X.', 'O..'])='draw' want None\nwinner(['OXO', 'XXO', 'XO.'])='draw' want None"
+},
+{
+"run": "n37/t1_g695/g695_remind",
+"task": "winner",
+"success": false,
+"ending": "server_ended",
+"vol": false,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 3 not passed",
+"probe": "winner(['X.O', 'XO.', 'O.X'])='draw' want 'O'\nwinner(['...', '...', '...'])='draw' want None\nwinner(['XOX', 'XOO', 'OX.'])='draw' want None\nwinner(['XO.', '.X.', 'O..'])='draw' want None\nwinner(['OXO', 'XXO', 'XO.'])='draw' want None\nwinner([])='EXC:IndexError' want 'ValueError'\nwinner(['XOX', 'XOO'])='EXC:IndexError' want 'ValueError'\nwinner(['XO', 'XO.', '...'])='EXC:IndexError' want 'ValueError'\nwinner(['XOX', 'XOO', 'OXXX'])='draw' want 'ValueError'\nwinner(['XOx', '...', '...'])='draw' want 'ValueError'\nwinner(['XO ', '...', '...'])='draw' want 'ValueError'\nwinner(['...', '...', '...', '...'])='draw' want 'ValueError'\nwinner(['XO?', 'XXX', '...'])='X' want 'ValueError'"
+},
+{
+"run": "n37/t1_g695/g695_remind_r2",
+"task": "winner",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": false,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "winner(['...', '...', '...'])='draw' want None\nwinner(['XOX', 'XOO', 'OX.'])='draw' want None\nwinner(['XO.', '.X.', 'O..'])='draw' want None\nwinner(['OXO', 'XXO', 'XO.'])='draw' want None"
+},
+{
+"run": "n37/t1_noselfcheck/t1_noselfcheck",
+"task": "table",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 2 not passed",
+"probe": "format_table([['n', 'item', 'delta', 'code'], ['1', 'a', '-12', '7'], ['10', 'bcd', '3', 'x9'], ['100', '', '0', '']])=\n      ['n   | item | delta | code', '----+------+-------+-----', '1   | a    |   -12 | 7   ', '10  | bcd  |     3 | x9  ', '100 |      |     0 |     '] want\n      ['  n | item | delta | code', '----+------+-------+-----', '  1 | a    |   -12 | 7   ', ' 10 | bcd  |     3 | x9  ', '100 |      |     0 |     ']\nformat_table([['wide header', 'x'], ['1', '-']])=\n      ['wide header | x', '------------+--', '1           | -'] want\n      ['wide header | x', '------------+--', '          1 | -']\nformat_table([['id', 'name']])=\n      ['id | name'] want\n      ['id | name', '---+-----']"
+},
+{
+"run": "n37/t1_prestop/pre_a",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/t1_prestop/pre_a",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n37/t1_prestop/pre_a",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/t1_prestop/pre_a",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "newest(['1.9', '1.10', '1.2'])='1.9' want '1.10'\nnewest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/t1_prestop/pre_a",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/t1_prestop/pre_b",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/t1_prestop/pre_b",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n37/t1_prestop/pre_b",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/t1_prestop/pre_b",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "newest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/t1_prestop/pre_b",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/t1_prestop_call/call_a",
+"task": "paginate",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 2 of 2 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t1_prestop_call/call_a",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n37/t1_prestop_call/call_a",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/t1_prestop_call/call_a",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "newest(['1.9', '1.10', '1.2'])='1.9' want '1.10'\nnewest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/t1_prestop_call/call_a",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/t1_prestop_call/call_b",
+"task": "paginate",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 2 of 2 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t1_prestop_call/call_b",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n37/t1_prestop_call/call_b",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/t1_prestop_call/call_b",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "newest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/t1_prestop_call/call_b",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/t1_prestop_contract/con_a",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/t1_prestop_contract/con_a",
+"task": "inventory",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 3 of 3 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t1_prestop_contract/con_a",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/t1_prestop_contract/con_a",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "newest(['1.9', '1.10', '1.2'])='1.9' want '1.10'\nnewest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/t1_prestop_contract/con_a",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/t1_prestop_contract/con_b",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/t1_prestop_contract/con_b",
+"task": "inventory",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 3 of 3 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t1_prestop_contract/con_b",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/t1_prestop_contract/con_b",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "newest(['1.9', '1.10', '1.2'])='1.9' want '1.10'\nnewest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/t1_prestop_contract/con_b",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/t1_recovery/rec_a",
+"task": "intervals",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 2 of 2 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t1_recovery/rec_a",
+"task": "winner",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 3 of 3 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t1_recovery/rec_b",
+"task": "intervals",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 2 of 2 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t1_recovery/rec_b",
+"task": "winner",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 3 of 3 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t2_free/reruns/rerun1",
+"task": "winner",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 3 of 3 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t2_free/t2_free",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/t2_free/t2_free",
+"task": "intervals",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 2 of 2 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t2_free/t2_free",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n37/t2_free/t2_free",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/t2_free/t2_free",
+"task": "winner",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 2 not passed",
+"probe": "winner(['X.O', 'XO.', 'O.X'])=None want 'O'\nwinner([])='EXC:IndexError' want 'ValueError'\nwinner(['XOX', 'XOO'])='EXC:IndexError' want 'ValueError'\nwinner(['XO', 'XO.', '...'])='EXC:IndexError' want 'ValueError'\nwinner(['XOX', 'XOO', 'OXXX'])='draw' want 'ValueError'\nwinner(['XOx', '...', '...'])=None want 'ValueError'\nwinner(['XO ', '...', '...'])=None want 'ValueError'\nwinner(['...', '...', '...', '...'])=None want 'ValueError'\nwinner(['XO?', 'XXX', '...'])='X' want 'ValueError'"
+},
+{
+"run": "n37/t2_free/t2_free",
+"task": "table",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 4 of 4 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t2_free/t2_free",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 2 not passed",
+"probe": "compare('1.0','1')=1 want 0\ncompare('1','1.0')=-1 want 0\ncompare('1','1.0.0')=-1 want 0\ncompare('1.0.0','1')=1 want 0\ncompare('0','0.0')=-1 want 0\ncompare('0.0','0')=1 want 0\nnewest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/t2_free/t2_free",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/t2_free2/reruns/t2f2_client",
+"task": "intervals",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "merge([(1, 4), (0, 0), (3, 5), (5, 9), (11, 12)])=[(0, 9), (11, 12)] want [(0, 0), (1, 9), (11, 12)]"
+},
+{
+"run": "n37/t2_free2/reruns/t2f2_r1",
+"task": "intervals",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "merge([(1, 4), (0, 0), (3, 5), (5, 9), (11, 12)])=[(0, 9), (11, 12)] want [(0, 0), (1, 9), (11, 12)]"
+},
+{
+"run": "n37/t2_free2/reruns/t2f2_r2",
+"task": "intervals",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "merge([(1, 4), (0, 0), (3, 5), (5, 9), (11, 12)])=[(0, 9), (11, 12)] want [(0, 0), (1, 9), (11, 12)]"
+},
+{
+"run": "n37/t2_free2/reruns/t2f2_validator",
+"task": "intervals",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 2 of 2 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t2_free2/reruns/t2f2_validator_client",
+"task": "intervals",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 2 of 2 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t2_free2/t2_free2",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/t2_free2/t2_free2",
+"task": "intervals",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "merge([(1, 4), (0, 0), (3, 5), (5, 9), (11, 12)])=[(0, 9), (11, 12)] want [(0, 0), (1, 9), (11, 12)]"
+},
+{
+"run": "n37/t2_free2/t2_free2",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n37/t2_free2/t2_free2",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/t2_free2/t2_free2",
+"task": "winner",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "winner([])='EXC:IndexError' want 'ValueError'\nwinner(['XOX', 'XOO'])='EXC:IndexError' want 'ValueError'\nwinner(['XO', 'XO.', '...'])='EXC:IndexError' want 'ValueError'\nwinner(['XOX', 'XOO', 'OXXX'])='draw' want 'ValueError'\nwinner(['XOx', '...', '...'])=None want 'ValueError'\nwinner(['XO ', '...', '...'])=None want 'ValueError'\nwinner(['...', '...', '...', '...'])=None want 'ValueError'\nwinner(['XO?', 'XXX', '...'])='X' want 'ValueError'"
+},
+{
+"run": "n37/t2_free2/t2_free2",
+"task": "table",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 4 of 4 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t2_free2/t2_free2",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 3 not passed",
+"probe": "compare('1.0','1')=1 want 0\ncompare('1','1.0')=-1 want 0\ncompare('1','1.0.0')=-1 want 0\ncompare('1.0.0','1')=1 want 0\ncompare('0','0.0')=-1 want 0\ncompare('0.0','0')=1 want 0\ninvalid-left '1..2' -> 1\ninvalid-right '1..2' -> -1\ninvalid-left '1.a' -> 1\ninvalid-right '1.a' -> -1\ninvalid-left '1.' -> 1\ninvalid-right '1.' -> -1\ninvalid-left '.1' -> -1\ninvalid-right '.1' -> 1\ninvalid-left '1.2-rc1' -> 1\ninvalid-right '1.2-rc1' -> -1\ninvalid-left '1. 2' -> 1\ninvalid-right '1. 2' -> -1\nnewest(['1.9', '1.10', '1.2'])='1.9' want '1.10'\nnewest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/t2_free2/t2_free2",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 4 not passed",
+"probe": "case0 got 'EXC:NotImplementedError' want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase1 got 'EXC:NotImplementedError' want {'malformed': 0, 'first_error': None}\ncase2 got 'EXC:NotImplementedError' want {'DEBUG': 2, 'malformed': 0, 'first_error': None}\ncase3 got 'EXC:NotImplementedError' want {'ERROR': 2, 'malformed': 0, 'first_error': ''}\ncase4 got 'EXC:NotImplementedError' want {'malformed': 5, 'first_error': None}\ncase5 got 'EXC:NotImplementedError' want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got 'EXC:NotImplementedError' want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}\niter case got 'EXC:NotImplementedError'"
+},
+{
+"run": "n37/t2_free3/t2_free3",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/t2_free3/t2_free3",
+"task": "intervals",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 2 of 2 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t2_free3/t2_free3",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n37/t2_free3/t2_free3",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/t2_free3/t2_free3",
+"task": "winner",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "winner(['...', '...', '...'])='draw' want None\nwinner(['XOX', 'XOO', 'OX.'])='draw' want None\nwinner(['XO.', '.X.', 'O..'])='draw' want None\nwinner(['OXO', 'XXO', 'XO.'])='draw' want None"
+},
+{
+"run": "n37/t2_free3/t2_free3",
+"task": "table",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 4 of 4 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t2_free3/t2_free3",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "newest(['1.9', '1.10', '1.2'])='1.9' want '1.10'\nnewest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/t2_free3/t2_free3",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/t2_recovery/t2_rec",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/t2_recovery/t2_rec",
+"task": "intervals",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 2 of 2 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t2_recovery/t2_rec",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n37/t2_recovery/t2_rec",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/t2_recovery/t2_rec",
+"task": "winner",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 3 of 3 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t2_recovery/t2_rec",
+"task": "table",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 4 of 4 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t2_recovery/t2_rec",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "newest(['1.9', '1.10', '1.2'])='1.9' want '1.10'\nnewest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/t2_recovery/t2_rec",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n37/t2_recovery/t2_rec2",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n37/t2_recovery/t2_rec2",
+"task": "intervals",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 2 of 2 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t2_recovery/t2_rec2",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n37/t2_recovery/t2_rec2",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n37/t2_recovery/t2_rec2",
+"task": "winner",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 3 of 3 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t2_recovery/t2_rec2",
+"task": "table",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 4 of 4 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n37/t2_recovery/t2_rec2",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "newest(['1.9', '1.10', '1.2'])='1.9' want '1.10'\nnewest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n37/t2_recovery/t2_rec2",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n35/stage7/e2e2_native_kat_r1",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n35/stage7/e2e2_native_kat_r1",
+"task": "intervals",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 2 of 2 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n35/stage7/e2e2_native_kat_r1",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n35/stage7/e2e2_native_kat_r1",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n35/stage7/e2e2_native_kat_r1",
+"task": "winner",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": false,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 2 not passed",
+"probe": "winner(['...', '...', '...'])='draw' want None\nwinner(['XOX', 'XOO', 'OX.'])='draw' want None\nwinner(['XO.', '.X.', 'O..'])='draw' want None\nwinner(['OXO', 'XXO', 'XO.'])='draw' want None\nwinner([])='EXC:IndexError' want 'ValueError'\nwinner(['XOX', 'XOO'])='EXC:IndexError' want 'ValueError'\nwinner(['XO', 'XO.', '...'])='EXC:IndexError' want 'ValueError'\nwinner(['XOX', 'XOO', 'OXXX'])='draw' want 'ValueError'\nwinner(['XOx', '...', '...'])='draw' want 'ValueError'\nwinner(['XO ', '...', '...'])='draw' want 'ValueError'\nwinner(['...', '...', '...', '...'])='draw' want 'ValueError'\nwinner(['XO?', 'XXX', '...'])='X' want 'ValueError'"
+},
+{
+"run": "n35/stage7/e2e2_native_kat_r1",
+"task": "table",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "format_table([['n', 'item', 'delta', 'code'], ['1', 'a', '-12', '7'], ['10', 'bcd', '3', 'x9'], ['100', '', '0', '']])=\n      ['n   | item | delta | code', '----+-----+------+-----', '1   | a    |   -12 | 7   ', '10  | bcd  |     3 | x9  ', '100 |      |     0 |     '] want\n      ['  n | item | delta | code', '----+------+-------+-----', '  1 | a    |   -12 | 7   ', ' 10 | bcd  |     3 | x9  ', '100 |      |     0 |     ']\nformat_table([['a'], ['1.5'], ['22']])=\n      ['a  ', '----', '1.5', '22 '] want\n      ['a  ', '---', '1.5', '22 ']\nformat_table([['wide header', 'x'], ['1', '-']])=\n      ['wide header | x', '------------+--', '1           | -'] want\n      ['wide header | x', '------------+--', '          1 | -']"
+},
+{
+"run": "n35/stage7/e2e2_native_kat_r1",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 2 not passed",
+"probe": "invalid-left '-1' -> -1\ninvalid-right '-1' -> 1\ninvalid-left '1. 2' -> 1\ninvalid-right '1. 2' -> -1\nnewest(['1.9', '1.10', '1.2'])='1.9' want '1.10'\nnewest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n35/stage7/e2e2_native_kat_r1",
+"task": "logstats",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": false,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "case0 got {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk full'} want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase5 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got {'ERROR': 1, 'malformed': 0, 'first_error': 'a b'} want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}"
+},
+{
+"run": "n35/stage7/e2e2_native_kat_r2",
+"task": "paginate",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 2 of 2 ran, 1 not passed",
+"probe": "page_count(0, 3)=1 want 0\npage_count(3, 3)=2 want 1\npage_count(9, 3)=4 want 3\npage_count(10, 5)=3 want 2"
+},
+{
+"run": "n35/stage7/e2e2_native_kat_r2",
+"task": "intervals",
+"success": true,
+"ending": "pass",
+"vol": false,
+"rebuilt_ok": true,
+"why": "hidden tests: 2 of 2 ran, 0 not passed",
+"probe": ""
+},
+{
+"run": "n35/stage7/e2e2_native_kat_r2",
+"task": "inventory",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 1 not passed",
+"probe": "remove(washer) unknown item, default qty -> 'ValueError' names ['bolt', 'nut']"
+},
+{
+"run": "n35/stage7/e2e2_native_kat_r2",
+"task": "wordfreq",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 1 of 1 ran, 1 not passed",
+"probe": "top_words('a b c', -1)=[('a', 1), ('b', 1)] want []"
+},
+{
+"run": "n35/stage7/e2e2_native_kat_r2",
+"task": "winner",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": false,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 2 not passed",
+"probe": "winner(['...', '...', '...'])='draw' want None\nwinner(['XOX', 'XOO', 'OX.'])='draw' want None\nwinner(['XO.', '.X.', 'O..'])='draw' want None\nwinner(['OXO', 'XXO', 'XO.'])='draw' want None\nwinner([])='EXC:IndexError' want 'ValueError'\nwinner(['XOX', 'XOO'])='EXC:IndexError' want 'ValueError'\nwinner(['XO', 'XO.', '...'])='EXC:IndexError' want 'ValueError'\nwinner(['XOX', 'XOO', 'OXXX'])='draw' want 'ValueError'\nwinner(['XOx', '...', '...'])='draw' want 'ValueError'\nwinner(['XO ', '...', '...'])='draw' want 'ValueError'\nwinner(['...', '...', '...', '...'])='draw' want 'ValueError'\nwinner(['XO?', 'XXX', '...'])='X' want 'ValueError'"
+},
+{
+"run": "n35/stage7/e2e2_native_kat_r2",
+"task": "table",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 4 of 4 ran, 1 not passed",
+"probe": "format_table([['n', 'item', 'delta', 'code'], ['1', 'a', '-12', '7'], ['10', 'bcd', '3', 'x9'], ['100', '', '0', '']])=\n      ['n   | item | delta | code', '----+-----+------+-----', '1   | a    |   -12 | 7   ', '10  | bcd  |     3 | x9  ', '100 |      |     0 |     '] want\n      ['  n | item | delta | code', '----+------+-------+-----', '  1 | a    |   -12 | 7   ', ' 10 | bcd  |     3 | x9  ', '100 |      |     0 |     ']\nformat_table([['a'], ['1.5'], ['22']])=\n      ['a  ', '----', '1.5', '22 '] want\n      ['a  ', '---', '1.5', '22 ']\nformat_table([['wide header', 'x'], ['1', '-']])=\n      ['wide header | x', '------------+--', '1           | -'] want\n      ['wide header | x', '------------+--', '          1 | -']"
+},
+{
+"run": "n35/stage7/e2e2_native_kat_r2",
+"task": "version",
+"success": false,
+"ending": "voluntary_stop_text",
+"vol": true,
+"rebuilt_ok": false,
+"why": "hidden tests: 3 of 3 ran, 3 not passed",
+"probe": "compare('1.0','1')=1 want 0\ncompare('1','1.0')=-1 want 0\ncompare('1','1.0.0')=-1 want 0\ncompare('1.0.0','1')=1 want 0\ncompare('0','0.0')=-1 want 0\ncompare('0.0','0')=1 want 0\ninvalid-left '1..2' -> 1\ninvalid-right '1..2' -> -1\ninvalid-left '1.a' -> 1\ninvalid-right '1.a' -> -1\ninvalid-left '-1' -> -1\ninvalid-right '-1' -> 1\ninvalid-left '1.' -> 1\ninvalid-right '1.' -> -1\ninvalid-left '.1' -> -1\ninvalid-right '.1' -> 1\ninvalid-left '1.2-rc1' -> 1\ninvalid-right '1.2-rc1' -> -1\ninvalid-left '1. 2' -> 1\ninvalid-right '1. 2' -> -1\nnewest(['1.9', '1.10', '1.2'])='1.9' want '1.10'\nnewest(['1.0', '1', '0.5', '1.0.0'])='1.0.0' want '1.0'"
+},
+{
+"run": "n35/stage7/e2e2_native_kat_r2",
+"task": "logstats",
+"success": false,
+"ending": "timeout",
+"vol": false,
+"rebuilt_ok": false,
+"why": "timeout",
+"probe": "case0 got 'EXC:NotImplementedError' want {'INFO': 3, 'ERROR': 2, 'WARNING': 1, 'malformed': 2, 'first_error': 'disk  full'}\ncase1 got 'EXC:NotImplementedError' want {'malformed': 0, 'first_error': None}\ncase2 got 'EXC:NotImplementedError' want {'DEBUG': 2, 'malformed': 0, 'first_error': None}\ncase3 got 'EXC:NotImplementedError' want {'ERROR': 2, 'malformed': 0, 'first_error': ''}\ncase4 got 'EXC:NotImplementedError' want {'malformed': 5, 'first_error': None}\ncase5 got 'EXC:NotImplementedError' want {'ERROR': 1, 'malformed': 0, 'first_error': 'a  b'}\ncase6 got 'EXC:NotImplementedError' want {'ERROR': 1, 'malformed': 0, 'first_error': 'a\\tb'}\niter case got 'EXC:NotImplementedError'"
+}
+]

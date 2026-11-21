@@ -620,6 +620,10 @@ struct Config {
     // prompt (generation only; the client's history is untouched). On by default since N5 G739: two full rows with
     // it give 26 and 25 of 32 against 24, 24 and 23 without (results/n37/t2_recovery).
     bool stagnation_note = true;
+    // --stagnation-cycle off|on (N5 G765, am::cycles): on, when the last k answers make the same calls as the k before
+    // them with no successful edit among them, the last result gets one sentence, once per epoch. Needs
+    // --stagnation-note on. Off by default: eligible by the replay (23 failing runs, 0 passing), its T1 not run.
+    bool stagnation_cycle = false;
     // --pre-stop-review off|on (N5 G723): on, a /v1/messages answer that the model ends itself with no tool call, in a
     // conversation whose history holds a successful edit and not yet the sentence PRE_STOP_TEXT, does not end there:
     // the server appends that sentence to the answer as the model's own text, once, and decoding goes on (one answer,
@@ -667,6 +671,7 @@ struct Metrics {
     long repeat_turn = 0, repeat_ended = 0, repeat_nudged = 0, repeat_spared = 0, repeat_reminded = 0, results_reordered = 0;
     long pre_stop[3] = {};  // N5 G723: continuations; of them, those then followed by a tool call; by a second stop
     long stagnation_notes[3] = {};  // N5 G707, by level (am::stagnation_level)
+    long stagnation_cycle_notes = 0;  // N5 G765
     long repeat_reminded_edited = 0;  // N5 G731: the subset of repeat_reminded given after a successful edit
     long repeat_reminded_later = 0, repeat_ended_unedited = 0;  // N5 G719: subsets of repeat_reminded and repeat_ended
     long dup_calls = 0;  // N5 G695 a: the calls dropped as copies of the call before them
@@ -780,6 +785,11 @@ struct Metrics {
              "# TYPE carthage_stagnation_notes_total counter\n";
         for (int l = 0; l < 3; ++l)  // always written, 0 when off: a stable scrape schema
             o << "carthage_stagnation_notes_total{level=\"" << l + 1 << "\"} " << stagnation_notes[l] << ".0\n";
+        o << "# HELP carthage_stagnation_cycle_notes_total cycle notes on the last user message of a /v1/messages "
+             "request (--stagnation-cycle on, N5 G765): the last answers repeat the calls of the ones before them with "
+             "no successful edit; counted as carthage_stagnation_notes_total is\n"
+             "# TYPE carthage_stagnation_cycle_notes_total counter\ncarthage_stagnation_cycle_notes_total "
+          << stagnation_cycle_notes << ".0\n";
         o << "# HELP carthage_pre_stop_reviews_total /v1/messages answers the model ended with no tool call after a "
              "successful edit, continued once with the review sentence (--pre-stop-review on, N5 G723): then=\"any\" "
              "all of them, \"call\" those whose continuation holds a tool call, \"stop\" those the model ended again "
@@ -2448,7 +2458,9 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
     // nowhere; generation only (count_tokens counts the client's conversation, as for the reminders below)
     std::vector<am::Stagnant> stagnant;
     if (srv.cfg.stagnation_note && !count) stagnant = am::stagnant(j, srv.cfg.edit_tools, srv.cfg.readonly_tools);
-    const am::ResultNotes notes = am::stagnation_notes(stagnant);
+    std::vector<am::Cycle> cyc;  // N5 G765, --stagnation-cycle on: as the notes above, a function of the history alone
+    if (srv.cfg.stagnation_cycle && !count) cyc = am::cycles(j, srv.cfg.edit_tools);
+    const am::ResultNotes notes = am::stagnation_notes(stagnant, cyc);
     try {
         m = am::map_request(j, srv.tok.fmt, count, srv.cfg.result_call_order,
                             srv.cfg.truncated_note ? am::Cut::note : am::Cut::raw, &notes);
@@ -2482,6 +2494,16 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
         std::fprintf(stderr, "carthage-server: stagnation note: %d tool result(s) of the last user message repeat an earlier "
                      "call and its result with no edit and no new command between them, occurrence %d at most; %zu "
                      "note(s) in the prompt (N5 G707, --stagnation-note on)\n", fresh, top, stagnant.size());
+    for (const am::Cycle& c : cyc)  // N5 G765: counted and logged as the notes above, by the request that ends there
+        if (c.msg + 1 == last_user) {
+            {
+                std::lock_guard<std::mutex> g(srv.metrics.mu);
+                ++srv.metrics.stagnation_cycle_notes;
+            }
+            std::fprintf(stderr, "carthage-server: stagnation cycle note: the last %d answers make the same calls as the %d "
+                         "before them with no successful edit among them; %zu cycle note(s) in the prompt (N5 G765, "
+                         "--stagnation-cycle on)\n", c.k, c.k, cyc.size());
+        }
     if (!m.ignored.empty()) {  // a label is the key's path in [A-Za-z0-9_.], at most 64 characters, 64 distinct, else "other"
         std::lock_guard<std::mutex> g(srv.metrics.mu);
         for (const std::string& k : m.ignored) {
@@ -2963,6 +2985,10 @@ constexpr Option OPTIONS[] = {
                                            "they answer, when every result matches one call of the assistant message "
                                            "before it and no id repeats; else as sent)"},
     {"--edit-tools", "A,B,..", "the tools whose successful call is an edit (default Edit,MultiEdit,NotebookEdit,Write)"},
+    {"--stagnation-cycle", "off|on", "when the last k /v1/messages answers (k 2 to 8) make the same calls as the k "
+                                     "before them and no edit call succeeded among them (N5 G765): on, the last tool "
+                                     "result carries one sentence saying so, once until the next successful edit "
+                                     "(needs --stagnation-note on; default off)"},
     {"--stagnation-note", "off|on", "a /v1/messages tool result that repeats an earlier call and its result with no "
                                     "successful edit and no new command between them (N5 G707): on, it carries a "
                                     "note as its last text in the prompt (the client's history is unchanged; "
@@ -3148,6 +3174,11 @@ int main(int argc, char** argv) {
                 at = e + 1;
             }
         }
+        else if (a == "--stagnation-cycle") {
+            const std::string v = str(i);
+            if (v != "off" && v != "on") usage(("--stagnation-cycle " + v + ": must be off or on").c_str());
+            cfg.stagnation_cycle = v == "on";
+        }
         else if (a == "--stagnation-note") {
             const std::string v = str(i);
             if (v != "off" && v != "on") usage(("--stagnation-note " + v + ": must be off or on").c_str());
@@ -3189,6 +3220,7 @@ int main(int argc, char** argv) {
     if (given.count("--plan") && plan_path.empty()) usage("--plan: an empty path");
     if (reuse != 0 && reuse != 64 && reuse != 512) usage("--reuse must be 0, 64 or 512");
     if (given.count("--warm") && cfg.warm && !reuse) usage("--warm needs --reuse 64 or 512");
+    if (cfg.stagnation_cycle && !cfg.stagnation_note) usage("--stagnation-cycle on needs --stagnation-note on");
     if (!reuse) cfg.warm = false;  // the default warm follows the default reuse; --reuse 0 turns both off
     if (given.count("--spec-policy") && (spec_policy.empty() || given.count("--lookup") || given.count("--lookup-ngram")))
         usage("--spec-policy FILE chooses the lookup and the draft itself: drop --lookup / --lookup-ngram");
@@ -3275,7 +3307,7 @@ int main(int argc, char** argv) {
     if (cfg.truncated_note) su.truncated = "note:" + std::to_string(cfg.truncated_notes);
     su.result_order = cfg.result_call_order ? "call" : "client";
     for (const std::string& t : cfg.edit_tools) su.edit_tools += (su.edit_tools.empty() ? "" : ",") + t;
-    su.stagnation = cfg.stagnation_note ? "on" : "off";
+    su.stagnation = cfg.stagnation_note ? (cfg.stagnation_cycle ? "on+cycle" : "on") : "off";
     su.pre_stop = cfg.pre_stop_review == 3 ? "contract" : cfg.pre_stop_review == 2 ? "call" : cfg.pre_stop_review ? "on" : "off";
     for (const std::string& t : cfg.readonly_tools) su.readonly_tools += (su.readonly_tools.empty() ? "" : ",") + t;
     su.repeat = cfg.repeat == Config::Repeat::nudge || given.count("--repeat-turn-after")

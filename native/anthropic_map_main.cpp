@@ -63,6 +63,10 @@ std::string render(const cj::Value& c) {
     if (c.has("stagnation_note") && (c["stagnation_note"].kind != cj::Value::Str ||
                                      (c["stagnation_note"].str != "on" && c["stagnation_note"].str != "off")))
         return error(400, "invalid_case", "stagnation_note must be \"on\" or \"off\"");
+    // N5 G765: "stagnation_cycle" is the server's --stagnation-cycle
+    if (c.has("stagnation_cycle") && (c["stagnation_cycle"].kind != cj::Value::Str ||
+                                      (c["stagnation_cycle"].str != "on" && c["stagnation_cycle"].str != "off")))
+        return error(400, "invalid_case", "stagnation_cycle must be \"on\" or \"off\"");
     for (const char* k : {"edit_tools", "readonly_tools"}) {
         bool ok = !c.has(k) || c[k].kind == cj::Value::Arr;
         if (ok && c.has(k))
@@ -84,7 +88,10 @@ std::string render(const cj::Value& c) {
         if (c.has("stagnation_note") && c["stagnation_note"].s() == "on")
             found = am::stagnant(c["body"], names("edit_tools", {"Edit", "MultiEdit", "NotebookEdit", "Write"}),
                                  names("readonly_tools", {"Read", "Glob", "Grep"}), &compared, &steps);
-        const am::ResultNotes notes = am::stagnation_notes(found);
+        std::vector<am::Cycle> cyc;
+        if (c.has("stagnation_cycle") && c["stagnation_cycle"].s() == "on")
+            cyc = am::cycles(c["body"], names("edit_tools", {"Edit", "MultiEdit", "NotebookEdit", "Write"}));
+        const am::ResultNotes notes = am::stagnation_notes(found, cyc);
         const am::Mapped m = am::map_request(c["body"], am::format_of(src), false,
                                              !c.has("tool_result_order") || c["tool_result_order"].s() == "call",
                                              cut_of(c), &notes);
@@ -92,6 +99,10 @@ std::string render(const cj::Value& c) {
         for (const am::Stagnant& s : found)
             stagnant += (stagnant.empty() ? "[" : ", [") + std::to_string(s.msg) + ", " + std::to_string(s.block) + ", " +
                         std::to_string(s.n) + "]";
+        std::string cycles;
+        for (const am::Cycle& s : cyc)
+            cycles += (cycles.empty() ? "[" : ", [") + std::to_string(s.msg) + ", " + std::to_string(s.block) + ", " +
+                      std::to_string(s.k) + "]";
         const std::string ctx = m.context();
         const carthage::tmpl::Value v = carthage::tmpl::from_json(cj::parse(ctx));  // as the server's ctok_chat reads it
         return "{\"context\": " + ctx + ", \"text\": " + am::quote(carthage::tmpl::Template(src).render(*v.m)) +
@@ -100,7 +111,8 @@ std::string render(const cj::Value& c) {
                (c.has("stagnation_note")
                     ? ", \"stagnant\": [" + stagnant + "], \"compared\": " + std::to_string(compared) +
                           ", \"steps\": " + std::to_string(steps)
-                    : "") + "}";
+                    : "") +
+               (c.has("stagnation_cycle") ? ", \"cycles\": [" + cycles + "]" : "") + "}";
     } catch (const am::MapError& e) {
         return error(e.status, e.type, e.what());
     } catch (const std::invalid_argument& e) {  // TemplateError: the template refused this context
