@@ -3,7 +3,7 @@ to one matrix, returned as the fp32 weight the kernel computes with (same stored
 group, W8 symmetric). Method letters after "g": "m" the MSE group range, "a" act-order with static groups."""
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Tuple
 
 import torch
 
@@ -48,18 +48,32 @@ class Grams:
         return H.clone()
 
 
-@torch.no_grad()
-def gptq_qdq(W: torch.Tensor, H: torch.Tensor, bits: int, group: int, method: str = "g", name: str = "") -> torch.Tensor:
-    """W [N, K], H [K, K] (consumed) -> the dequantised fp32 [N, K] of GPTQ's codes in the kernel's format."""
-    method, _, d = method.partition(":")  # "gam:0.1" = the same with damping 0.1 of the mean diagonal (default 0.01)
+def parse_method(method: str, bits: int) -> Tuple[str, float]:
+    """"gam:0.1" -> ("gam", 0.1): the letters and the damping (of the mean diagonal, default 0.01); refuses the rest."""
+    method, _, d = method.partition(":")
     damp = float(d) if d else 0.01
     if not method.startswith("g") or set(method[1:]) - set("ma") or not 0 < damp <= 1:
         raise ValueError(f"gptq method {method!r} damp {d!r}")
-    sym = bits == 8
-    if sym and "m" in method:
+    if bits == 8 and "m" in method:
         raise ValueError("W8 is symmetric: no MSE range")
-    q, sc, off = gptq(W.float(), H, group, bits, act_order="a" in method, mse="m" in method, block=max(128, group),
-                      damp=damp, name=name, sym=sym)
+    return method, damp
+
+
+@torch.no_grad()
+def gptq_codes(W: torch.Tensor, H: torch.Tensor, bits: int, group: int, method: str = "g", name: str = ""
+               ) -> Tuple[torch.Tensor, torch.Tensor, Optional[torch.Tensor]]:
+    """W [N, K], H [K, K] (consumed) -> GPTQ's (codes [N, K], scales [K / group, N] fp16, offsets likewise or None for
+    W8): what tools/convert_q35.py stores and gptq_qdq dequantises."""
+    method, damp = parse_method(method, bits)
+    return gptq(W.float(), H, group, bits, act_order="a" in method, mse="m" in method, block=max(128, group),
+                damp=damp, name=name, sym=bits == 8)
+
+
+@torch.no_grad()
+def gptq_qdq(W: torch.Tensor, H: torch.Tensor, bits: int, group: int, method: str = "g", name: str = ""
+             ) -> torch.Tensor:
+    """W [N, K], H [K, K] (consumed) -> the dequantised fp32 [N, K] of GPTQ's codes in the kernel's format."""
+    q, sc, off = gptq_codes(W, H, bits, group, method, name)
     s = sc.float().t().repeat_interleave(group, 1)
     out = q.float() * s
     if off is not None:

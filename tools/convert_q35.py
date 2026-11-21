@@ -14,12 +14,19 @@ conv, the shared-expert gate and the RoPE tables in fp32; each layer's experts a
 file by name.
 
     python3 tools/convert_q35.py CHECKPOINT_DIR OUT.cbin [--layers N] [--widths JSON] [--threads T] [--max-len L]
-                                 [--importance MOMENTS.pt]
+                                 [--importance MOMENTS.pt] [--quant-plan ROWS.json ROW] [--gram DIR]
 
 A class's width may carry "search": true (W4 only): each group's scale and offset minimise the importance-weighted
 rounding error (runtime.qlinear.quantize_weight(search=True)) instead of spanning the group's min and max; the format
 and the kernels are unchanged. --importance names the input second moments that weight it (IMPORTANCE_FORMAT,
 measured on general text, never on evaluation tasks); without it the search weighs every input alike.
+
+A dense class of a layer (GPTQ_CLASSES) may carry "gptq": METHOD instead (N5 G742): its codes are GPTQ's, from
+kat_gptq.gptq_codes (the function evalfit.py scores, on the whole source matrix: q_proj before its split) with the
+Grams of calib.py --gram in --gram DIR; METHOD is kat_gptq's ("g", "gm", "gam", "gam:0.1"). The stored format is
+unchanged. --quant-plan ROWS.json ROW takes the widths from one row of an evalfit rows file ({class: [bits, group,
+method]}, plan_widths). The header's quant.classes state each class's method and quant.gram the Gram files' digests.
+Convert with the thread count the row was scored with: GPTQ's sums are not promised equal across thread counts.
 
 --layers N writes the first N layers only, as a file marked partial (the first-layer check). OUT.cbin.convert.json
 records the peak RSS after each stage and the seconds per stage.
@@ -27,6 +34,7 @@ records the peak RSS after each stage and the seconds per stage.
 import argparse
 import dataclasses
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -43,7 +51,7 @@ import cbin_checksum  # noqa: E402
 import cbin_header  # noqa: E402
 from carthage_cost.moe import expert_cpu_offs, expert_raw_bytes  # noqa: E402
 from runtime.engine import _ST_FLOAT, UNREAD_OK, FloatCheckpoint, ModelConfig, rope_tables  # noqa: E402
-from runtime.qlinear import quantize_weight  # noqa: E402
+from runtime.qlinear import pack_w4, pack_w8, quantize_weight  # noqa: E402
 
 DTYPES = {torch.int32: "i32", torch.float16: "f16", torch.float32: "f32", torch.uint8: "u8", torch.int8: "i8"}
 ITEMSIZE = {"i32": 4, "f16": 2, "f32": 4, "u8": 1, "i8": 1}
@@ -54,6 +62,11 @@ PARTS = ("gate", "up", "down")
 DEFAULT_WIDTHS = {c: {"bits": 8 if c in ("embed", "v") else 4, "group": 128} for c in (
     "head", "embed", "experts", "shared", "q", "q_gate", "k", "v", "o", "dn_qkv", "dn_z", "dn_out")}
 IMPORTANCE_FORMAT = "carthage-input-moments/1"
+# the classes GPTQ may quantise: a layer's dense linears, the ones evalfit.py scores with it (never the experts' slots,
+# the head or the embedding)
+GPTQ_CLASSES = ("shared", "q", "q_gate", "k", "v", "o", "dn_qkv", "dn_z", "dn_out")
+KAT_GPTQ = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "research/n5/results/n37/format/tools/kat_gptq.py")
 SOURCE_FILES = ("generation_config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja")
 ZERO_SHA = "0" * 64
 
@@ -67,14 +80,47 @@ class Entry(NamedTuple):
     shape: Tuple[int, ...]
 
 
+def kat_gptq():  # noqa: ANN201
+    """The experiment's GPTQ module (one implementation: the converter stores what evalfit.py scored), loaded on use."""
+    if "kat_gptq" not in sys.modules:
+        spec = importlib.util.spec_from_file_location("kat_gptq", KAT_GPTQ)
+        assert spec and spec.loader
+        sys.modules["kat_gptq"] = mod = importlib.util.module_from_spec(spec)
+        try:
+            spec.loader.exec_module(mod)
+        except BaseException:
+            del sys.modules["kat_gptq"]
+            raise
+    return sys.modules["kat_gptq"]
+
+
+def plan_widths(row: dict) -> Dict[str, dict]:
+    """One row of an evalfit rows file, {class: [bits, group] or [bits, group, method]}, as a width spec: method "s"
+    is the search, "g..." GPTQ (kat_gptq's method names)."""
+    out: Dict[str, dict] = {}
+    for cls, sp in row.items():
+        if not isinstance(sp, (list, tuple)) or len(sp) not in (2, 3) or not isinstance(
+                sp[-1], str if len(sp) == 3 else int):
+            raise ValueError(f"plan: {cls}: {sp!r} is not [bits, group] or [bits, group, method]")
+        out[cls] = {"bits": sp[0], "group": sp[1]}
+        if len(sp) == 3 and sp[2] == "s":
+            out[cls]["search"] = True
+        elif len(sp) == 3 and sp[2].startswith("g"):
+            out[cls]["gptq"] = sp[2]
+        elif len(sp) == 3:
+            raise ValueError(f"plan: {cls}: unknown method {sp[2]!r}")
+    return out
+
+
 def resolve_widths(spec: Optional[dict]) -> Dict[str, dict]:
     """{class: {bits, group, symmetric}}: the defaults with `spec` ({class: {bits / group / symmetric}}) over them."""
     out = {}
+    keys = {"bits", "group", "symmetric", "search", "gptq"}
     for cls, d in DEFAULT_WIDTHS.items():
         w = dict(d)
         over = (spec or {}).get(cls, {})
-        if set(over) - {"bits", "group", "symmetric", "search"}:
-            raise ValueError(f"widths: {cls}: unknown keys {sorted(set(over) - {'bits', 'group', 'symmetric', 'search'})}")
+        if set(over) - keys:
+            raise ValueError(f"widths: {cls}: unknown keys {sorted(set(over) - keys)}")
         w.update(over)
         if "search" in w:  # written only when on, so a file without it has the header it always had
             if not isinstance(w["search"], bool):
@@ -91,6 +137,11 @@ def resolve_widths(spec: Optional[dict]) -> Dict[str, dict]:
         if w.setdefault("symmetric", w["bits"] == 8) != (w["bits"] == 8):
             raise ValueError(f"widths: {cls}: the shared quantiser has no "
                              f"{'symmetric W4' if w['bits'] == 4 else 'W8 with offsets'} form")
+        if "gptq" in w:  # written only when set, as the search
+            if cls not in GPTQ_CLASSES or w.get("search") or not isinstance(w["gptq"], str):
+                raise ValueError(f"widths: {cls}: GPTQ is one method name, on one of {sorted(GPTQ_CLASSES)}, "
+                                 "without the search")
+            kat_gptq().parse_method(w["gptq"], w["bits"])  # refuses an unknown method by the experiment's own rule
         if cls == "experts" and w["bits"] != 4:
             raise ValueError("widths: experts: the CPU slot layout holds W4 only")
         out[cls] = w
@@ -188,7 +239,7 @@ class Model:
     """What the plan and the writer share: the configuration, the widths and the tensors to store, in file order."""
 
     def __init__(self, path: str, widths: Optional[dict], max_len: int, n_layers: Optional[int],
-                 importance: Optional[Importance] = None):
+                 importance: Optional[Importance] = None, gram: Optional[str] = None):
         self.path, self.max_len, self.importance = path, max_len, importance
         self.cfg = cfg = ModelConfig.from_dir(path)
         refused = [name for name, on in (
@@ -218,6 +269,19 @@ class Model:
         self._plan()
         if importance is not None and not any(self.widths[c].get("search") for c in self.planned):
             raise ValueError("an importance file is given, but no planned tensor has the search on: nothing would read it")
+        self.grams, self.gram_record = None, None
+        if (gram is not None) != any("gptq" in self.widths[c] for c in self.planned):
+            raise ValueError("--gram and a planned class with a GPTQ method come together: one without the other")
+        if gram is not None:  # every layer has a planned GPTQ class or none (`shared`, or a mixer of each kind)
+            names = [f"layer_{li}.pt" for li in range(self.n_layers)
+                     if any("gptq" in self.widths[c] for _, c, _, _, _ in self.layer_linears(li))]
+            missing = [f for f in names if not os.path.isfile(os.path.join(gram, f))]
+            if missing:
+                raise ValueError(f"{gram}: no Gram file for {missing[:8]}")
+            files = {f: file_sha256(os.path.join(gram, f)) for f in names}
+            self.gram_record = {"sha256": hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest(),
+                                "files": files}
+            self.grams = kat_gptq().Grams(gram)
 
     # ---- the source: every checkpoint tensor and its shape, from the configuration --------------------------------
     def layer_linears(self, li: int) -> List[Tuple[str, str, str, int, int]]:
@@ -353,6 +417,8 @@ class Model:
         quant: dict = {"table_sha256": None, "classes": {c: dict(w[c]) for c in sorted(w)}}
         if self.importance is not None:
             quant["importance"] = self.importance.record
+        if self.gram_record is not None:
+            quant["gram"] = self.gram_record
         head.update({"source": source, "config": config, "quant": quant,
                      "linears": self.linears, "tensors": self.table()[0], "blob_sha256": ZERO_SHA})
         return head
@@ -364,10 +430,25 @@ class Model:
             return None
         return self.importance.dense(source, k)
 
-    def _quantised(self, name: str, cls: str, W: torch.Tensor, source: str) -> Iterator[Tuple[str, torch.Tensor]]:
-        w = self.widths[cls]
-        qw, sc, off = quantize_rows(W, w["bits"], w["group"], imp=self._imp(cls, source, W.shape[1]),
-                                    search=bool(w.get("search")))
+    def _quantised(self, name: str, cls: str, W: torch.Tensor, source: str, half: Optional[bool] = None
+                   ) -> Iterator[Tuple[str, torch.Tensor]]:
+        """half: W is q_proj and the stored matrix its query (False) or gate (True) rows."""
+        w, cfg = self.widths[cls], self.cfg
+        if "gptq" in w:  # on the whole source matrix, as evalfit.py scores it; the rows are taken from the codes
+            assert self.grams is not None
+            q, sc, off = kat_gptq().gptq_codes(W, self.grams.get(source, W.shape[1]), w["bits"], w["group"], w["gptq"],
+                                               name=source)
+            if half is not None:
+                def rows(t: torch.Tensor) -> torch.Tensor:
+                    return split_q(t, cfg.heads, cfg.head_dim)[half]
+                q, sc = rows(q), rows(sc.t().contiguous()).t()
+                off = None if off is None else rows(off.t().contiguous()).t()
+            qw = (pack_w4 if w["bits"] == 4 else pack_w8)(q.t().contiguous())
+        else:
+            if half is not None:
+                W = split_q(W, cfg.heads, cfg.head_dim)[half]
+            qw, sc, off = quantize_rows(W, w["bits"], w["group"], imp=self._imp(cls, source, W.shape[1]),
+                                        search=bool(w.get("search")))
         yield f"{name}.qweight", qw
         yield f"{name}.scales", sc
         if off is not None:
@@ -408,16 +489,14 @@ class Model:
         yield "rope_sin", sin
 
     def layer_tensors(self, ckpt: FloatCheckpoint, li: int) -> Iterator[Tuple[str, "torch.Tensor | Chunks"]]:
-        cfg, p, src = self.cfg, f"layers.{li}.", f"model.layers.{li}."
+        p, src = f"layers.{li}.", f"model.layers.{li}."
         for stored, name, _, gain in self.layer_fixed(li):
             t = ckpt.get(src + name).float()  # bf16 -> fp32 is exact; 1 + w is the fp32 sum
             yield p + stored, (1.0 + t if gain else t[:, 0, :] if stored == "dn_conv" else t)
         lin = self.layer_linears(li)
         for stored, cls, name, _, _ in lin[:-3]:
-            W = ckpt.get(src + name)
-            if stored in ("q", "q_gate"):
-                W = split_q(W, cfg.heads, cfg.head_dim)[stored == "q_gate"]
-            yield from self._quantised(p + stored, cls, W, src + name)
+            yield from self._quantised(p + stored, cls, ckpt.get(src + name), src + name,
+                                       stored == "q_gate" if stored in ("q", "q_gate") else None)
         yield p + "router", ckpt.get(src + "mlp.gate.weight").float()
         yield p + "experts", self._slots(ckpt, li)
         for stored, cls, name, _, _ in lin[-3:]:
@@ -443,12 +522,12 @@ def source_record(path: str) -> dict:
 
 
 def convert(src: str, out: str, max_len: int = 32768, threads: int = 8, n_layers: Optional[int] = None,
-            widths: Optional[dict] = None, importance: Optional[str] = None) -> dict:
+            widths: Optional[dict] = None, importance: Optional[str] = None, gram: Optional[str] = None) -> dict:
     """Writes `out` (through out + ".tmp", renamed when complete and verified); returns the run's statistics."""
     import carthage_cpu
     if not 1 <= threads <= (os.cpu_count() or 1):
         raise ValueError(f"--threads {threads} is outside 1 .. {os.cpu_count()}")
-    model = Model(src, widths, max_len, n_layers, Importance(importance) if importance else None)
+    model = Model(src, widths, max_len, n_layers, Importance(importance) if importance else None, gram)
     ckpt = FloatCheckpoint(src)
     model.check_source(ckpt)
     torch.set_num_threads(threads)
@@ -537,9 +616,19 @@ def main() -> None:
     ap.add_argument("--threads", type=int, default=min(8, os.cpu_count() or 1))
     ap.add_argument("--max-len", type=int, default=32768, help="positions covered by the stored RoPE tables")
     ap.add_argument("--importance", default=None, help=f"input second moments ({IMPORTANCE_FORMAT}) for the search")
+    ap.add_argument("--quant-plan", nargs=2, metavar=("ROWS.json", "ROW"), default=None,
+                    help="the widths from one row of an evalfit rows file ({class: [bits, group, method]})")
+    ap.add_argument("--gram", default=None, help="calib.py --gram's directory, for the classes with a GPTQ method")
     a = ap.parse_args()
+    widths = json.loads(a.widths) if a.widths else None
+    if a.quant_plan:
+        with open(a.quant_plan[0]) as f:
+            rows = json.load(f)
+        if a.widths or a.quant_plan[1] not in rows:
+            ap.error(f"--quant-plan: no --widths with it, and ROW is one of {sorted(rows)}")
+        widths = plan_widths(rows[a.quant_plan[1]])
     stats = convert(a.checkpoint, a.out, max_len=a.max_len, threads=a.threads, n_layers=a.layers,
-                    widths=json.loads(a.widths) if a.widths else None, importance=a.importance)
+                    widths=widths, importance=a.importance, gram=a.gram)
     with open(a.out + ".convert.json", "w") as f:
         json.dump(stats, f, indent=1)
     print(f"wrote {a.out}: {stats['tensors']} tensors, {stats['file_bytes'] / 2**20:.1f} MB, "
