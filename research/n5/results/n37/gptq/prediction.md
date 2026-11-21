@@ -146,3 +146,29 @@ the tokens and decode at 4,031 and 24,447 rows are the same at both windows with
 30,813 pays (about 955 blocks [calc: 1322 - 30 steps * 12.6]). The first prediction above stays as written: it was wrong
 about the mechanism. Also from the dry run [measured]: the new file loads with 1,322 blocks against 1,348 (26 fewer,
 as predicted), and the file is 41.7 MiB larger (predicted about 42).
+
+## Read-out of the GPU check, 2026-11-21 20:00 to 21:06 (gpu_check/, rc 0) [measured unless marked]
+Old = kat-dev.cbin, new = kat-dev-g64s.cbin, the same binaries, each row visited twice.
+| | old | new | predicted |
+|---|---|---|---|
+| KL to bf16 on the engine (Level B, five tasks) | 0.0280 | 0.0149 | lower (offline 0.0217 to 0.0131) |
+| top-1 agreement | 97.48% | 98.09% | none written |
+| extra NLL | 0.0173 | 0.0091 | none written |
+| expert blocks at load | 1,348 | 1,322 | 26 fewer |
+| launches per token | 966 | 966 | unchanged |
+| GPU part of a token, ms (rows 12 / 4,031 / 4,031 / 24,447) | 8.81 / 9.04 / 8.53 / 16.78 | 9.34 / 8.84 / 8.86 / 17.22 | +0.26 ms [calc]; measured +0.28 mean |
+| decode tok/s, same rows | 29.6 / 30.8 / 36.8 / 22.0 | 36.0 / 27.25 / 31.46 / 22.68 | within 1%: not checkable, below |
+
+- Tokens: each file repeats itself exactly; the two files differ from token 3, 7, 7 and 106 of 129. Different text
+  routes different experts, and the whole tok/s difference (+22%, -11%, -14%, +3%) is in the CPU-expert time
+  (old 18.99 / 18.54 / 14.21 / 24.11 ms, new 13.18 / 22.89 / 18.50 / 22.47 ms). The "within 1%" prediction was
+  written for a quantity a free-running decode cannot measure across two files (G757). Judged by the GPU part
+  (+0.9%) and the launch count: the format costs about 1%. No speed claim in either direction.
+- Window 32,768 on the new file (G626 a): tokens identical to the 24,576 window on the four shared rows; decode
+  36.13 / 27.07 / 31.24 / 22.53 tok/s, 0.4 to 0.7% under the 24,576 window; at 30,813 rows 22.3 tok/s (predicted 18 to
+  20 [estimate]: 12 to 24% over, the estimate had no model of the elastic K/V and is not a calibrated prediction) and
+  a cold TTFT of 170.7 s (predicted 180 to 330). The rule (loads, identical tokens, drop of 3% or less) passes.
+  Not recorded: the peak VRAM at 30,813 rows (the check logged blocks, not the peak; G758). The task row at this
+  window peaked at 3,586 MiB under the 3,600 MiB kill line, at task-sized contexts only.
+- `load_before` in decode.json and window.json is read after each run and shows the run's own load (G759).
+Decision: with the task row (prediction_taskrow.md, 25 of 32) the final configuration is kat-dev-g64s.cbin at 32,768.

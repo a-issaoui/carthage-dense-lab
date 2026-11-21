@@ -76,8 +76,8 @@ MAX_LEN_LLAMA30B = int(os.environ.get("E2E1_MAX_LEN_LLAMA30B", "8192"))  # the r
 # file, and KAT's measured window (stage 7 preflight, research/n5/results/n35/e2e_preflight). RoPE comes from the
 # model's config: no sidecar. The server's elastic KV and expert-cache fit hold the window (G621 b fixes the fit).
 TOKDIR_KAT = Path(os.environ.get("E2E1_KAT_DIR", "/models/carthage-archive/models/KAT-Coder-V2.5-Dev"))
-CBIN_KAT = Path(os.environ.get("E2E1_KAT_CBIN", "/models/carthage-archive/cbin-kat-dev/kat-dev.cbin"))
-MAX_LEN_KAT = int(os.environ.get("E2E1_MAX_LEN_KAT", "24576"))
+CBIN_KAT = Path(os.environ.get("E2E1_KAT_CBIN", "/models/carthage-archive/cbin-kat-dev/kat-dev-g64s.cbin"))
+MAX_LEN_KAT = int(os.environ.get("E2E1_MAX_LEN_KAT", "32768"))
 MODEL_ID_KAT = "kat-coder-v2.5-dev"
 # the environment a KAT server needs, set by name: every inherited CARTHAGE_* knob is dropped (start_server), these
 # are the only ones a KAT row passes (CARTHAGE_Q35_LAYOUT=1: the qwen3_5_moe layout of the converted file)

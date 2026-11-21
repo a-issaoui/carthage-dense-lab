@@ -849,14 +849,14 @@ def test_g621_the_kat_engine_starts_the_real_server_on_the_kat_file_with_its_own
     cmd, env, probed = _launch(monkeypatch, tmp_path)
     assert cmd[:4] == ["setpriv", "--pdeathsig", "TERM", str(e2e1.SERVER)]
     for flag, value in (("--cbin", str(e2e1.CBIN_KAT)), ("--model-dir", str(e2e1.TOKDIR_KAT)),
-                        ("--model-id", "kat-coder-v2.5-dev"), ("--model-alias", e2e1.ALIAS), ("--max-len", "24576"),
+                        ("--model-id", "kat-coder-v2.5-dev"), ("--model-alias", e2e1.ALIAS), ("--max-len", "32768"),
                         ("--reuse", "512"), ("--thinking", "off"), ("--max-tokens-cap", str(e2e1.MAX_TOKENS_CAP))):
         assert cmd.count(flag) == 1 and cmd[cmd.index(flag) + 1] == value, flag
     assert "--no-warm" in cmd and "--warm" not in cmd and "--messages-greedy" in cmd
-    assert e2e1.CBIN_KAT == Path("/models/carthage-archive/cbin-kat-dev/kat-dev.cbin")
+    assert e2e1.CBIN_KAT == Path("/models/carthage-archive/cbin-kat-dev/kat-dev-g64s.cbin")
     assert e2e1.TOKDIR_KAT == Path("/models/carthage-archive/models/KAT-Coder-V2.5-Dev")
     assert {k: v for k, v in env.items() if k.startswith("CARTHAGE_")} == {"CARTHAGE_Q35_LAYOUT": "1"}
-    assert env["VRAM_KILL_MB"] == "3600" and e2e1.max_len("kat") == 24576
+    assert env["VRAM_KILL_MB"] == "3600" and e2e1.max_len("kat") == 32768
     assert probed == ["--thinking"]
     # thinking left to the client: no flag, no probe
     cmd, _, probed = _launch(monkeypatch, tmp_path, thinking="client")
