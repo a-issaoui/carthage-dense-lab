@@ -115,7 +115,7 @@ def test_the_cli_offers_the_suite():
     r = subprocess.run([sys.executable, str(E2E1_PY), "run", "--help"], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     m = re.search(r"--suite \{([\w,]+)\}", r.stdout)
-    assert m and m.group(1).split(",") == ["e2e1", "e2e2", "heldout"], r.stdout
+    assert m and m.group(1).split(",") == ["e2e1", "e2e2", "heldout", "devset2"], r.stdout
 
 
 @CLIENT

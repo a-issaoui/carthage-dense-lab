@@ -483,9 +483,9 @@ HELDOUT_FIELDS = ("name", "prompt", "files", "hidden", "solution", "editable")
 HELDOUT_SHA256 = "d168388cccb9c65f3e50543303135a1c2a68b73679be46aae3db7cfd4486e111"
 
 
-def heldout_sha256(tasks: list[dict]) -> str:
-    """The held-out set's digest: every HELDOUT_FIELDS field of every task, in order."""
-    return hashlib.sha256(json.dumps([{k: t[k] for k in HELDOUT_FIELDS} for t in tasks],
+def heldout_sha256(tasks: list[dict], fields: tuple[str, ...] = HELDOUT_FIELDS) -> str:
+    """The held-out set's digest: every HELDOUT_FIELDS field of every task, in order (fields: another set's)."""
+    return hashlib.sha256(json.dumps([{k: t[k] for k in fields} for t in tasks],
                                      sort_keys=True).encode()).hexdigest()
 
 
@@ -508,7 +508,34 @@ def heldout_tasks() -> Any:
     return types.SimpleNamespace(TASKS=tasks, SUITE_SHA256=sha, CONTINUITY=(), __file__=str(HELDOUT_TASKS))
 
 
-SUITES = {"e2e2": e2e2_tasks, "heldout": heldout_tasks}  # the hidden-test suites --suite names
+# The second development set (N5 G744 b, research/n5/results/n37/devset2/README.md): public tasks in other languages,
+# disjoint from E2E-2 and from the held-out set, free to develop and diagnose on. The held-out set's shape plus `lang`
+# and `check`: the key of the RUNNERS entry that runs its hidden tests (lang_runners.py; a name, never a command).
+# Data from outside, pinned the same way: by DEVSET2_SHA256 here, over every field.
+DEVSET2_TASKS = ROOT / "research/n5/results/n37/devset2/devset2_tasks.json"
+DEVSET2_FIELDS = (*HELDOUT_FIELDS, "lang", "check")
+DEVSET2_SHA256 = "483aafde523ae8e436ff3617d128615aa7cfead2d144bd84b877c0f428e17b61"
+LANG = beside("lang_runners")
+RUNNERS = LANG.RUNNERS
+
+
+def devset2_tasks() -> Any:
+    """The second development set, with the names a task set module gives (TASKS, SUITE_SHA256, CONTINUITY)."""
+    tasks = json.loads(DEVSET2_TASKS.read_text())["tasks"]
+    for t in tasks:
+        if set(t) != set(DEVSET2_FIELDS):
+            raise SystemExit(f"{DEVSET2_TASKS.name}: task {t.get('name')!r}: its fields are not exactly "
+                             f"{', '.join(DEVSET2_FIELDS)}")
+        if t["check"] not in RUNNERS or RUNNERS[t["check"]].lang != t["lang"]:
+            raise SystemExit(f"{DEVSET2_TASKS.name}: task {t['name']!r}: no runner {t['check']!r} for {t['lang']!r}")
+    sha = heldout_sha256(tasks, DEVSET2_FIELDS)
+    if sha != DEVSET2_SHA256:
+        raise SystemExit(f"{DEVSET2_TASKS.name}: not the pinned set (its tasks hash to {sha}, pinned at "
+                         f"{DEVSET2_SHA256})")
+    return types.SimpleNamespace(TASKS=tasks, SUITE_SHA256=sha, CONTINUITY=(), __file__=str(DEVSET2_TASKS))
+
+
+SUITES = {"e2e2": e2e2_tasks, "heldout": heldout_tasks, "devset2": devset2_tasks}  # the hidden-test suites of --suite
 
 
 # The strict test run (Codex round 4), one rule for the hidden scorer and the search loop's shipped-test run: the
@@ -720,7 +747,8 @@ def strict_results(stdout: str, nonce: str) -> dict[str, list[str]] | None:
 HIDDEN = (Path("/home"), Path("/run"), Path("/tmp"), Path("/var"))  # replaced by empty mounts in every box
 # N5 G563: what no box may show, checked on every box's mount list: the task set (hidden tests and solutions in clear);
 # a caller adds its own (the records, the scoring set). MOUNT_LOG: the mount list of every box built, for the record.
-PROTECTED: list[Path] = [Path(__file__).resolve().with_name("e2e2_tasks.py"), HELDOUT_TASKS.resolve()]
+PROTECTED: list[Path] = [Path(__file__).resolve().with_name("e2e2_tasks.py"), HELDOUT_TASKS.resolve(),
+                         DEVSET2_TASKS.resolve()]
 MOUNT_LOG: list[list[list[str]]] = []
 Binds = tuple[tuple[str, Path, str], ...] | list[tuple[str, Path, str]]
 
@@ -817,6 +845,45 @@ def place(dest: Path, name: str, data: bytes) -> None:
     write_new(p, data, dest)  # created anew, never through a link (Codex round 5)
 
 
+RUNNER_ENV = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/tmp", "LANG": "C.UTF-8"}  # claude_env's PATH
+
+
+def check_runner(task: dict, repo: Path) -> tuple[bool, str]:
+    """Success of a task that names a runner (`check`, a key of RUNNERS; anything else is refused): the runner's test
+    command on the task's hidden test files, in the box (no network, the host read-only, its caches under the box's
+    own /tmp), within HIDDEN_TIMEOUT_S. As in check_hidden nothing is written into the agent's tree: the run is in a
+    fresh copy, <repo>.hidden, without what the runner drops (the agent's own tests, build output and build scripts),
+    with the shipped files that are not editable targets as shipped (restored) and the hidden tests written last.
+    Passed: the command exits 0, every test the hidden files define ran (at least one), and none did not pass."""
+    runner = RUNNERS.get(task["check"])
+    if runner is None:
+        raise SystemExit(f"task {task['name']!r}: unknown runner {task['check']!r} (known: {sorted(RUNNERS)})")
+    bad = exposed(mounts([repo]), PROTECTED)
+    if bad:
+        raise SystemExit("box: refused, it would show what the agent must not see: " + "; ".join(bad))
+    run_dir = repo.with_name(repo.name + ".hidden")
+    if run_dir.is_dir() and not run_dir.is_symlink():  # an earlier score of this tree
+        shutil.rmtree(run_dir)
+    elif run_dir.is_symlink() or run_dir.exists():
+        run_dir.unlink()
+    regular_copy(repo, run_dir, drop=runner.drop)
+    for name in restored(task):
+        place(run_dir, name, task["files"][name].encode())
+    for name, text in task["hidden"].items():
+        place(run_dir, name, text.encode())
+    try:
+        r = subprocess.run([*box([run_dir]), *runner.argv(sorted(task["hidden"]))], cwd=run_dir, capture_output=True,
+                           text=True, errors="replace", stdin=subprocess.DEVNULL, timeout=HIDDEN_TIMEOUT_S,
+                           env={**RUNNER_ENV, **runner.env})
+    except subprocess.TimeoutExpired:
+        return False, f"{HIDDEN_TIMED_OUT} {HIDDEN_TIMEOUT_S} s"
+    want, (ran, bad_n) = runner.want(task["hidden"], r.stdout), runner.counts(r.stdout)
+    if r.returncode != 0 and (ran, bad_n) == (want, 0):
+        return False, f"hidden tests: the run did not finish (rc {r.returncode})"
+    ok = r.returncode == 0 < want and (ran, bad_n) == (want, 0)
+    return ok, f"hidden tests: {ran} of {want} ran, {bad_n} not passed"
+
+
 def check_hidden(task: dict, repo: Path) -> tuple[bool, str]:
     """Success of an E2E-2 task: its hidden tests all run and pass, strictly (STRICT_RUNNER: every status but 'pass'
     is not passed); a file listed with None is byte-identical to the original; the tree adds no hook file (planted).
@@ -824,7 +891,10 @@ def check_hidden(task: dict, repo: Path) -> tuple[bool, str]:
     Codex round 5: nothing is written into the agent's tree. The tests run in a fresh copy beside it,
     <repo>.hidden, of its real directories and regular files only (a link the agent left, at a hidden test's name or
     above it, cannot carry a write outside), without any test_hidden_* entry of the agent's (they were always
-    replaced), and the hidden tests are written into that copy."""
+    replaced), and the hidden tests are written into that copy. A task with a `check` field is judged by the runner
+    it names instead (check_runner)."""
+    if "check" in task:
+        return check_runner(task, repo)
     changed = edited(repo, task["files"], [name for name, text in task["hidden"].items() if text is None])
     if changed:
         return False, f"{changed[0]} was edited"
@@ -1484,8 +1554,10 @@ CLAUSES = ("Before you edit any file, list every rule that the task statement an
 # N5 G533 / G636: the general lessons file (L1-L5 of the stage 7 diagnosis, reworded so that none names a task)
 LESSONS_FILE = ROOT / "research/n5/results/n37/lessons/lessons.md"
 LESSONS = LESSONS_FILE.read_text().strip()
-VARIANT_ENV = {"nohdr": {"CLAUDE_CODE_ATTRIBUTION_HEADER": "0"}}
-VARIANTS = {"run": ["Bash(python3:*)", "Bash(python:*)"], "terse": TERSE, "short": None,
+# 'build' (N5 G744 b): what 'run' is for Python, for the languages of RUNNERS: the agent may run their tool itself
+# (go, cargo), offline (AGENT_ENV). No text.
+VARIANT_ENV = {"nohdr": {"CLAUDE_CODE_ATTRIBUTION_HEADER": "0"}, "build": LANG.AGENT_ENV}
+VARIANTS = {"run": ["Bash(python3:*)", "Bash(python:*)"], "build": LANG.AGENT_ALLOWED, "terse": TERSE, "short": None,
             "open": OPEN, "edits": EDITS, "check": CHECK, "free": None, "verify": VERIFY, "hint": HINT,
             "nohdr": None, "nodesc": NODESC, "validator": VALIDATOR, "selfcheck": SELFCHECK, "lessons": LESSONS,
             "clauses": CLAUSES}
@@ -1612,7 +1684,8 @@ PLAN_PERMISSIONS = ["--permission-mode", "plan", "--allowedTools", "Read",
 def claude_cmd(claude: str, prompt: str, strace_log: Path, variant: tuple[str, ...] = (),
                read_only: bool = False) -> list[str]:
     allowed = ["--permission-mode", "acceptEdits", "--allowedTools", *ALLOWED, *git_read_rules("short" in variant),
-               *(VARIANTS["run"] if "run" in variant else []), "--disallowedTools", *DENIED]
+               *(VARIANTS["run"] if "run" in variant else []), *(VARIANTS["build"] if "build" in variant else []),
+               "--disallowedTools", *DENIED]
     text = " ".join(v for v in (VARIANTS[n] for n in variant) if isinstance(v, str))
     permissions = PLAN_PERMISSIONS if read_only else \
         ["--permission-mode", "bypassPermissions"] if {"open", "free"} & set(variant) else allowed
@@ -1802,7 +1875,8 @@ def main() -> None:
     r.add_argument("--fake-text", default="Done.")
     r.add_argument("--suite", choices=["e2e1", *SUITES], default="e2e1",
                    help="e2e1: five steps on one repo; e2e2: independent tasks judged by hidden tests (G371); "
-                        "heldout: the held-out set, same shape, run for confirmation only (n37/heldout/README.md)")
+                        "heldout: the held-out set, same shape, run for confirmation only (n37/heldout/README.md); "
+                        "devset2: the second development set, other languages (n37/devset2/README.md)")
     r.add_argument("--tasks", default="", help="comma-separated task names (default: the whole suite)")
     r.add_argument("--task-timeout", type=float, default=0, help="seconds per task (default: 600 e2e1, 300 e2e2)")
     r.add_argument("--variant", default="", help=f"comma-separated, of {sorted(VARIANTS)} (G372; default: none)")

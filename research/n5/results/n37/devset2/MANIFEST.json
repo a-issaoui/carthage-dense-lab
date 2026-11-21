@@ -1,0 +1,487 @@
+{
+ "format": "carthage-devset2-manifest/1",
+ "source": {
+  "url": "https://github.com/Aider-AI/polyglot-benchmark",
+  "commit": "7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f",
+  "paths": [
+   "rust/exercises/practice",
+   "go/exercises/practice"
+  ],
+  "fetched": "2026-11-21, shallow sparse clone (python/ excluded)",
+  "licence": "MIT (exercism/go and exercism/rust, the upstream tracks). The polyglot-benchmark repository has no licence file at this commit; its README attributes all content to Exercism's tracks and defers to their licences."
+ },
+ "conversion": {
+  "prompt": "the exercise's .docs/introduction.md, instructions.md and instructions.append.md (those present, in that order; hints.md left out), joined by a blank line, unedited, then the line 'Write your solution in <files.solution, joined by and>.'",
+  "files": "every regular file outside the dot directories that is not hidden",
+  "editable": ".meta/config.json files.solution",
+  "hidden": "go: every top-level *_test.go; rust: tests/*; unedited",
+  "solution": ".meta/config.json files.example, each under the solution file of the same suffix",
+  "duplicates": "an exercise in several kept languages is kept once, in the first of ['rust', 'go'] that validates it"
+ },
+ "validation": "e2e1.check_hidden -> check_runner (bwrap box, own network namespace, lang_runners.RUNNERS), twice with identical results: every kept stub fails its hidden tests, every kept reference passes them",
+ "toolchains": {
+  "go": "go version go1.26.5 (Red Hat 1.26.5-1.el10_2) linux/amd64",
+  "cargo": "cargo 1.92.0 (344c4567c 2025-10-21) (Red Hat 1.92.0-1.el10)",
+  "rustc": "rustc 1.92.0 (ded5c06cf 2025-12-08) (Red Hat 1.92.0-1.el10)"
+ },
+ "suite_sha256": "483aafde523ae8e436ff3617d128615aa7cfead2d144bd84b877c0f428e17b61",
+ "suite_sha256_rule": "sha256 of json.dumps([{name, prompt, files, hidden, solution, editable, lang, check} per task], sort_keys=True): e2e1.heldout_sha256(tasks, e2e1.DEVSET2_FIELDS), checked against the constant e2e1.DEVSET2_SHA256",
+ "file_sha256": "0cc4df06cbf91a2be468fbc99303f5d6b43edd8404ed24b33764e3ccf8ac9007",
+ "tasks_per_language": {
+  "rust": 12,
+  "go": 11
+ },
+ "tasks": [
+  {
+   "name": "accumulate",
+   "lang": "rust",
+   "check": "cargo-test",
+   "sha256": "63c372887aebb11b4670a0c6b315e96f241d63ac9b15113cacc31a2cca801670",
+   "solution_sha256": "4d88d65bde0f12d670f2cf43574fe950d237f6a60bc924ef6aa67f13b62d4508",
+   "stub_result": "hidden tests: 0 of 12 ran, 0 not passed",
+   "reference_result": "hidden tests: 12 of 12 ran, 0 not passed"
+  },
+  {
+   "name": "acronym",
+   "lang": "rust",
+   "check": "cargo-test",
+   "sha256": "64dc46ab667f089256cb9bbe92bb88019fb4cf83daa9ed97064e0fc2abd3c5b5",
+   "solution_sha256": "0ecc1d8999d6eb30d9f21fd57aed140ae5467163423d7b956f11f3058a6fe807",
+   "stub_result": "hidden tests: 10 of 10 ran, 10 not passed",
+   "reference_result": "hidden tests: 10 of 10 ran, 0 not passed"
+  },
+  {
+   "name": "alphametics",
+   "lang": "go",
+   "check": "go-test",
+   "sha256": "a945ded2f96e13c8f0809688e387db37a1b1a455b7099638ce9fa8fc22e8b2f4",
+   "solution_sha256": "4ecf28d6f54559424cd5cda98e9eaf0924236e15b095373d9e47b72412cb1a44",
+   "stub_result": "hidden tests: 1 of 1 ran, 1 not passed",
+   "reference_result": "hidden tests: 1 of 1 ran, 0 not passed"
+  },
+  {
+   "name": "crypto-square",
+   "lang": "go",
+   "check": "go-test",
+   "sha256": "6d4efc4b485cb017f2eb9e14289b25811b33daadc9a53084438cd925cee796ad",
+   "solution_sha256": "fda13ad39afc39de33a04a26d667375b4eb79a8b2ca952fa3c49de44330b41a6",
+   "stub_result": "hidden tests: 1 of 1 ran, 1 not passed",
+   "reference_result": "hidden tests: 1 of 1 ran, 0 not passed"
+  },
+  {
+   "name": "dnd-character",
+   "lang": "go",
+   "check": "go-test",
+   "sha256": "2bb306a23822377c5bb2982e00bcf77340d85fb9057115eda98deba27a106264",
+   "solution_sha256": "d7d74575946719ab8ad4786d743d45a140d93c61f3f683cb6e464f525a30e0ed",
+   "stub_result": "hidden tests: 1 of 3 ran, 1 not passed",
+   "reference_result": "hidden tests: 3 of 3 ran, 0 not passed"
+  },
+  {
+   "name": "doubly-linked-list",
+   "lang": "rust",
+   "check": "cargo-test",
+   "sha256": "40d60f7aab7eff16c32374a1e3ab9f5929849c9c373dc5a6f73ca803dcea8de7",
+   "solution_sha256": "84f898e6cf45c86f9e13cadb5209d6b844ad5d64cd5bc8ecfb811bc0a691afcb",
+   "stub_result": "hidden tests: 17 of 21 ran, 17 not passed",
+   "reference_result": "hidden tests: 19 of 19 ran, 0 not passed"
+  },
+  {
+   "name": "error-handling",
+   "lang": "go",
+   "check": "go-test",
+   "sha256": "737e09c859accd1ded997697199a18a45b153b65d5b396ca236ddc3a272aefb6",
+   "solution_sha256": "3b5221d760864b16f7b7413860805e94d207734cceb8903ef2c1098b77598370",
+   "stub_result": "hidden tests: 1 of 5 ran, 1 not passed",
+   "reference_result": "hidden tests: 5 of 5 ran, 0 not passed"
+  },
+  {
+   "name": "fizzy",
+   "lang": "rust",
+   "check": "cargo-test",
+   "sha256": "f4281edac51534211288aa875450b4efb81104a7f1733faa3f01fd7281228bef",
+   "solution_sha256": "71802ddf1c4376c4d5014ebea8a936db5d2dd627067a3cc659dddfd77e27dc7b",
+   "stub_result": "hidden tests: 7 of 7 ran, 7 not passed",
+   "reference_result": "hidden tests: 7 of 7 ran, 0 not passed"
+  },
+  {
+   "name": "kindergarten-garden",
+   "lang": "go",
+   "check": "go-test",
+   "sha256": "5a8eaa59c28c1a52ff412158d8d5fda378d0ab2528e0ef5b30d2bb57be662b60",
+   "solution_sha256": "50cb008920ccabf6c0f64058f3edaea0cc4158728bdea8d86a40dbb61a00f37f",
+   "stub_result": "hidden tests: 0 of 3 ran, 0 not passed",
+   "reference_result": "hidden tests: 3 of 3 ran, 0 not passed"
+  },
+  {
+   "name": "luhn-from",
+   "lang": "rust",
+   "check": "cargo-test",
+   "sha256": "ee60d0306176021c4f046c05e70d3b884ee30c3cb78582b10936312d07e2f11a",
+   "solution_sha256": "eafc478b45873ebe013c29bc2c76018aeb844ebf075bc312c648e7435a9e9669",
+   "stub_result": "hidden tests: 0 of 14 ran, 0 not passed",
+   "reference_result": "hidden tests: 14 of 14 ran, 0 not passed"
+  },
+  {
+   "name": "macros",
+   "lang": "rust",
+   "check": "cargo-test",
+   "sha256": "1193e05f512e871d2fc3ffe968d692094e60f92a6dc0cb9ab6f2b4f3b24722c2",
+   "solution_sha256": "f8f685dc5055eb9baab76d6212963c2c0190648b3e34636db14bfbe8d55526e8",
+   "stub_result": "hidden tests: 0 of 18 ran, 0 not passed",
+   "reference_result": "hidden tests: 18 of 18 ran, 0 not passed"
+  },
+  {
+   "name": "matrix",
+   "lang": "go",
+   "check": "go-test",
+   "sha256": "a8866db99c39cf833ac9a568cfaad391a15ebfce114055a213b4814d660191a0",
+   "solution_sha256": "57d62cd5f92f8034a52db65c8964a0b19e34eba2cd4eeb49c81c96bf07be873d",
+   "stub_result": "hidden tests: 0 of 4 ran, 0 not passed",
+   "reference_result": "hidden tests: 4 of 4 ran, 0 not passed"
+  },
+  {
+   "name": "nucleotide-codons",
+   "lang": "rust",
+   "check": "cargo-test",
+   "sha256": "d4d0791b7ca62ea39c96b471ba5e34e9be0dc8dd1aacb43588142deeea7edf51",
+   "solution_sha256": "c7bc026540341acb2f41fe2cc179a75f68fc2bc3220e5229f9f232761888dd79",
+   "stub_result": "hidden tests: 11 of 11 ran, 11 not passed",
+   "reference_result": "hidden tests: 11 of 11 ran, 0 not passed"
+  },
+  {
+   "name": "ocr-numbers",
+   "lang": "rust",
+   "check": "cargo-test",
+   "sha256": "c00ad61176069fff7996e749943c57998aaf8a6498344361e2725445df834647",
+   "solution_sha256": "8d5046bb53d8952a113bbb677d43451e06b85f15ff51f000af1742c1a5a6a202",
+   "stub_result": "hidden tests: 17 of 17 ran, 17 not passed",
+   "reference_result": "hidden tests: 17 of 17 ran, 0 not passed"
+  },
+  {
+   "name": "palindrome-products",
+   "lang": "go",
+   "check": "go-test",
+   "sha256": "b8fa8ba7807695af69f9ad10f198fa8777883c471730a9e7ee40c3fa76acd3dd",
+   "solution_sha256": "e54b39000f50a5d960328b4d41959e26739eb8a04f6163d28313487576b5fd34",
+   "stub_result": "hidden tests: 0 of 1 ran, 0 not passed",
+   "reference_result": "hidden tests: 1 of 1 ran, 0 not passed"
+  },
+  {
+   "name": "parallel-letter-frequency",
+   "lang": "rust",
+   "check": "cargo-test",
+   "sha256": "a0773723bec2bf3a08a4db76623e7a67d6fc5a21daf9c785871a4b09bf788e85",
+   "solution_sha256": "07e5ce9bfe598919f32ce4ec0a7ff657252c7c39b3860c3aad56f9cf934c5c3c",
+   "stub_result": "hidden tests: 10 of 10 ran, 10 not passed",
+   "reference_result": "hidden tests: 10 of 10 ran, 0 not passed"
+  },
+  {
+   "name": "protein-translation",
+   "lang": "go",
+   "check": "go-test",
+   "sha256": "0f2615627d92f1fab34e04911b4837e9315cb40f70cd0c7f1441360c7e592a85",
+   "solution_sha256": "f78464259171502322bec2f31e7777d82cea74ce47ef706fea97a947a0bfb3ac",
+   "stub_result": "hidden tests: 0 of 3 ran, 0 not passed",
+   "reference_result": "hidden tests: 3 of 3 ran, 0 not passed"
+  },
+  {
+   "name": "robot-simulator",
+   "lang": "go",
+   "check": "go-test",
+   "sha256": "a29edbf6ec8facc2aefabadad34350b72edf97b0d3472e4bee8598aea39aa8ee",
+   "solution_sha256": "19fcc6da12987ad0aa8be2f65a7045ffe069edb3f997e3b750314f2fbf51cf29",
+   "stub_result": "hidden tests: 0 of 11 ran, 0 not passed",
+   "reference_result": "hidden tests: 11 of 11 ran, 0 not passed"
+  },
+  {
+   "name": "say",
+   "lang": "rust",
+   "check": "cargo-test",
+   "sha256": "743f3623d1591d6cb77cb4d1b0c4747859e2d0960a0cb3fbd4ce1d02a1839ed7",
+   "solution_sha256": "466ac399a5dee561d727fbb0b8a6931dbb0694c001de602c3ce89d6dd957881a",
+   "stub_result": "hidden tests: 19 of 19 ran, 19 not passed",
+   "reference_result": "hidden tests: 19 of 19 ran, 0 not passed"
+  },
+  {
+   "name": "sublist",
+   "lang": "go",
+   "check": "go-test",
+   "sha256": "019600a16b6fe5d4fea4aa8ebcc959869e581c6a0e84faf01f01cc86777cd60b",
+   "solution_sha256": "cec508ef1fe3a9a296ab5f6642d63d9876baee84edb591b05f6f254e24d93fda",
+   "stub_result": "hidden tests: 1 of 1 ran, 1 not passed",
+   "reference_result": "hidden tests: 1 of 1 ran, 0 not passed"
+  },
+  {
+   "name": "word-count",
+   "lang": "rust",
+   "check": "cargo-test",
+   "sha256": "f20e476f90ac03c831ba42711323206c77c80d67143419e6b0943fa708f90415",
+   "solution_sha256": "adf09bf41eaca593e1828717b2a1e0ca9288c6d2eeefd232b3412dfcdca22e98",
+   "stub_result": "hidden tests: 14 of 14 ran, 14 not passed",
+   "reference_result": "hidden tests: 14 of 14 ran, 0 not passed"
+  },
+  {
+   "name": "word-search",
+   "lang": "go",
+   "check": "go-test",
+   "sha256": "8cb8965791a2a981252bc1b7c2089c41f7a03bfead822e22a085170d9f2175f6",
+   "solution_sha256": "dd8cdfd8b216fd9859036aaa8b11e44493a43c1f0c378b1ff23fc262c6a05e28",
+   "stub_result": "hidden tests: 1 of 1 ran, 1 not passed",
+   "reference_result": "hidden tests: 1 of 1 ran, 0 not passed"
+  },
+  {
+   "name": "xorcism",
+   "lang": "rust",
+   "check": "cargo-test",
+   "sha256": "e49ec8dded171a789980a7d3dab323ac7ba1e4e635b606587436d94c5eca77d4",
+   "solution_sha256": "5d1d977ff9d8f3e7185a3e6264be45cdf4d6c55b8b4fc61eed63530095472410",
+   "stub_result": "hidden tests: 0 of 109 ran, 0 not passed",
+   "reference_result": "hidden tests: 77 of 77 ran, 0 not passed"
+  }
+ ],
+ "dropped": [
+  {
+   "lang": "go",
+   "name": "beer-song",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "book-store",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "bottle-song",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "bowling",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "connect",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "counter",
+   "reason": "the reference fails its hidden tests (hidden tests: 0 of 0 ran, 0 not passed)",
+   "stub_result": "hidden tests: 0 of 0 ran, 0 not passed",
+   "reference_result": "hidden tests: 0 of 0 ran, 0 not passed"
+  },
+  {
+   "lang": "go",
+   "name": "dominoes",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "food-chain",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "forth",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "hexadecimal",
+   "reason": "the stub's visible signature contradicts the reference's, which the hidden tests follow (ParseHex: 3 parameters and 0 results against 1 and 2)"
+  },
+  {
+   "lang": "go",
+   "name": "ledger",
+   "reason": "the stub already passes its hidden tests (nothing to solve that the scorer can see)",
+   "stub_result": "hidden tests: 3 of 3 ran, 0 not passed",
+   "reference_result": "hidden tests: 3 of 3 ran, 0 not passed"
+  },
+  {
+   "lang": "go",
+   "name": "markdown",
+   "reason": "the stub already passes its hidden tests (nothing to solve that the scorer can see)",
+   "stub_result": "hidden tests: 1 of 1 ran, 0 not passed",
+   "reference_result": "hidden tests: 1 of 1 ran, 0 not passed"
+  },
+  {
+   "lang": "go",
+   "name": "octal",
+   "reason": "the stub's visible signature contradicts the reference's, which the hidden tests follow (ParseOctal: 3 parameters and 0 results against 1 and 2)"
+  },
+  {
+   "lang": "go",
+   "name": "paasio",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "pig-latin",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "poker",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "pov",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "react",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "say",
+   "reason": "the same exercise is kept in rust"
+  },
+  {
+   "lang": "go",
+   "name": "scale-generator",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "simple-linked-list",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "transpose",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "tree-building",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "trinary",
+   "reason": "the stub's visible signature contradicts the reference's, which the hidden tests follow (ParseTrinary: 3 parameters and 0 results against 1 and 2)"
+  },
+  {
+   "lang": "go",
+   "name": "two-bucket",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "variable-length-quantity",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "wordy",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "go",
+   "name": "zebra-puzzle",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "rust",
+   "name": "alphametics",
+   "reason": "needs external crates (itertools, permutohedron; the stub's Cargo.toml or the reference's Cargo-example.toml): none is vendored and the box has no network"
+  },
+  {
+   "lang": "rust",
+   "name": "book-store",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "rust",
+   "name": "bowling",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "rust",
+   "name": "decimal",
+   "reason": "needs external crates (num-bigint, num-traits; the stub's Cargo.toml or the reference's Cargo-example.toml): none is vendored and the box has no network"
+  },
+  {
+   "lang": "rust",
+   "name": "dot-dsl",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "rust",
+   "name": "forth",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "rust",
+   "name": "gigasecond",
+   "reason": "needs external crates (time; the stub's Cargo.toml or the reference's Cargo-example.toml): none is vendored and the box has no network"
+  },
+  {
+   "lang": "rust",
+   "name": "grade-school",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "rust",
+   "name": "grep",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "rust",
+   "name": "pig-latin",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "rust",
+   "name": "poker",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "rust",
+   "name": "react",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "rust",
+   "name": "robot-name",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "rust",
+   "name": "scale-generator",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "rust",
+   "name": "simple-cipher",
+   "reason": "needs external crates (rand; the stub's Cargo.toml or the reference's Cargo-example.toml): none is vendored and the box has no network"
+  },
+  {
+   "lang": "rust",
+   "name": "two-bucket",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "rust",
+   "name": "variable-length-quantity",
+   "reason": "a held-out exercise (the same statement in another language)"
+  },
+  {
+   "lang": "rust",
+   "name": "wordy",
+   "reason": "a held-out exercise (the same statement in another language)"
+  }
+ ],
+ "languages_dropped": {
+  "python": "the held-out set itself (never opened here)",
+  "cpp": "every stub is an empty namespace: the API exists only in the test file, which is hidden, so a task would be underdetermined (two exercises also need Boost, which is not installed)",
+  "java": "the tests need Gradle with junit-bom 5.10.0 and assertj-core 3.25.1; neither Gradle nor those jars are available offline inside the box",
+  "javascript": "the tests need jest and babel from npm; not installed, and rewriting the tests for `node --test` would not be the upstream tests"
+ }
+}
