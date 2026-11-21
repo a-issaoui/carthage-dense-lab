@@ -1,0 +1,70 @@
+{
+ "name": "g736-pre-stop-contract",
+ "status": "fail",
+ "stages": [
+  {
+   "stage": "build",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "-j12"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 0.5478515625,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "-j12"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": ""
+    }
+   ],
+   "load_after": 0.5478515625
+  },
+  {
+   "stage": "lint",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 0.5478515625,
+   "status": "fail",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {},
+     "rc": 2,
+     "output": "ruff check\nF841 Local variable `C2` is assigned to but never used\n   --> tests/test_server_pre_stop.py:263:5\n    |\n261 | @OPENS\n262 | def test_g734_the_budget_is_exact_and_a_call_cut_at_the_limit_is_not_run(tmp_path, mode):\n263 |     C2, SENT2, CALLMODE = SAID[mode], \"\\n\\n\" + SAID[mode] + \"\\n\\n\" + OPEN, (\"--pre-stop-review\", mode)  # noqa: N806\n    |     ^^\n264 |     done, rest, sent = ids(QWEN25, DONE), ids(QWEN25, REST), ids(QWEN25, SENT2)\n265 |     b = dict(edit_body(0), max_tokens=len(done) + len(sent) + 3)\n    |\nhelp: Remove assignment to unused variable `C2`\n\nFound 1 error.\nNo fixes available (1 hidden fix can be enabled with the `--unsafe-fixes` option).\nmake: *** [Makefile:444: lint-py] Error 1\n"
+    }
+   ],
+   "load_after": 0.58447265625
+  },
+  {
+   "stage": "tests",
+   "status": "skipped"
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/g736-pre-stop-contract.json",
+  "spec_sha256": "04a83cddbc93aac4ee75ae71aecbe23199262ab898ed0e7993de9b3ce071d0a0",
+  "head": "e731946d463caaaa6f0e1c95a17c7494e3c11115",
+  "dirty": true,
+  "untracked": 9,
+  "gpu_before": "NVIDIA GeForce GTX 1650, 46, 300 MHz, 405 MHz, 0 %"
+ }
+}

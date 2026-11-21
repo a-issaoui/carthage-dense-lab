@@ -37,3 +37,10 @@ not claimed:
   2 of 3 runs with it, against 2 of 3 without, so no score gain is attributed to it.
 - The row-to-row spread of the references is 1 task; a second row is needed before the mean is quoted. It is
   folded into the next row (G723's T2), which keeps this configuration and adds one flag.
+
+## Second row of the same configuration (t2_rec2, 2026-11-21, prediction2.md) [measured]
+25 of 32 (predicted 25 or 26). Two rows: 26 and 25, mean 25.5, against the three `free` rows 24, 24, 23 (mean 23.7).
+Sum of task wall 2,892 s (t2_rec: 2,716 s). The only task that differs between the two rows is template (pass,
+then a timeout at 25 turns); the six others fail in both: paginate, inventory, wordfreq, version, logstats by a
+voluntary stop, undo after 22 turns. Both rows are above every `free` row; the difference of the means is 1.8 tasks
+with a row-to-row spread of one task, so the recovery changes are a gain of one to two tasks, not more.

@@ -616,8 +616,10 @@ struct Config {
     // Off until its T1 and T2 rows decide (71 of 116 recorded failures stop after one edit with their own tests green).
     // call (N5 G734; `on` was followed by a tool call 0 times of 16 in its T1): a shorter sentence (PRE_STOP_CALL_TEXT)
     // and then the format's own call opening are appended, so decoding resumes inside a tool call the model fills in.
-    // Either sentence in the history means done, under either mode.
-    int pre_stop_review = 0;  // 0 off, 1 on, 2 call
+    // contract (N5 G736; under `call` the check ran 16 of 16 times, but 4 of 5 failing clauses were not among its
+    // inputs): as call, with the sentence PRE_STOP_CONTRACT_TEXT, which takes the inputs from what is written.
+    // Any of the sentences in the history means done, under every mode.
+    int pre_stop_review = 0;  // 0 off, 1 on, 2 call, 3 contract
     // --readonly-tools: the tools whose calls try nothing new for that rule; the default is Claude Code's, a
     // declaration per client like --edit-tools (a tool in both lists is an edit tool)
     std::set<std::string> readonly_tools = {"Read", "Glob", "Grep"};
@@ -1127,6 +1129,18 @@ inline const char* const PRE_STOP_TEXT =
 inline const char* const PRE_STOP_CALL_TEXT =
     "Before finishing, I run the changed code on the inputs the wording of the request is about (boundaries, empty input, "
     "ties, exact output format) and compare the raw output with that wording:";
+// N5 G736, --pre-stop-review contract: as PRE_STOP_CALL_TEXT, the inputs taken from the written contract (T1 of
+// `call`: in 4 of 5 failures the failing clause was stated in text the model had read, and its check left it out).
+inline const char* const PRE_STOP_CONTRACT_TEXT =
+    "Before finishing, I check the change against what is written, sentence by sentence (the request, and the "
+    "documented behaviour of the code I changed and of the code that calls it): for each stated rule, each stated "
+    "error and each stated limit on both of its sides, I run one safe input and print the expected value next to the "
+    "actual one:";
+// a conversation is continued once: any of the sentences in it means done, under every mode
+inline bool pre_stop_done(const std::string& t) {
+    return t.find(PRE_STOP_TEXT) != std::string::npos || t.find(PRE_STOP_CALL_TEXT) != std::string::npos ||
+           t.find(PRE_STOP_CONTRACT_TEXT) != std::string::npos;
+}
 
 struct Job {
     // the engine wakes the connection thread through this pipe; the connection thread polls it together with the
@@ -1501,7 +1515,7 @@ struct Server {
             const int rn = (int)job.review_ids.size();
             if (index == 0 && rn && job.n == 1 && job.top_lp < 0 && ran.second == 1 && !stopped && !repeated && !c.overflow && !job.cancel &&
                 ran.first + rn < job.max_new && c.text.find(job.review_unless) == std::string::npos &&
-                c.text.find(PRE_STOP_TEXT) == std::string::npos && c.text.find(PRE_STOP_CALL_TEXT) == std::string::npos) {
+                !pre_stop_done(c.text)) {
                 first_reused = eng->last_reused();
                 read_reuse_stats();
                 review_at = c.text.size();
@@ -1933,16 +1947,16 @@ void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nu
             // (Codex code review 2: not while the reply starts inside, or may open, a thinking block: the sentence would
             // land in the reasoning. Only a reply that starts as answer text is continued.)
             if (srv.cfg.pre_stop_review && am->edited && r.n == 1 && !srv.tok.fmt.call_open.empty() &&
-                job->think == am::Think::off && msgs.find(PRE_STOP_TEXT) == std::string::npos &&
-                msgs.find(PRE_STOP_CALL_TEXT) == std::string::npos &&
+                job->think == am::Think::off && !pre_stop_done(msgs) &&
                 // (Codex plan review of G734, 2: a call is opened only where the request allows one)
-                (srv.cfg.pre_stop_review != 2 || (am->calls && !am->callable.empty()))) {
+                (srv.cfg.pre_stop_review < 2 || (am->calls && !am->callable.empty()))) {
                 // (Codex code review 3: a stop sequence found in the sentence would cut it short of its marker, and
                 // the next request would be continued again: such a request is not continued at all.)
                 // N5 G734, call: the sentence, then the format's own call opening; decoding resumes inside the call
-                const bool opens = srv.cfg.pre_stop_review == 2;
+                const bool opens = srv.cfg.pre_stop_review >= 2;
+                const char* const said = srv.cfg.pre_stop_review == 3 ? PRE_STOP_CONTRACT_TEXT : PRE_STOP_CALL_TEXT;
                 const auto& f = srv.tok.fmt;
-                const std::string fed = opens ? std::string("\n\n") + PRE_STOP_CALL_TEXT + "\n\n" + f.call_open + "\n" + f.call_line
+                const std::string fed = opens ? std::string("\n\n") + said + "\n\n" + f.call_open + "\n" + f.call_line
                                               : std::string("\n\n") + PRE_STOP_TEXT + "\n";
                 bool cuts = false;
                 for (const auto& s : r.stops) cuts = cuts || (!s.empty() && fed.find(s) != std::string::npos);
@@ -1955,7 +1969,7 @@ void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nu
                     job->review_ids = srv.tok.encode(fed, false);
                     job->review_unless = f.call_open;
                     job->review_then = opens ? f.call_close : f.call_open;
-                    job->review_mode = opens ? "call" : "on";
+                    job->review_mode = srv.cfg.pre_stop_review == 3 ? "contract" : opens ? "call" : "on";
                     job->review_opens = opens;
                 }
             }
@@ -2914,11 +2928,13 @@ constexpr Option OPTIONS[] = {
                                     "successful edit and no new command between them (N5 G707): on, it carries a "
                                     "note as its last text in the prompt (the client's history is unchanged); off "
                                     "(default), the server without the rule"},
-    {"--pre-stop-review", "off|on|call", "a /v1/messages answer the model ends with no tool call after a successful edit "
+    {"--pre-stop-review", "off|on|call|contract", "a /v1/messages answer the model ends with no tool call after a successful edit "
                                     "(N5 G723): on, it is continued once per conversation with one fixed sentence, "
                                     "written as the model's own text, that sets a check of the change against the "
                                     "request; call (N5 G734), with a shorter sentence and then the format's own "
-                                    "tool-call opening, so the model fills in a call; off (default), the answer ends "
+                                    "tool-call opening, so the model fills in a call; contract (N5 G736), as call, the "
+                                    "sentence asking for one input per rule written in the request and the "
+                                    "documented behaviour; off (default), the answer ends "
                                     "there"},
     {"--readonly-tools", "A,B,..", "the tools whose calls try nothing new for --stagnation-note (default Glob,Grep,Read)"},
     {"--dup-calls", "drop|keep", "a /v1/messages reply's tool call that is the call right before it again, same tool "
@@ -3090,8 +3106,9 @@ int main(int argc, char** argv) {
         }
         else if (a == "--pre-stop-review") {
             const std::string v = str(i);
-            if (v != "off" && v != "on" && v != "call") usage(("--pre-stop-review " + v + ": must be off, on or call").c_str());
-            cfg.pre_stop_review = v == "on" ? 1 : v == "call" ? 2 : 0;
+            if (v != "off" && v != "on" && v != "call" && v != "contract")
+                usage(("--pre-stop-review " + v + ": must be off, on, call or contract").c_str());
+            cfg.pre_stop_review = v == "on" ? 1 : v == "call" ? 2 : v == "contract" ? 3 : 0;
         }
         else if (a == "--reply-repeat") {
             const std::string v = str(i);
@@ -3206,7 +3223,7 @@ int main(int argc, char** argv) {
     su.result_order = cfg.result_call_order ? "call" : "client";
     for (const std::string& t : cfg.edit_tools) su.edit_tools += (su.edit_tools.empty() ? "" : ",") + t;
     su.stagnation = cfg.stagnation_note ? "on" : "off";
-    su.pre_stop = cfg.pre_stop_review == 2 ? "call" : cfg.pre_stop_review ? "on" : "off";
+    su.pre_stop = cfg.pre_stop_review == 3 ? "contract" : cfg.pre_stop_review == 2 ? "call" : cfg.pre_stop_review ? "on" : "off";
     for (const std::string& t : cfg.readonly_tools) su.readonly_tools += (su.readonly_tools.empty() ? "" : ",") + t;
     su.repeat = cfg.repeat == Config::Repeat::nudge || given.count("--repeat-turn-after")
                     ? repeat_name(cfg.repeat) + (":" + std::to_string(cfg.repeat_after)) : repeat_name(cfg.repeat);

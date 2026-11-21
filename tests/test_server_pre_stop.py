@@ -103,7 +103,7 @@ def test_g723_every_other_answer_is_served_as_it_is(tmp_path, case):
 def test_g723_flag_values_refused_by_name():
     for bad in ("yes", "ON", ""):
         r = _run_server("--pre-stop-review", bad, "--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
-        assert r.returncode == 2 and "--pre-stop-review" in r.stderr and "must be off, on or call" in r.stderr, (bad, r.stderr)
+        assert r.returncode == 2 and "--pre-stop-review" in r.stderr and "must be off, on, call or contract" in r.stderr, (bad, r.stderr)
     assert re.search(HELP_LINE.format(re.escape("--pre-stop-review")), _run_server("--help").stdout, re.MULTILINE)
 
 
@@ -171,11 +171,20 @@ OPEN = "<tool_call>\n{"  # the Qwen2.5 template's own call opening (call_open, a
 SENT2 = "\n\n" + C2 + "\n\n" + OPEN  # as the server feeds it
 REST = LOOP_CALL[len(OPEN):]  # what the model writes to finish the call
 CALLMODE = ("--pre-stop-review", "call")
+# N5 G736, --pre-stop-review contract: the same machinery, the sentence that takes the inputs from what is written
+C3 = ("Before finishing, I check the change against what is written, sentence by sentence (the request, and the "
+      "documented behaviour of the code I changed and of the code that calls it): for each stated rule, each stated "
+      "error and each stated limit on both of its sides, I run one safe input and print the expected value next to the "
+      "actual one:")
+SAID = {"call": C2, "contract": C3}
+OPENS = pytest.mark.parametrize("mode", ["call", "contract"])
 assert LOOP_CALL.startswith(OPEN)
 
 
+@OPENS
 @pytest.mark.parametrize("streamed", [False, True])
-def test_g734_the_continuation_opens_the_call_and_the_model_fills_it(tmp_path, streamed):
+def test_g734_the_continuation_opens_the_call_and_the_model_fills_it(tmp_path, streamed, mode):
+    C2, SENT2, CALLMODE = SAID[mode], "\n\n" + SAID[mode] + "\n\n" + OPEN, ("--pre-stop-review", mode)  # noqa: N806
     done, rest = ids(QWEN25, DONE), ids(QWEN25, REST)
     with _Breaker(tmp_path, [done, rest, done], *CALLMODE) as s:
         content, stop, out = _ask(s, edit_body(0), streamed)
@@ -194,9 +203,11 @@ def test_g734_the_continuation_opens_the_call_and_the_model_fills_it(tmp_path, s
     assert "then a tool call" in s.log.read_text()
 
 
+@OPENS
 @pytest.mark.parametrize("streamed", [False, True])
 @pytest.mark.parametrize("tail", ["nothing to add", "not json}\n</tool_call>"])
-def test_g734_a_call_the_model_does_not_finish_is_served_as_text_never_run(tmp_path, streamed, tail):
+def test_g734_a_call_the_model_does_not_finish_is_served_as_text_never_run(tmp_path, streamed, tail, mode):
+    C2, SENT2, CALLMODE = SAID[mode], "\n\n" + SAID[mode] + "\n\n" + OPEN, ("--pre-stop-review", mode)  # noqa: N806
     """The second tail (Codex code review 2): closed, but no call: text, and counted as ended without one."""
     done, junk = ids(QWEN25, DONE), ids(QWEN25, tail)
     with _Breaker(tmp_path, [done, junk], *CALLMODE) as s:
@@ -217,9 +228,11 @@ def test_g734_on_mode_treats_the_other_sentence_as_done_too(tmp_path):
         assert _counts(s) == (0.0, 0.0, 0.0)
 
 
+@OPENS
 @pytest.mark.parametrize("case", ["in_history", "other_mode_in_history", "stop_in_opening", "stop_across_opening", "no_room", "answer_has_it",
                                   "tool_choice_none", "no_tools"])
-def test_g734_every_other_answer_is_served_as_it_is(tmp_path, case):
+def test_g734_every_other_answer_is_served_as_it_is(tmp_path, case, mode):
+    C2, SENT2, CALLMODE = SAID[mode], "\n\n" + SAID[mode] + "\n\n" + OPEN, ("--pre-stop-review", mode)  # noqa: N806
     done, mark = ids(QWEN25, DONE), ids(QWEN25, "second")
     b, first, text = edit_body(0), done, DONE
     if case == "in_history":
@@ -245,7 +258,9 @@ def test_g734_every_other_answer_is_served_as_it_is(tmp_path, case):
         assert _counts(s) == (0.0, 0.0, 0.0)
 
 
-def test_g734_the_budget_is_exact_and_a_call_cut_at_the_limit_is_not_run(tmp_path):
+@OPENS
+def test_g734_the_budget_is_exact_and_a_call_cut_at_the_limit_is_not_run(tmp_path, mode):
+    SENT2, CALLMODE = "\n\n" + SAID[mode] + "\n\n" + OPEN, ("--pre-stop-review", mode)  # noqa: N806
     done, rest, sent = ids(QWEN25, DONE), ids(QWEN25, REST), ids(QWEN25, SENT2)
     b = dict(edit_body(0), max_tokens=len(done) + len(sent) + 3)
     with _Breaker(tmp_path, [done, rest], *CALLMODE) as s:
@@ -254,3 +269,17 @@ def test_g734_the_budget_is_exact_and_a_call_cut_at_the_limit_is_not_run(tmp_pat
         assert all(x["type"] != "tool_use" for x in j["content"]), j
         assert _counts(s) == (1.0, 0.0, 0.0)
 
+
+
+@pytest.mark.parametrize("mode", ["on", "call", "contract"])
+@pytest.mark.parametrize("held", [C, C2, C3])
+@pytest.mark.parametrize("where", ["history", "answer"])
+def test_g736_any_of_the_sentences_means_done_under_every_mode(tmp_path, mode, held, where):
+    """Codex plan review of G736, 1, declined as for G734 and pinned: the server keeps no state per conversation, so
+    the sentence in what the client sends is the only record that the continuation happened."""
+    text = DONE + " " + held if where == "answer" else DONE
+    b = edit_body(0) if where == "answer" else _said(edit_body(0), "Earlier. " + held)
+    with _Breaker(tmp_path, [ids(QWEN25, text), ids(QWEN25, "second")], "--pre-stop-review", mode) as s:
+        j = s.ask(b)
+        assert (j["stop_reason"], [x["text"] for x in j["content"]]) == ("end_turn", [text]), j
+        assert _counts(s) == (0.0, 0.0, 0.0)
