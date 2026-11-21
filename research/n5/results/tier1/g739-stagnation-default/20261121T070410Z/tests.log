@@ -1,0 +1,650 @@
+$ python3 -m pytest -q tests/test_server_reply_repeat.py tests/test_server_repeat_turn.py tests/test_server_messages.py tests/test_e2e1_harness.py tests/test_messages_loop.py tests/test_server_native.py tests/test_breaker_analyse.py tests/test_server_recurrent_reuse.py tests/test_knobs.py tests/test_fixes_register.py tests/test_tier1.py tests/test_server_stagnation.py tests/test_server_pre_stop.py tests/test_fixes_index.py  (env {}) rc=1
+........................................................................ [  7%]
+........................................................................ [ 15%]
+........................................................................ [ 23%]
+...................................s.................................... [ 31%]
+...........................FF...FFFFFF..F.....F....FFFF.FFFF.FF......... [ 39%]
+........................................................................ [ 47%]
+........................................................................ [ 55%]
+........................................................................ [ 63%]
+........................................................................ [ 70%]
+........................................................................ [ 78%]
+........................................................................ [ 86%]
+........................................................................ [ 94%]
+..................................................                       [100%]
+=================================== FAILURES ===================================
+___________ test_g532_nudge_appends_the_reminder_once_after_n_pairs ____________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g532_nudge_appends_the_re0')
+
+    def test_g532_nudge_appends_the_reminder_once_after_n_pairs(tmp_path):
+        """--repeat-turn nudge --repeat-turn-after 3: with 2 identical call + result pairs the prompt is the client's; with
+        3 and with 4 it is the client's plus exactly one reminder (its count the pairs seen) as user text after the last
+        tool result. A different last result, or a different command, breaks the run. The prompt sizes are checked against
+        count_tokens of the request with the reminder written in by hand."""
+        with _Breaker(tmp_path, [ids(QWEN25, "Done.")], "--repeat-turn", "nudge", "--repeat-turn-after", "3") as s:
+            for pairs, k in ((1, 0), (2, 0), (3, 3), (4, 4)):
+                b = loop_body(pairs)
+                want = s.tokens(with_reminder(b, k)) if k else s.tokens(b)
+                got = prompt_of(s.ask(b)["usage"])
+>               assert got == want, (pairs, got, want, s.tokens(b))
+E               AssertionError: (2, 1229, 1206, 1206)
+E               assert 1229 == 1206
+
+tests/test_server_messages.py:2455: AssertionError
+________________________ test_g532_nudge_default_is_two ________________________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g532_nudge_default_is_two0')
+
+    def test_g532_nudge_default_is_two(tmp_path):
+        """The default N is 2: the first retry passes un-nudged (one pair), the second identical pair is nudged."""
+        with _Breaker(tmp_path, [ids(QWEN25, "Done.")], "--repeat-turn", "nudge") as s:
+            b1, b2 = loop_body(1), loop_body(2)
+            assert prompt_of(s.ask(b1)["usage"]) == s.tokens(b1)
+>           assert prompt_of(s.ask(b2)["usage"]) == s.tokens(with_reminder(b2, 2))
+E           assert 1262 == 1239
+E            +  where 1262 = prompt_of({'cache_creation_input_tokens': 0, 'cache_read_input_tokens': 1088, 'input_tokens': 174, 'output_tokens': 2})
+E            +  and   1239 = tokens({'context_management': {'edits': [{'keep': 'all', 'type': 'clear_thinking_20251015'}]}, 'max_tokens': 256, 'messages':...000000000000000000000000000000000000000","account_uuid":"","session_id":"00000000-0000-4000-8000-000000000001"}'}, ...})
+E            +    where tokens = <test_server_messages._Breaker object at 0x7f902285ca70>.tokens
+E            +    and   {'context_management': {'edits': [{'keep': 'all', 'type': 'clear_thinking_20251015'}]}, 'max_tokens': 256, 'messages':...000000000000000000000000000000000000000","account_uuid":"","session_id":"00000000-0000-4000-8000-000000000001"}'}, ...} = with_reminder({'context_management': {'edits': [{'keep': 'all', 'type': 'clear_thinking_20251015'}]}, 'max_tokens': 256, 'messages':...000000000000000000000000000000000000000","account_uuid":"","session_id":"00000000-0000-4000-8000-000000000001"}'}, ...}, 2)
+
+tests/test_server_messages.py:2472: AssertionError
+_ test_g695_before_any_edit_a_repeat_is_served_then_reminded_then_ended[-False] _
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g695_before_any_edit_a_re0')
+streamed = False, mutant = ''
+
+    @pytest.mark.parametrize("streamed", [False, True])
+    @pytest.mark.parametrize("mutant", ["", "edited_always"])
+    def test_g695_before_any_edit_a_repeat_is_served_then_reminded_then_ended(tmp_path, streamed, mutant):
+        """--repeat-turn end with no successful edit in the history (N5 G695): the second identical answer is served whole
+        (spared), the request after it carries one reminder as user text at the tail, and the third identical answer ends
+        the turn. The mutant (every history counts as edited) ends at the second."""
+        reply = ids(QWEN25, LOOP_CALL)
+        with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--reuse", "512", unedited="remind", fault=mutant) as s:
+            stops, prompts = [], []
+            for pairs in (0, 1, 2):
+                if streamed:
+                    blocks, stop, usage = s.stream(loop_body(pairs))
+                else:
+                    j = s.ask(loop_body(pairs))
+                    blocks, stop, usage = j["content"], j["stop_reason"], j["usage"]
+                stops.append(stop)
+                prompts.append(prompt_of(usage))
+                if stop == "tool_use":
+                    assert _plain(blocks) == [{"type": "tool_use", "name": "Bash", "input": LOOP_CMD}], blocks
+                else:
+                    assert blocks == [{"type": "text", "text": REPEAT_END_TEXT}], blocks
+            plain = [s.tokens(loop_body(p)) for p in (0, 1, 2)]
+            reminded = s.tokens(with_text(loop_body(2), UNEDITED_TEXT))
+            counts = _g695_counts(s)
+        if mutant:
+            assert stops == ["tool_use", "end_turn", "end_turn"] and prompts == plain and counts == (2, 0, 0), (stops, counts)
+            return
+        assert stops == ["tool_use", "tool_use", "end_turn"], stops
+>       assert prompts == [plain[0], plain[1], reminded] and reminded > plain[2], (prompts, plain, reminded)
+E       AssertionError: ([1072, 1139, 1275], [1072, 1139, 1206], 1252)
+E       assert ([1072, 1139, 1275] == [1072, 1139, 1252]
+E         
+E         At index 2 diff: 1275 != 1252
+E         Use -v to get more diff)
+
+tests/test_server_messages.py:2555: AssertionError
+_ test_g695_before_any_edit_a_repeat_is_served_then_reminded_then_ended[-True] _
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g695_before_any_edit_a_re1')
+streamed = True, mutant = ''
+
+    @pytest.mark.parametrize("streamed", [False, True])
+    @pytest.mark.parametrize("mutant", ["", "edited_always"])
+    def test_g695_before_any_edit_a_repeat_is_served_then_reminded_then_ended(tmp_path, streamed, mutant):
+        """--repeat-turn end with no successful edit in the history (N5 G695): the second identical answer is served whole
+        (spared), the request after it carries one reminder as user text at the tail, and the third identical answer ends
+        the turn. The mutant (every history counts as edited) ends at the second."""
+        reply = ids(QWEN25, LOOP_CALL)
+        with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--reuse", "512", unedited="remind", fault=mutant) as s:
+            stops, prompts = [], []
+            for pairs in (0, 1, 2):
+                if streamed:
+                    blocks, stop, usage = s.stream(loop_body(pairs))
+                else:
+                    j = s.ask(loop_body(pairs))
+                    blocks, stop, usage = j["content"], j["stop_reason"], j["usage"]
+                stops.append(stop)
+                prompts.append(prompt_of(usage))
+                if stop == "tool_use":
+                    assert _plain(blocks) == [{"type": "tool_use", "name": "Bash", "input": LOOP_CMD}], blocks
+                else:
+                    assert blocks == [{"type": "text", "text": REPEAT_END_TEXT}], blocks
+            plain = [s.tokens(loop_body(p)) for p in (0, 1, 2)]
+            reminded = s.tokens(with_text(loop_body(2), UNEDITED_TEXT))
+            counts = _g695_counts(s)
+        if mutant:
+            assert stops == ["tool_use", "end_turn", "end_turn"] and prompts == plain and counts == (2, 0, 0), (stops, counts)
+            return
+        assert stops == ["tool_use", "tool_use", "end_turn"], stops
+>       assert prompts == [plain[0], plain[1], reminded] and reminded > plain[2], (prompts, plain, reminded)
+E       AssertionError: ([1072, 1139, 1275], [1072, 1139, 1206], 1252)
+E       assert ([1072, 1139, 1275] == [1072, 1139, 1252]
+E         
+E         At index 2 diff: 1275 != 1252
+E         Use -v to get more diff)
+
+tests/test_server_messages.py:2555: AssertionError
+_ test_g695_before_any_edit_a_repeat_is_served_then_reminded_then_ended[edited_always-False] _
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g695_before_any_edit_a_re2')
+streamed = False, mutant = 'edited_always'
+
+    @pytest.mark.parametrize("streamed", [False, True])
+    @pytest.mark.parametrize("mutant", ["", "edited_always"])
+    def test_g695_before_any_edit_a_repeat_is_served_then_reminded_then_ended(tmp_path, streamed, mutant):
+        """--repeat-turn end with no successful edit in the history (N5 G695): the second identical answer is served whole
+        (spared), the request after it carries one reminder as user text at the tail, and the third identical answer ends
+        the turn. The mutant (every history counts as edited) ends at the second."""
+        reply = ids(QWEN25, LOOP_CALL)
+        with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--reuse", "512", unedited="remind", fault=mutant) as s:
+            stops, prompts = [], []
+            for pairs in (0, 1, 2):
+                if streamed:
+                    blocks, stop, usage = s.stream(loop_body(pairs))
+                else:
+                    j = s.ask(loop_body(pairs))
+                    blocks, stop, usage = j["content"], j["stop_reason"], j["usage"]
+                stops.append(stop)
+                prompts.append(prompt_of(usage))
+                if stop == "tool_use":
+                    assert _plain(blocks) == [{"type": "tool_use", "name": "Bash", "input": LOOP_CMD}], blocks
+                else:
+                    assert blocks == [{"type": "text", "text": REPEAT_END_TEXT}], blocks
+            plain = [s.tokens(loop_body(p)) for p in (0, 1, 2)]
+            reminded = s.tokens(with_text(loop_body(2), UNEDITED_TEXT))
+            counts = _g695_counts(s)
+        if mutant:
+>           assert stops == ["tool_use", "end_turn", "end_turn"] and prompts == plain and counts == (2, 0, 0), (stops, counts)
+E           AssertionError: (['tool_use', 'end_turn', 'end_turn'], (2.0, 0.0, 0.0))
+E           assert (['tool_use', ...', 'end_turn'] == ['tool_use', ...', 'end_turn']
+E             
+E             Use -v to get more diff and [1072, 1139, 1229] == [1072, 1139, 1206]
+E             
+E             At index 2 diff: 1229 != 1206
+E             Use -v to get more diff)
+
+tests/test_server_messages.py:2552: AssertionError
+_ test_g695_before_any_edit_a_repeat_is_served_then_reminded_then_ended[edited_always-True] _
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g695_before_any_edit_a_re3')
+streamed = True, mutant = 'edited_always'
+
+    @pytest.mark.parametrize("streamed", [False, True])
+    @pytest.mark.parametrize("mutant", ["", "edited_always"])
+    def test_g695_before_any_edit_a_repeat_is_served_then_reminded_then_ended(tmp_path, streamed, mutant):
+        """--repeat-turn end with no successful edit in the history (N5 G695): the second identical answer is served whole
+        (spared), the request after it carries one reminder as user text at the tail, and the third identical answer ends
+        the turn. The mutant (every history counts as edited) ends at the second."""
+        reply = ids(QWEN25, LOOP_CALL)
+        with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--reuse", "512", unedited="remind", fault=mutant) as s:
+            stops, prompts = [], []
+            for pairs in (0, 1, 2):
+                if streamed:
+                    blocks, stop, usage = s.stream(loop_body(pairs))
+                else:
+                    j = s.ask(loop_body(pairs))
+                    blocks, stop, usage = j["content"], j["stop_reason"], j["usage"]
+                stops.append(stop)
+                prompts.append(prompt_of(usage))
+                if stop == "tool_use":
+                    assert _plain(blocks) == [{"type": "tool_use", "name": "Bash", "input": LOOP_CMD}], blocks
+                else:
+                    assert blocks == [{"type": "text", "text": REPEAT_END_TEXT}], blocks
+            plain = [s.tokens(loop_body(p)) for p in (0, 1, 2)]
+            reminded = s.tokens(with_text(loop_body(2), UNEDITED_TEXT))
+            counts = _g695_counts(s)
+        if mutant:
+>           assert stops == ["tool_use", "end_turn", "end_turn"] and prompts == plain and counts == (2, 0, 0), (stops, counts)
+E           AssertionError: (['tool_use', 'end_turn', 'end_turn'], (2.0, 0.0, 0.0))
+E           assert (['tool_use', ...', 'end_turn'] == ['tool_use', ...', 'end_turn']
+E             
+E             Use -v to get more diff and [1072, 1139, 1229] == [1072, 1139, 1206]
+E             
+E             At index 2 diff: 1229 != 1206
+E             Use -v to get more diff)
+
+tests/test_server_messages.py:2552: AssertionError
+_ test_g695_an_edit_is_a_call_of_an_edit_tool_whose_result_is_no_error[Edit-False-flags0-True] _
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g695_an_edit_is_a_call_of0')
+tool = 'Edit', is_error = False, flags = (), edited = True
+
+    @pytest.mark.parametrize("tool, is_error, flags, edited", [
+        ("Edit", False, (), True), ("Write", False, (), True), ("Edit", True, (), False), ("Read", False, (), False),
+        ("Read", False, ("--edit-tools", "Read,Patch"), True), ("Edit", False, ("--edit-tools", "Patch"), False)])
+    def test_g695_an_edit_is_a_call_of_an_edit_tool_whose_result_is_no_error(tmp_path, tool, is_error, flags, edited):
+        """After a successful edit the rule is G532's (the second identical answer ends, no reminder); an edit whose result
+        is an error, or a call of a tool outside --edit-tools, is no edit."""
+        with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", *flags, unedited="remind") as s:
+            stops = [s.ask(edit_body(p, tool, is_error))["stop_reason"] for p in (0, 1)]
+            b = edit_body(2, tool, is_error)
+            got, plain = prompt_of(s.ask(b)["usage"]), s.tokens(b)
+            counts = _g695_counts(s)
+        if edited:
+>           assert stops == ["tool_use", "end_turn"] and got == plain and counts == (2, 0, 0), (stops, got, plain, counts)
+E           AssertionError: (['tool_use', 'end_turn'], 1292, 1269, (2.0, 0.0, 0.0))
+E           assert (['tool_use', 'end_turn'] == ['tool_use', 'end_turn']
+E             
+E             Use -v to get more diff and 1292 == 1269)
+
+tests/test_server_messages.py:2573: AssertionError
+_ test_g695_an_edit_is_a_call_of_an_edit_tool_whose_result_is_no_error[Write-False-flags1-True] _
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g695_an_edit_is_a_call_of1')
+tool = 'Write', is_error = False, flags = (), edited = True
+
+    @pytest.mark.parametrize("tool, is_error, flags, edited", [
+        ("Edit", False, (), True), ("Write", False, (), True), ("Edit", True, (), False), ("Read", False, (), False),
+        ("Read", False, ("--edit-tools", "Read,Patch"), True), ("Edit", False, ("--edit-tools", "Patch"), False)])
+    def test_g695_an_edit_is_a_call_of_an_edit_tool_whose_result_is_no_error(tmp_path, tool, is_error, flags, edited):
+        """After a successful edit the rule is G532's (the second identical answer ends, no reminder); an edit whose result
+        is an error, or a call of a tool outside --edit-tools, is no edit."""
+        with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", *flags, unedited="remind") as s:
+            stops = [s.ask(edit_body(p, tool, is_error))["stop_reason"] for p in (0, 1)]
+            b = edit_body(2, tool, is_error)
+            got, plain = prompt_of(s.ask(b)["usage"]), s.tokens(b)
+            counts = _g695_counts(s)
+        if edited:
+>           assert stops == ["tool_use", "end_turn"] and got == plain and counts == (2, 0, 0), (stops, got, plain, counts)
+E           AssertionError: (['tool_use', 'end_turn'], 1292, 1269, (2.0, 0.0, 0.0))
+E           assert (['tool_use', 'end_turn'] == ['tool_use', 'end_turn']
+E             
+E             Use -v to get more diff and 1292 == 1269)
+
+tests/test_server_messages.py:2573: AssertionError
+_ test_g695_an_edit_is_a_call_of_an_edit_tool_whose_result_is_no_error[Read-False-flags4-True] _
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g695_an_edit_is_a_call_of4')
+tool = 'Read', is_error = False, flags = ('--edit-tools', 'Read,Patch')
+edited = True
+
+    @pytest.mark.parametrize("tool, is_error, flags, edited", [
+        ("Edit", False, (), True), ("Write", False, (), True), ("Edit", True, (), False), ("Read", False, (), False),
+        ("Read", False, ("--edit-tools", "Read,Patch"), True), ("Edit", False, ("--edit-tools", "Patch"), False)])
+    def test_g695_an_edit_is_a_call_of_an_edit_tool_whose_result_is_no_error(tmp_path, tool, is_error, flags, edited):
+        """After a successful edit the rule is G532's (the second identical answer ends, no reminder); an edit whose result
+        is an error, or a call of a tool outside --edit-tools, is no edit."""
+        with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", *flags, unedited="remind") as s:
+            stops = [s.ask(edit_body(p, tool, is_error))["stop_reason"] for p in (0, 1)]
+            b = edit_body(2, tool, is_error)
+            got, plain = prompt_of(s.ask(b)["usage"]), s.tokens(b)
+            counts = _g695_counts(s)
+        if edited:
+>           assert stops == ["tool_use", "end_turn"] and got == plain and counts == (2, 0, 0), (stops, got, plain, counts)
+E           AssertionError: (['tool_use', 'end_turn'], 1292, 1269, (2.0, 0.0, 0.0))
+E           assert (['tool_use', 'end_turn'] == ['tool_use', 'end_turn']
+E             
+E             Use -v to get more diff and 1292 == 1269)
+
+tests/test_server_messages.py:2573: AssertionError
+_______________ test_g695_the_configured_repeat_moves_both_ends ________________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g695_the_configured_repea0')
+
+    def test_g695_the_configured_repeat_moves_both_ends(tmp_path):
+        """Codex on the plan (#3): with --repeat-turn-after 3 an edited history ends at the third identical answer and an
+        unedited one at the fourth, reminded once the history's tail holds three."""
+        reply = ids(QWEN25, LOOP_CALL)
+        with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--repeat-turn-after", "3", unedited="remind") as s:
+            seen = []
+            for pairs in (0, 1, 2, 3):
+                b = loop_body(pairs)
+                j = s.ask(b)
+                seen.append((j["stop_reason"], prompt_of(j["usage"]) - s.tokens(b) > 0))
+>           assert seen == [("tool_use", False), ("tool_use", False), ("tool_use", False), ("end_turn", True)], seen
+E           AssertionError: [('tool_use', False), ('tool_use', False), ('tool_use', True), ('end_turn', True)]
+E           assert [('tool_use',..._turn', True)] == [('tool_use',..._turn', True)]
+E             
+E             At index 2 diff: ('tool_use', True) != ('tool_use', False)
+E             Use -v to get more diff
+
+tests/test_server_messages.py:2625: AssertionError
+________ test_g719_before_any_edit_a_repeat_is_held_to_the_cap[-False] _________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g719_before_any_edit_a_re0')
+streamed = False, mutant = ''
+
+    @pytest.mark.parametrize("streamed", [False, True])
+    @pytest.mark.parametrize("mutant", ["", "edited_always"])
+    def test_g719_before_any_edit_a_repeat_is_held_to_the_cap(tmp_path, streamed, mutant):
+        """The event table at N = 2, H = 5 (the defaults), no edit: answers 1 to 4 in a row are served whole (2 to 4
+        spared), the requests after answers 2, 3 and 4 carry one reminder as their last user text (G695's text first, the
+        second text after), and answer 5 ends the turn with the text that names the count and "no file was changed". The
+        mutant (every history counts as edited) ends at the second, as G532."""
+        reply = ids(QWEN25, LOOP_CALL)
+        with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--reuse", "512", unedited="hold", fault=mutant) as s:
+            stops, prompts, ends = [], [], []
+            for pairs in range(5):
+                blocks, stop, prompt = _g719_ask(s, loop_body(pairs), streamed)
+                stops.append(stop)
+                prompts.append(prompt)
+                if stop == "tool_use":
+                    assert _plain(blocks) == [{"type": "tool_use", "name": "Bash", "input": LOOP_CMD}], blocks
+                else:
+                    ends.append(blocks)
+            plain = [s.tokens(loop_body(p)) for p in range(5)]
+            want = plain[:2] + [s.tokens(with_text(loop_body(2), UNEDITED_TEXT))] + \
+                [s.tokens(with_text(loop_body(p), LATER_TEXT)) for p in (3, 4)]
+            other = s.tokens(with_text(loop_body(3), UNEDITED_TEXT))
+            counts = _g719_counts(s)
+        if mutant:
+            assert stops == ["tool_use"] + ["end_turn"] * 4 and prompts == plain and counts == (4, 0, 0, 0, 0), (stops, counts)
+            assert ends == [[{"type": "text", "text": REPEAT_END_TEXT}]] * 4, ends
+            return
+        assert stops == ["tool_use"] * 4 + ["end_turn"], stops
+        assert ends == [[{"type": "text", "text": hold_end_text(5)}]], ends
+>       assert prompts == want and all(w > p for w, p in zip(want[2:], plain[2:], strict=True)), (prompts, want, plain)
+E       AssertionError: ([1072, 1139, 1275, 1377, 1488], [1072, 1139, 1252, 1316, 1383], [1072, 1139, 1206, 1273, 1340])
+E       assert ([1072, 1139, 1275, 1377, 1488] == [1072, 1139, 1252, 1316, 1383]
+E         
+E         At index 2 diff: 1275 != 1252
+E         Use -v to get more diff)
+
+tests/test_server_messages.py:2738: AssertionError
+_________ test_g719_before_any_edit_a_repeat_is_held_to_the_cap[-True] _________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g719_before_any_edit_a_re1')
+streamed = True, mutant = ''
+
+    @pytest.mark.parametrize("streamed", [False, True])
+    @pytest.mark.parametrize("mutant", ["", "edited_always"])
+    def test_g719_before_any_edit_a_repeat_is_held_to_the_cap(tmp_path, streamed, mutant):
+        """The event table at N = 2, H = 5 (the defaults), no edit: answers 1 to 4 in a row are served whole (2 to 4
+        spared), the requests after answers 2, 3 and 4 carry one reminder as their last user text (G695's text first, the
+        second text after), and answer 5 ends the turn with the text that names the count and "no file was changed". The
+        mutant (every history counts as edited) ends at the second, as G532."""
+        reply = ids(QWEN25, LOOP_CALL)
+        with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--reuse", "512", unedited="hold", fault=mutant) as s:
+            stops, prompts, ends = [], [], []
+            for pairs in range(5):
+                blocks, stop, prompt = _g719_ask(s, loop_body(pairs), streamed)
+                stops.append(stop)
+                prompts.append(prompt)
+                if stop == "tool_use":
+                    assert _plain(blocks) == [{"type": "tool_use", "name": "Bash", "input": LOOP_CMD}], blocks
+                else:
+                    ends.append(blocks)
+            plain = [s.tokens(loop_body(p)) for p in range(5)]
+            want = plain[:2] + [s.tokens(with_text(loop_body(2), UNEDITED_TEXT))] + \
+                [s.tokens(with_text(loop_body(p), LATER_TEXT)) for p in (3, 4)]
+            other = s.tokens(with_text(loop_body(3), UNEDITED_TEXT))
+            counts = _g719_counts(s)
+        if mutant:
+            assert stops == ["tool_use"] + ["end_turn"] * 4 and prompts == plain and counts == (4, 0, 0, 0, 0), (stops, counts)
+            assert ends == [[{"type": "text", "text": REPEAT_END_TEXT}]] * 4, ends
+            return
+        assert stops == ["tool_use"] * 4 + ["end_turn"], stops
+        assert ends == [[{"type": "text", "text": hold_end_text(5)}]], ends
+>       assert prompts == want and all(w > p for w, p in zip(want[2:], plain[2:], strict=True)), (prompts, want, plain)
+E       AssertionError: ([1072, 1139, 1275, 1377, 1488], [1072, 1139, 1252, 1316, 1383], [1072, 1139, 1206, 1273, 1340])
+E       assert ([1072, 1139, 1275, 1377, 1488] == [1072, 1139, 1252, 1316, 1383]
+E         
+E         At index 2 diff: 1275 != 1252
+E         Use -v to get more diff)
+
+tests/test_server_messages.py:2738: AssertionError
+__ test_g719_before_any_edit_a_repeat_is_held_to_the_cap[edited_always-False] __
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g719_before_any_edit_a_re2')
+streamed = False, mutant = 'edited_always'
+
+    @pytest.mark.parametrize("streamed", [False, True])
+    @pytest.mark.parametrize("mutant", ["", "edited_always"])
+    def test_g719_before_any_edit_a_repeat_is_held_to_the_cap(tmp_path, streamed, mutant):
+        """The event table at N = 2, H = 5 (the defaults), no edit: answers 1 to 4 in a row are served whole (2 to 4
+        spared), the requests after answers 2, 3 and 4 carry one reminder as their last user text (G695's text first, the
+        second text after), and answer 5 ends the turn with the text that names the count and "no file was changed". The
+        mutant (every history counts as edited) ends at the second, as G532."""
+        reply = ids(QWEN25, LOOP_CALL)
+        with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--reuse", "512", unedited="hold", fault=mutant) as s:
+            stops, prompts, ends = [], [], []
+            for pairs in range(5):
+                blocks, stop, prompt = _g719_ask(s, loop_body(pairs), streamed)
+                stops.append(stop)
+                prompts.append(prompt)
+                if stop == "tool_use":
+                    assert _plain(blocks) == [{"type": "tool_use", "name": "Bash", "input": LOOP_CMD}], blocks
+                else:
+                    ends.append(blocks)
+            plain = [s.tokens(loop_body(p)) for p in range(5)]
+            want = plain[:2] + [s.tokens(with_text(loop_body(2), UNEDITED_TEXT))] + \
+                [s.tokens(with_text(loop_body(p), LATER_TEXT)) for p in (3, 4)]
+            other = s.tokens(with_text(loop_body(3), UNEDITED_TEXT))
+            counts = _g719_counts(s)
+        if mutant:
+>           assert stops == ["tool_use"] + ["end_turn"] * 4 and prompts == plain and counts == (4, 0, 0, 0, 0), (stops, counts)
+E           AssertionError: (['tool_use', 'end_turn', 'end_turn', 'end_turn', 'end_turn'], (4.0, 0.0, 0.0, 0.0, 0.0))
+E           assert (['tool_use', ...', 'end_turn'] == ['tool_use', ...', 'end_turn']
+E             
+E             Use -v to get more diff and [1072, 1139, 1229, 1334, 1445] == [1072, 1139, 1206, 1273, 1340]
+E             
+E             At index 2 diff: 1229 != 1206
+E             Use -v to get more diff)
+
+tests/test_server_messages.py:2733: AssertionError
+__ test_g719_before_any_edit_a_repeat_is_held_to_the_cap[edited_always-True] ___
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g719_before_any_edit_a_re3')
+streamed = True, mutant = 'edited_always'
+
+    @pytest.mark.parametrize("streamed", [False, True])
+    @pytest.mark.parametrize("mutant", ["", "edited_always"])
+    def test_g719_before_any_edit_a_repeat_is_held_to_the_cap(tmp_path, streamed, mutant):
+        """The event table at N = 2, H = 5 (the defaults), no edit: answers 1 to 4 in a row are served whole (2 to 4
+        spared), the requests after answers 2, 3 and 4 carry one reminder as their last user text (G695's text first, the
+        second text after), and answer 5 ends the turn with the text that names the count and "no file was changed". The
+        mutant (every history counts as edited) ends at the second, as G532."""
+        reply = ids(QWEN25, LOOP_CALL)
+        with _Breaker(tmp_path, [reply], "--repeat-turn", "end", "--reuse", "512", unedited="hold", fault=mutant) as s:
+            stops, prompts, ends = [], [], []
+            for pairs in range(5):
+                blocks, stop, prompt = _g719_ask(s, loop_body(pairs), streamed)
+                stops.append(stop)
+                prompts.append(prompt)
+                if stop == "tool_use":
+                    assert _plain(blocks) == [{"type": "tool_use", "name": "Bash", "input": LOOP_CMD}], blocks
+                else:
+                    ends.append(blocks)
+            plain = [s.tokens(loop_body(p)) for p in range(5)]
+            want = plain[:2] + [s.tokens(with_text(loop_body(2), UNEDITED_TEXT))] + \
+                [s.tokens(with_text(loop_body(p), LATER_TEXT)) for p in (3, 4)]
+            other = s.tokens(with_text(loop_body(3), UNEDITED_TEXT))
+            counts = _g719_counts(s)
+        if mutant:
+>           assert stops == ["tool_use"] + ["end_turn"] * 4 and prompts == plain and counts == (4, 0, 0, 0, 0), (stops, counts)
+E           AssertionError: (['tool_use', 'end_turn', 'end_turn', 'end_turn', 'end_turn'], (4.0, 0.0, 0.0, 0.0, 0.0))
+E           assert (['tool_use', ...', 'end_turn'] == ['tool_use', ...', 'end_turn']
+E             
+E             Use -v to get more diff and [1072, 1139, 1229, 1334, 1445] == [1072, 1139, 1206, 1273, 1340]
+E             
+E             At index 2 diff: 1229 != 1206
+E             Use -v to get more diff)
+
+tests/test_server_messages.py:2733: AssertionError
+_________ test_g719_the_limit_and_the_repeat_move_the_cap[flags0-2-2] __________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g719_the_limit_and_the_re0')
+flags = ('--repeat-turn-unedited-limit', '3'), served = 2, first = 2
+
+    @pytest.mark.parametrize("flags, served, first", [
+        (("--repeat-turn-unedited-limit", "3"), 2, 2),
+        (("--repeat-turn-after", "3", "--repeat-turn-unedited-limit", "4"), 3, 3),
+        (("--repeat-turn-after", "3", "--repeat-turn-unedited-limit", "6"), 5, 3)])
+    def test_g719_the_limit_and_the_repeat_move_the_cap(tmp_path, flags, served, first):
+        """The cap is --repeat-turn-unedited-limit H and the first reminder comes at --repeat-turn-after N: answers 1 to
+        H - 1 are served, the H-th ends (its text names H); the request whose history ends with exactly N identical
+        answers gets G695's text, each one after it the second text, none before."""
+        h = served + 1
+        with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", *flags, unedited="hold") as s:
+            for pairs in range(h):
+                b = loop_body(pairs)
+                blocks, stop, prompt = _g719_ask(s, b)
+                text = None if pairs < first else UNEDITED_TEXT if pairs == first else LATER_TEXT
+>               assert prompt == (s.tokens(with_text(b, text)) if text else s.tokens(b)), (pairs, text)
+E               AssertionError: (2, '<system-reminder>The last answers were identical and no file has been changed. Do not send that answer again: change a file with an editing tool, or run a different command.</system-reminder>')
+E               assert 1275 == 1252
+
+tests/test_server_messages.py:2769: AssertionError
+_________ test_g719_the_limit_and_the_repeat_move_the_cap[flags1-3-3] __________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g719_the_limit_and_the_re1')
+flags = ('--repeat-turn-after', '3', '--repeat-turn-unedited-limit', '4')
+served = 3, first = 3
+
+    @pytest.mark.parametrize("flags, served, first", [
+        (("--repeat-turn-unedited-limit", "3"), 2, 2),
+        (("--repeat-turn-after", "3", "--repeat-turn-unedited-limit", "4"), 3, 3),
+        (("--repeat-turn-after", "3", "--repeat-turn-unedited-limit", "6"), 5, 3)])
+    def test_g719_the_limit_and_the_repeat_move_the_cap(tmp_path, flags, served, first):
+        """The cap is --repeat-turn-unedited-limit H and the first reminder comes at --repeat-turn-after N: answers 1 to
+        H - 1 are served, the H-th ends (its text names H); the request whose history ends with exactly N identical
+        answers gets G695's text, each one after it the second text, none before."""
+        h = served + 1
+        with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", *flags, unedited="hold") as s:
+            for pairs in range(h):
+                b = loop_body(pairs)
+                blocks, stop, prompt = _g719_ask(s, b)
+                text = None if pairs < first else UNEDITED_TEXT if pairs == first else LATER_TEXT
+>               assert prompt == (s.tokens(with_text(b, text)) if text else s.tokens(b)), (pairs, text)
+E               AssertionError: (2, None)
+E               assert 1229 == 1206
+
+tests/test_server_messages.py:2769: AssertionError
+_________ test_g719_the_limit_and_the_repeat_move_the_cap[flags2-5-3] __________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g719_the_limit_and_the_re2')
+flags = ('--repeat-turn-after', '3', '--repeat-turn-unedited-limit', '6')
+served = 5, first = 3
+
+    @pytest.mark.parametrize("flags, served, first", [
+        (("--repeat-turn-unedited-limit", "3"), 2, 2),
+        (("--repeat-turn-after", "3", "--repeat-turn-unedited-limit", "4"), 3, 3),
+        (("--repeat-turn-after", "3", "--repeat-turn-unedited-limit", "6"), 5, 3)])
+    def test_g719_the_limit_and_the_repeat_move_the_cap(tmp_path, flags, served, first):
+        """The cap is --repeat-turn-unedited-limit H and the first reminder comes at --repeat-turn-after N: answers 1 to
+        H - 1 are served, the H-th ends (its text names H); the request whose history ends with exactly N identical
+        answers gets G695's text, each one after it the second text, none before."""
+        h = served + 1
+        with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", *flags, unedited="hold") as s:
+            for pairs in range(h):
+                b = loop_body(pairs)
+                blocks, stop, prompt = _g719_ask(s, b)
+                text = None if pairs < first else UNEDITED_TEXT if pairs == first else LATER_TEXT
+>               assert prompt == (s.tokens(with_text(b, text)) if text else s.tokens(b)), (pairs, text)
+E               AssertionError: (2, None)
+E               assert 1229 == 1206
+
+tests/test_server_messages.py:2769: AssertionError
+_ test_g719_after_an_edit_the_rule_is_g532s_and_a_failed_edit_is_no_edit[False] _
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g719_after_an_edit_the_ru0')
+is_error = False
+
+    @pytest.mark.parametrize("is_error", [False, True])
+    def test_g719_after_an_edit_the_rule_is_g532s_and_a_failed_edit_is_no_edit(tmp_path, is_error):
+        """An edit succeeded (the table's right column): the second identical answer ends with G532's text, no reminder,
+        nothing spared. An Edit whose result is an error is no edit: the conversation is held to the cap."""
+        with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", unedited="hold") as s:
+            seen = []
+            for pairs in range(5):
+                b = edit_body(pairs, is_error=is_error)
+                blocks, stop, prompt = _g719_ask(s, b)
+                seen.append((stop, prompt > s.tokens(b), blocks[-1].get("text")))
+            counts = _g719_counts(s)
+        if is_error:
+            assert [x[0] for x in seen] == ["tool_use"] * 4 + ["end_turn"] and seen[4][2] == hold_end_text(5), seen
+            assert [x[1] for x in seen] == [False, False, True, True, True] and counts == (1, 3, 3, 2, 1), (seen, counts)
+        else:
+>           assert seen == [("tool_use", False, None)] + [("end_turn", False, REPEAT_END_TEXT)] * 4, seen
+E           AssertionError: [('tool_use', False, None), ('end_turn', False, "The server ended this turn: the answer repeated the conversation's pr...s answer."), ('end_turn', True, "The server ended this turn: the answer repeated the conversation's previous answer.")]
+E           assert [('tool_use',...ous answer.')] == [('tool_use',...ous answer.')]
+E             
+E             At index 2 diff: ('end_turn', True, "The server ended this turn: the answer repeated the conversation's previous answer.") != ('end_turn', False, "The server ended this turn: the answer repeated the conversation's previous answer.")
+E             Use -v to get more diff
+
+tests/test_server_messages.py:2792: AssertionError
+_____________ test_g719_remind_and_end_are_the_servers_before_hold _____________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g719_remind_and_end_are_t0')
+
+    def test_g719_remind_and_end_are_the_servers_before_hold(tmp_path):
+        """The other two values, golden: remind serves the second identical answer, reminds with G695's one text on every
+        later request and ends from the third with G532's text; end ends from the second and never reminds. Neither counts
+        a later reminder or a turn ended at the cap."""
+        reply = ids(QWEN25, LOOP_CALL)
+        seen: dict[str, Any] = {}
+        for mode in ("remind", "end"):
+            d = tmp_path / mode
+            d.mkdir()
+            with _Breaker(d, [reply], "--repeat-turn", "end", unedited=mode) as s:
+                rows = []
+                for pairs in range(5):
+                    b = loop_body(pairs)
+                    blocks, stop, prompt = _g719_ask(s, b)
+                    extra = "" if prompt == s.tokens(b) else "first" if prompt == s.tokens(with_text(b, UNEDITED_TEXT)) else "?"
+                    rows.append((stop, extra, blocks[-1].get("text")))
+                seen[mode] = (rows, _g719_counts(s))
+        served, ended = ("tool_use", "", None), ("end_turn", "", REPEAT_END_TEXT)
+>       assert seen["end"] == ([served] + [ended] * 4, (4, 0, 0, 0, 0)), seen["end"]
+E       AssertionError: ([('tool_use', '', None), ('end_turn', '', "The server ended this turn: the answer repeated the conversation's previou...?', "The server ended this turn: the answer repeated the conversation's previous answer.")], (4.0, 0.0, 0.0, 0.0, 0.0))
+E       assert ([('tool_use'....0, 0.0, 0.0)) == ([('tool_use'..., 0, 0, 0, 0))
+E         
+E         At index 0 diff: [('tool_use', '', None), ('end_turn', '', "The server ended this turn: the answer repeated the conversation's previous answer."), ('end_turn', '?', "The server ended this turn: the answer repeated the conversation's previous answer."), ('end_turn', '?', "The server ended this turn: the answer repeated the conversation's previous answer."), ('end_turn', '?', "The server ended this turn: the answer repeated the conversation's previous answer.")] != [('tool_use', '', None), ('end_turn', '', "The server ended this turn: the answer repeated the conversation'...
+E         
+E         ...Full output truncated (2 lines hidden), use '-vv' to show
+
+tests/test_server_messages.py:2814: AssertionError
+____________________ test_g719_an_alternation_is_not_a_run _____________________
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8709/test_g719_an_alternation_is_no0')
+
+    def test_g719_an_alternation_is_not_a_run(tmp_path):
+        """Documented limit (G707 / G721 own it): after the answers A, B, A, B nothing is reminded or ended. A next is no
+        repeat at all; B next is a first repeat (a run of 2), spared as any other."""
+        for n, text in enumerate((DUP_A, DUP_B)):
+            b = loop_body(4)
+            for i in (3, 7):  # pairs 2 and 4 are the other command
+                b["messages"][i]["content"][0]["input"] = DUP_OTHER_CMD
+            d = tmp_path / str(n)
+            d.mkdir()
+            with _Breaker(d, [ids(QWEN25, text)], "--repeat-turn", "end", unedited="hold") as s:
+                blocks, stop, prompt = _g719_ask(s, b)
+>               assert stop == "tool_use" and prompt == s.tokens(b), (n, blocks)
+E               AssertionError: (0, [{'id': 'toolu_ed6dee14c990b2f325f73d66', 'input': {'command': 'python3 -c "from ring import RingBuffer; print(RingBuffer(3).to_list())"', 'description': 'Test RingBuffer'}, 'name': 'Bash', 'type': 'tool_use'}])
+E               assert ('tool_use' == 'tool_use'
+E                 
+E                   tool_use and 1363 == 1340)
+E                +  where 1340 = tokens({'context_management': {'edits': [{'keep': 'all', 'type': 'clear_thinking_20251015'}]}, 'max_tokens': 256, 'messages':...000000000000000000000000000000000000000","account_uuid":"","session_id":"00000000-0000-4000-8000-000000000001"}'}, ...})
+E                +    where tokens = <test_server_messages._Breaker object at 0x7f902288c6e0>.tokens
+
+tests/test_server_messages.py:2829: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_server_messages.py::test_g532_nudge_appends_the_reminder_once_after_n_pairs
+FAILED tests/test_server_messages.py::test_g532_nudge_default_is_two - assert...
+FAILED tests/test_server_messages.py::test_g695_before_any_edit_a_repeat_is_served_then_reminded_then_ended[-False]
+FAILED tests/test_server_messages.py::test_g695_before_any_edit_a_repeat_is_served_then_reminded_then_ended[-True]
+FAILED tests/test_server_messages.py::test_g695_before_any_edit_a_repeat_is_served_then_reminded_then_ended[edited_always-False]
+FAILED tests/test_server_messages.py::test_g695_before_any_edit_a_repeat_is_served_then_reminded_then_ended[edited_always-True]
+FAILED tests/test_server_messages.py::test_g695_an_edit_is_a_call_of_an_edit_tool_whose_result_is_no_error[Edit-False-flags0-True]
+FAILED tests/test_server_messages.py::test_g695_an_edit_is_a_call_of_an_edit_tool_whose_result_is_no_error[Write-False-flags1-True]
+FAILED tests/test_server_messages.py::test_g695_an_edit_is_a_call_of_an_edit_tool_whose_result_is_no_error[Read-False-flags4-True]
+FAILED tests/test_server_messages.py::test_g695_the_configured_repeat_moves_both_ends
+FAILED tests/test_server_messages.py::test_g719_before_any_edit_a_repeat_is_held_to_the_cap[-False]
+FAILED tests/test_server_messages.py::test_g719_before_any_edit_a_repeat_is_held_to_the_cap[-True]
+FAILED tests/test_server_messages.py::test_g719_before_any_edit_a_repeat_is_held_to_the_cap[edited_always-False]
+FAILED tests/test_server_messages.py::test_g719_before_any_edit_a_repeat_is_held_to_the_cap[edited_always-True]
+FAILED tests/test_server_messages.py::test_g719_the_limit_and_the_repeat_move_the_cap[flags0-2-2]
+FAILED tests/test_server_messages.py::test_g719_the_limit_and_the_repeat_move_the_cap[flags1-3-3]
+FAILED tests/test_server_messages.py::test_g719_the_limit_and_the_repeat_move_the_cap[flags2-5-3]
+FAILED tests/test_server_messages.py::test_g719_after_an_edit_the_rule_is_g532s_and_a_failed_edit_is_no_edit[False]
+FAILED tests/test_server_messages.py::test_g719_remind_and_end_are_the_servers_before_hold
+FAILED tests/test_server_messages.py::test_g719_an_alternation_is_not_a_run
+20 failed, 893 passed, 1 skipped in 457.47s (0:07:37)
+

@@ -519,16 +519,25 @@ def test_g707_the_engine_receives_the_noted_prompt_and_each_request_counts_the_n
     assert s.log.read_text().count("stagnation note") == 6
 
 
-def test_g707_off_is_the_default_and_the_server_without_the_rule(tmp_path):
+def test_g707_off_is_the_server_without_the_rule(tmp_path):
     done = ids(QWEN25, "Done.")
-    for flags in ((), ("--stagnation-note", "off")):
-        d = tmp_path / ("default" if not flags else "off")
+    with _Breaker(tmp_path, [done], "--repeat-turn", "off", "--stagnation-note", "off") as s:
+        b = loop_body(4)
+        assert prompt_of(s.ask(b)["usage"]) == s.tokens(b)
+        assert _levels(s) == (0.0, 0.0, 0.0)  # the family is always written: a stable scrape schema
+    assert "stagnation note" not in s.log.read_text()
+
+
+def test_g707_on_is_the_default(tmp_path):
+    """The default since the two T2 rows (results/n37/t2_recovery: 26 and 25 of 32 against 24, 24 and 23): a server
+    started without the flag sends the prompt and counts the notes of one started with `on`."""
+    done, seen = ids(QWEN25, "Done."), []
+    for flags in ((), ("--stagnation-note", "on")):
+        d = tmp_path / ("default" if not flags else "on")
         d.mkdir()
-        with _Breaker(d, [done], "--repeat-turn", "off", *flags) as s:
-            b = loop_body(4)
-            assert prompt_of(s.ask(b)["usage"]) == s.tokens(b)
-            assert _levels(s) == (0.0, 0.0, 0.0)  # the family is always written: a stable scrape schema
-        assert "stagnation note" not in s.log.read_text()
+        with _Breaker(d, [done], "--repeat-turn", "off", *flags, stagnation=None) as s:
+            seen.append((prompt_of(s.ask(loop_body(4))["usage"]), _levels(s), s.log.read_text().count("stagnation note")))
+    assert seen[0] == seen[1] and sum(seen[0][1]) > 0 and seen[0][2] > 0, seen
 
 
 def test_g707_the_note_and_the_g695_reminder_in_their_fixed_order(tmp_path):

@@ -607,8 +607,9 @@ struct Config {
     std::set<std::string> edit_tools = {"Edit", "MultiEdit", "NotebookEdit", "Write"};  // Claude Code's file-writing tools
     // --stagnation-note off|on (N5 G707, native/stagnation.h): on, a tool result that repeats an earlier call and its
     // result, with no successful edit and no new command between the two, carries a note as its last text in the
-    // prompt (generation only; the client's history is untouched). Off until its T1 rows decide the default.
-    bool stagnation_note = false;
+    // prompt (generation only; the client's history is untouched). On by default since N5 G739: two full rows with
+    // it give 26 and 25 of 32 against 24, 24 and 23 without (results/n37/t2_recovery).
+    bool stagnation_note = true;
     // --pre-stop-review off|on (N5 G723): on, a /v1/messages answer that the model ends itself with no tool call, in a
     // conversation whose history holds a successful edit and not yet the sentence PRE_STOP_TEXT, does not end there:
     // the server appends that sentence to the answer as the model's own text, once, and decoding goes on (one answer,
@@ -2926,8 +2927,8 @@ constexpr Option OPTIONS[] = {
     {"--edit-tools", "A,B,..", "the tools whose successful call is an edit (default Edit,MultiEdit,NotebookEdit,Write)"},
     {"--stagnation-note", "off|on", "a /v1/messages tool result that repeats an earlier call and its result with no "
                                     "successful edit and no new command between them (N5 G707): on, it carries a "
-                                    "note as its last text in the prompt (the client's history is unchanged); off "
-                                    "(default), the server without the rule"},
+                                    "note as its last text in the prompt (the client's history is unchanged; "
+                                    "default); off, the server without the rule"},
     {"--pre-stop-review", "off|on|call|contract", "a /v1/messages answer the model ends with no tool call after a successful edit "
                                     "(N5 G723): on, it is continued once per conversation with one fixed sentence, "
                                     "written as the model's own text, that sets a check of the change against the "

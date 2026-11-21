@@ -2094,11 +2094,15 @@ class _Breaker:
     so what the next request reuses is the last prompt only, whatever the timing."""
 
     def __init__(self, tmp: Path, replies: list[list[int]], *extra: str, fault: str = "", max_len: int = 16384,
-                 unedited: str | None = "end", model: Path = QWEN25):
+                 unedited: str | None = "end", stagnation: str | None = "off", model: Path = QWEN25):
         # unedited: --repeat-turn-unedited (N5 G695). The G532 tests' histories hold no edit and test the rule as G532
         # defined it ("end"); G695's own tests pass "remind", G719's "hold", or None for the server's default (hold).
         if unedited is not None:
             extra += ("--repeat-turn-unedited", unedited)
+        # stagnation: --stagnation-note (N5 G707, on by default since G739). The tests of the other rules keep their
+        # histories free of the note ("off"); G707's own tests pass the flag, or None for the server's default.
+        if stagnation is not None and "--stagnation-note" not in extra:
+            extra += ("--stagnation-note", stagnation)
         require_server()
         assert SERVER.exists(), f"{SERVER} is not built (make build/carthage-server)"
         httpx = pytest.importorskip("httpx")
