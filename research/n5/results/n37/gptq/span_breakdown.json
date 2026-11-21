@@ -1,0 +1,489 @@
+{
+ "what": "level B's per-token scores by token type (span_breakdown.py); every figure is [measured]",
+ "fields": {
+  "kl_mean / kl_p99": "KL(ref || model), nats",
+  "kl_share": "the class's part of the file's summed KL",
+  "top1_agreement": "share of rows whose model top-1 id equals the reference's (1 - changed)",
+  "gold_is_top1_ref / gold_is_top1": "share of rows whose reference / model top-1 is the transcript's token",
+  "ref_margin_lt_1": "share of rows whose reference top logit leads its second by less than 1.0",
+  "delta_nll_mean": "mean of nll - nll_ref on the transcript's token, nats"
+ },
+ "classes": {
+  "call_tag": "<tool_call>, </tool_call>, <function=, <parameter=, >, </parameter>, </function>, the whitespace between them and the template's one newline at each end of a value",
+  "param_value_edit": "values of the keys old_string, new_string",
+  "param_value_other": "every other value",
+  "prose": "everything outside a call, the newline between two calls included"
+ },
+ "sequences": "<repo-root>/research/n5/results/n35/route/seqs10.json",
+ "tokenizer": "<models>/KAT-Coder-V2.5-Dev/tokenizer.json",
+ "files": {
+  "<scratch>/tokens_native_vs_bf16.npz": {
+   "tasks": [
+    "movefn",
+    "roman",
+    "undo",
+    "unique",
+    "weekdays"
+   ],
+   "rows": 7766,
+   "census": {
+    "turns": 40,
+    "calls": 55,
+    "edit_values": 14,
+    "think_spans": 0,
+    "tools": {
+     "Bash": 39,
+     "Read": 9,
+     "Edit": 7
+    }
+   },
+   "census_by_task": {
+    "movefn": {
+     "turns": 8,
+     "calls": 14,
+     "tools": {
+      "Bash": 8,
+      "Read": 3,
+      "Edit": 3
+     },
+     "edit_values": 6,
+     "think_spans": 0
+    },
+    "roman": {
+     "turns": 6,
+     "calls": 7,
+     "tools": {
+      "Read": 2,
+      "Bash": 4,
+      "Edit": 1
+     },
+     "edit_values": 2,
+     "think_spans": 0
+    },
+    "undo": {
+     "turns": 14,
+     "calls": 21,
+     "tools": {
+      "Read": 2,
+      "Bash": 18,
+      "Edit": 1
+     },
+     "edit_values": 2,
+     "think_spans": 0
+    },
+    "unique": {
+     "turns": 3,
+     "calls": 2,
+     "tools": {
+      "Read": 1,
+      "Edit": 1
+     },
+     "edit_values": 2,
+     "think_spans": 0
+    },
+    "weekdays": {
+     "turns": 9,
+     "calls": 11,
+     "tools": {
+      "Read": 1,
+      "Bash": 9,
+      "Edit": 1
+     },
+     "edit_values": 2,
+     "think_spans": 0
+    }
+   },
+   "classes": {
+    "all": {
+     "n": 7766,
+     "kl_mean": 0.02795612483666003,
+     "kl_p99": 0.5502422540970575,
+     "kl_share": 1.0,
+     "top1_agreement": 0.9747617821272212,
+     "gold_is_top1_ref": 0.9675508627349987,
+     "gold_is_top1": 0.960726242595931,
+     "ref_margin_lt_1": 0.05099150141643059,
+     "delta_nll_mean": 0.017284078916425555
+    },
+    "call_tag": {
+     "n": 1663,
+     "kl_mean": 0.004504571594715818,
+     "kl_p99": 0.12422022317040764,
+     "kl_share": 0.03450415418110764,
+     "top1_agreement": 0.9963920625375827,
+     "gold_is_top1_ref": 0.995189416716777,
+     "gold_is_top1": 0.9927841250751653,
+     "ref_margin_lt_1": 0.007817197835237523,
+     "delta_nll_mean": 0.005702428875908303
+    },
+    "tool_name": {
+     "n": 94,
+     "kl_mean": 0.026625461592799493,
+     "kl_p99": 0.33965957599482904,
+     "kl_share": 0.011527911717613146,
+     "top1_agreement": 0.9787234042553191,
+     "gold_is_top1_ref": 0.9468085106382979,
+     "gold_is_top1": 0.9680851063829787,
+     "ref_margin_lt_1": 0.06382978723404255,
+     "delta_nll_mean": -0.050720963381575127
+    },
+    "param_key": {
+     "n": 138,
+     "kl_mean": 0.016577697304908944,
+     "kl_p99": 0.5294880289303996,
+     "kl_share": 0.010537290048786301,
+     "top1_agreement": 0.9855072463768116,
+     "gold_is_top1_ref": 0.9565217391304348,
+     "gold_is_top1": 0.9565217391304348,
+     "ref_margin_lt_1": 0.0,
+     "delta_nll_mean": 0.019390043138746874
+    },
+    "param_value_edit": {
+     "n": 1757,
+     "kl_mean": 0.026429970964061553,
+     "kl_p99": 0.5640361215318198,
+     "kl_share": 0.2138917777848976,
+     "top1_agreement": 0.9766647694934547,
+     "gold_is_top1_ref": 0.9567444507683551,
+     "gold_is_top1": 0.9544678429140581,
+     "ref_margin_lt_1": 0.043255549231644846,
+     "delta_nll_mean": 0.011280347823916197
+    },
+    "param_value_other": {
+     "n": 3783,
+     "kl_mean": 0.03500767778123136,
+     "kl_p99": 0.5622644041757031,
+     "kl_share": 0.6099936119258157,
+     "top1_agreement": 0.9698651863600317,
+     "gold_is_top1_ref": 0.9656357388316151,
+     "gold_is_top1": 0.9558551414221518,
+     "ref_margin_lt_1": 0.06661379857256146,
+     "delta_nll_mean": 0.026386442638539852
+    },
+    "prose": {
+     "n": 331,
+     "kl_mean": 0.07841130897714316,
+     "kl_p99": 0.7285363691107343,
+     "kl_share": 0.11954525434177954,
+     "top1_agreement": 0.9063444108761329,
+     "gold_is_top1_ref": 0.918429003021148,
+     "gold_is_top1": 0.8882175226586103,
+     "ref_margin_lt_1": 0.14803625377643503,
+     "delta_nll_mean": 0.021744648401297025
+    }
+   }
+  },
+  "<scratch>/tokens_gguf_vs_bf16.npz": {
+   "tasks": [
+    "movefn",
+    "roman",
+    "undo",
+    "unique",
+    "weekdays"
+   ],
+   "rows": 7766,
+   "census": {
+    "turns": 40,
+    "calls": 55,
+    "edit_values": 14,
+    "think_spans": 0,
+    "tools": {
+     "Bash": 39,
+     "Read": 9,
+     "Edit": 7
+    }
+   },
+   "census_by_task": {
+    "movefn": {
+     "turns": 8,
+     "calls": 14,
+     "tools": {
+      "Bash": 8,
+      "Read": 3,
+      "Edit": 3
+     },
+     "edit_values": 6,
+     "think_spans": 0
+    },
+    "roman": {
+     "turns": 6,
+     "calls": 7,
+     "tools": {
+      "Read": 2,
+      "Bash": 4,
+      "Edit": 1
+     },
+     "edit_values": 2,
+     "think_spans": 0
+    },
+    "undo": {
+     "turns": 14,
+     "calls": 21,
+     "tools": {
+      "Read": 2,
+      "Bash": 18,
+      "Edit": 1
+     },
+     "edit_values": 2,
+     "think_spans": 0
+    },
+    "unique": {
+     "turns": 3,
+     "calls": 2,
+     "tools": {
+      "Read": 1,
+      "Edit": 1
+     },
+     "edit_values": 2,
+     "think_spans": 0
+    },
+    "weekdays": {
+     "turns": 9,
+     "calls": 11,
+     "tools": {
+      "Read": 1,
+      "Bash": 9,
+      "Edit": 1
+     },
+     "edit_values": 2,
+     "think_spans": 0
+    }
+   },
+   "classes": {
+    "all": {
+     "n": 7766,
+     "kl_mean": 0.007624659044721503,
+     "kl_p99": 0.1329755536234221,
+     "kl_share": 1.0,
+     "top1_agreement": 0.9877671903167654,
+     "gold_is_top1_ref": 0.9675508627349987,
+     "gold_is_top1": 0.9697398918362091,
+     "ref_margin_lt_1": 0.05099150141643059,
+     "delta_nll_mean": -0.0035602821372893957
+    },
+    "call_tag": {
+     "n": 1663,
+     "kl_mean": 0.003572338467044236,
+     "kl_p99": 0.03351068275256613,
+     "kl_share": 0.10032912743732522,
+     "top1_agreement": 0.9969933854479855,
+     "gold_is_top1_ref": 0.995189416716777,
+     "gold_is_top1": 0.9969933854479855,
+     "ref_margin_lt_1": 0.007817197835237523,
+     "delta_nll_mean": -0.002106148038551351
+    },
+    "tool_name": {
+     "n": 94,
+     "kl_mean": 0.006966187865077475,
+     "kl_p99": 0.0908995839551746,
+     "kl_share": 0.011058729160222084,
+     "top1_agreement": 1.0,
+     "gold_is_top1_ref": 0.9468085106382979,
+     "gold_is_top1": 0.9468085106382979,
+     "ref_margin_lt_1": 0.06382978723404255,
+     "delta_nll_mean": 0.013449206513270954
+    },
+    "param_key": {
+     "n": 138,
+     "kl_mean": 0.007519395759261738,
+     "kl_p99": 0.3167019899707675,
+     "kl_share": 0.017524442686718048,
+     "top1_agreement": 0.9855072463768116,
+     "gold_is_top1_ref": 0.9565217391304348,
+     "gold_is_top1": 0.9565217391304348,
+     "ref_margin_lt_1": 0.0,
+     "delta_nll_mean": -0.024694583181358674
+    },
+    "param_value_edit": {
+     "n": 1757,
+     "kl_mean": 0.010967471957471346,
+     "kl_p99": 0.22213146983474802,
+     "kl_share": 0.3254321684294001,
+     "top1_agreement": 0.9852020489470689,
+     "gold_is_top1_ref": 0.9567444507683551,
+     "gold_is_top1": 0.960728514513375,
+     "ref_margin_lt_1": 0.043255549231644846,
+     "delta_nll_mean": -0.005089220921990043
+    },
+    "param_value_other": {
+     "n": 3783,
+     "kl_mean": 0.007173858993140289,
+     "kl_p99": 0.12080646620072069,
+     "kl_share": 0.4583226953096532,
+     "top1_agreement": 0.9859899550621201,
+     "gold_is_top1_ref": 0.9656357388316151,
+     "gold_is_top1": 0.9674861221252974,
+     "ref_margin_lt_1": 0.06661379857256146,
+     "delta_nll_mean": -0.0032375765236416112
+    },
+    "prose": {
+     "n": 331,
+     "kl_mean": 0.015623106332901407,
+     "kl_p99": 0.1768441653597441,
+     "kl_share": 0.0873328369766814,
+     "top1_agreement": 0.972809667673716,
+     "gold_is_top1_ref": 0.918429003021148,
+     "gold_is_top1": 0.918429003021148,
+     "ref_margin_lt_1": 0.14803625377643503,
+     "delta_nll_mean": -0.002457663668960131
+    }
+   }
+  },
+  "<scratch>/tokens_w4oracle_vs_bf16.npz": {
+   "tasks": [
+    "movefn",
+    "roman",
+    "undo",
+    "unique",
+    "weekdays"
+   ],
+   "rows": 7766,
+   "census": {
+    "turns": 40,
+    "calls": 55,
+    "edit_values": 14,
+    "think_spans": 0,
+    "tools": {
+     "Bash": 39,
+     "Read": 9,
+     "Edit": 7
+    }
+   },
+   "census_by_task": {
+    "movefn": {
+     "turns": 8,
+     "calls": 14,
+     "tools": {
+      "Bash": 8,
+      "Read": 3,
+      "Edit": 3
+     },
+     "edit_values": 6,
+     "think_spans": 0
+    },
+    "roman": {
+     "turns": 6,
+     "calls": 7,
+     "tools": {
+      "Read": 2,
+      "Bash": 4,
+      "Edit": 1
+     },
+     "edit_values": 2,
+     "think_spans": 0
+    },
+    "undo": {
+     "turns": 14,
+     "calls": 21,
+     "tools": {
+      "Read": 2,
+      "Bash": 18,
+      "Edit": 1
+     },
+     "edit_values": 2,
+     "think_spans": 0
+    },
+    "unique": {
+     "turns": 3,
+     "calls": 2,
+     "tools": {
+      "Read": 1,
+      "Edit": 1
+     },
+     "edit_values": 2,
+     "think_spans": 0
+    },
+    "weekdays": {
+     "turns": 9,
+     "calls": 11,
+     "tools": {
+      "Read": 1,
+      "Bash": 9,
+      "Edit": 1
+     },
+     "edit_values": 2,
+     "think_spans": 0
+    }
+   },
+   "classes": {
+    "all": {
+     "n": 7766,
+     "kl_mean": 0.027530145030373595,
+     "kl_p99": 0.5219660153195131,
+     "kl_share": 1.0,
+     "top1_agreement": 0.9742467164563482,
+     "gold_is_top1_ref": 0.9675508627349987,
+     "gold_is_top1": 0.9613700746845223,
+     "ref_margin_lt_1": 0.05099150141643059,
+     "delta_nll_mean": 0.014073358166462173
+    },
+    "call_tag": {
+     "n": 1663,
+     "kl_mean": 0.004840421024542253,
+     "kl_p99": 0.11692207368415228,
+     "kl_share": 0.03765039201004524,
+     "top1_agreement": 0.9981960312687913,
+     "gold_is_top1_ref": 0.995189416716777,
+     "gold_is_top1": 0.994588093806374,
+     "ref_margin_lt_1": 0.007817197835237523,
+     "delta_nll_mean": 0.003434509398394133
+    },
+    "tool_name": {
+     "n": 94,
+     "kl_mean": 0.02388091723351526,
+     "kl_p99": 0.2972576572775146,
+     "kl_share": 0.010499605254377448,
+     "top1_agreement": 0.9680851063829787,
+     "gold_is_top1_ref": 0.9468085106382979,
+     "gold_is_top1": 0.9574468085106383,
+     "ref_margin_lt_1": 0.06382978723404255,
+     "delta_nll_mean": -0.04820913395915921
+    },
+    "param_key": {
+     "n": 138,
+     "kl_mean": 0.03143368349575195,
+     "kl_p99": 0.6289443919225228,
+     "kl_share": 0.02028936601918079,
+     "top1_agreement": 0.9855072463768116,
+     "gold_is_top1_ref": 0.9565217391304348,
+     "gold_is_top1": 0.9710144927536232,
+     "ref_margin_lt_1": 0.0,
+     "delta_nll_mean": -0.1006559675255683
+    },
+    "param_value_edit": {
+     "n": 1757,
+     "kl_mean": 0.025544450928375904,
+     "kl_p99": 0.5924863431121612,
+     "kl_share": 0.20992417160502336,
+     "top1_agreement": 0.974957313602732,
+     "gold_is_top1_ref": 0.9567444507683551,
+     "gold_is_top1": 0.9561752988047809,
+     "ref_margin_lt_1": 0.043255549231644846,
+     "delta_nll_mean": 0.012317295552145948
+    },
+    "param_value_other": {
+     "n": 3783,
+     "kl_mean": 0.03436121814350951,
+     "kl_p99": 0.5426592389623845,
+     "kl_share": 0.6079935996127251,
+     "top1_agreement": 0.9688078244779276,
+     "gold_is_top1_ref": 0.9656357388316151,
+     "gold_is_top1": 0.9555908009516257,
+     "ref_margin_lt_1": 0.06661379857256146,
+     "delta_nll_mean": 0.02476750977459563
+    },
+    "prose": {
+     "n": 331,
+     "kl_mean": 0.07340405764849077,
+     "kl_p99": 0.7092293866575896,
+     "kl_share": 0.11364286549864812,
+     "top1_agreement": 0.9093655589123867,
+     "gold_is_top1_ref": 0.918429003021148,
+     "gold_is_top1": 0.8851963746223565,
+     "ref_margin_lt_1": 0.14803625377643503,
+     "delta_nll_mean": 0.020142944832294514
+    }
+   }
+  }
+ }
+}

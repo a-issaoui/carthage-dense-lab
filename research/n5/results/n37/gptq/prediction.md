@@ -39,3 +39,21 @@ confirmed in dispatch.json before any file ships, with the VRAM line: +66 MiB [c
 - Round 2, if the best row lands between 0.0080 and 0.0162: W5 / W6 on the worst classes by KL per byte before any
   W8, then the quantised-input correction (GPTAQ) and a least-squares scale re-fit, one row each.
 - Before any GPU row of a converted file: bit-exact round trip against the GPTQ codes, head width audit, header check.
+
+## Read 2026-11-21 11:15: fidelity by token type (span_breakdown.py, span_breakdown.json) [measured]
+Level B rows already on disk (5 tasks, 7,766 positions, 55 calls, teacher-forced on recorded transcripts), KL to bf16:
+
+| class | n | shipped W4: KL mean | share of KL | top-1 agreement | GGUF: KL mean | top-1 agreement |
+|---|---|---|---|---|---|---|
+| call tags | 1,663 | 0.0045 | 3% | 0.996 | 0.0036 | 0.997 |
+| tool name | 94 | 0.0266 | 1% | 0.979 | 0.0070 | 1.000 |
+| parameter key | 138 | 0.0166 | 1% | 0.986 | 0.0075 | 0.986 |
+| Edit old / new string | 1,757 | 0.0264 | 21% | 0.977 | 0.0110 | 0.985 |
+| other parameter values | 3,783 | 0.0350 | 61% | 0.970 | 0.0072 | 0.986 |
+| prose | 331 | 0.0784 | 12% | 0.906 | 0.0156 | 0.973 |
+
+Reading: the call structure is already at the GGUF's level; the loss is in content (command text, Edit strings, prose),
+spread over the positions and not confined to near-tie tokens. This is the pattern of a loss in the dense classes, not in
+the head: the 6-bit head (C3) is not indicated and is not run unless a round-1 row leaves the content classes behind.
+Each round-1 candidate that reaches Level B is read by this table. Limits: 14 Edit values, 94 tool names, no thinking
+spans in the data.
