@@ -1,0 +1,1725 @@
+{
+ "tasks": {
+  "slugify": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 403,
+   "asserts": 20,
+   "solution": [
+    0,
+    "OK\n"
+   ],
+   "shipped": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 4, in <module>\n    assert textutil.slugify(\"Hello\") == \"hello\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<work>/score/slugify/shipped/textutil.py\", line 4, in slugify\n    raise NotImplementedError\nNotImplementedError\n"
+   ]
+  },
+  "median": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 1553,
+   "asserts": 11,
+   "solution": [
+    0,
+    "PASS: median([3, 1, 2]) == 2\nPASS: median([1, 2, 3, 4]) == 2.5\nPASS: median([1, 3]) == 2.0\nPASS: median([5]) == 5\nPASS: median([]) raises ValueError\nPASS: median does not modify input list\nPASS: median([4, 1, 3, 2]) == 2.5\nPASS: median([-1, -3, -2]) == -2\nPASS: median([2, 2, 2]) == 2\nPASS: median([1, 1, 3, 3]) == 2.0\nPASS: median([10, 20, 30]) == 20\nPASS: median([5, 5]) == 5.0\n"
+   ],
+   "shipped": [
+    0,
+    "PASS: median([3, 1, 2]) == 2\nFAIL: median([1, 2, 3, 4]) expected 2.5, got Expected 2.5, got 3\nFAIL: median([1, 3]) expected 2.0, got Expected 2.0, got 3\nPASS: median([5]) == 5\nPASS: median([]) raises ValueError\nPASS: median does not modify input list\nFAIL: median([4, 1, 3, 2]) expected 2.5, got Expected 2.5, got 3\nPASS: median([-1, -3, -2]) == -2\nPASS: median([2, 2, 2]) == 2\nFAIL: median([1, 1, 3, 3]) expected 2.0, got Expected 2.0, got 3\nPASS: median([10, 20, 30]) == 20\nPASS: median([5, 5]) == 5.0\n"
+   ]
+  },
+  "lru": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 1713,
+   "asserts": 23,
+   "solution": [
+    1,
+    "FAIL: LRUCache(0) \u2014 wanted: should raise, got: did not raise\nFAIL: LRUCache(-1) \u2014 wanted: should raise, got: did not raise\n"
+   ],
+   "shipped": [
+    1,
+    "FAIL: LRUCache(1) \u2014 wanted: should not raise, got: raised \nFAIL: LRUCache(1) \u2014 wanted: should create, got: raised \nFAIL: LRUCache(5) \u2014 wanted: should create, got: raised \nFAIL: get absent key \u2014 wanted: should return None, got: raised \nFAIL: get absent key with default \u2014 wanted: should return default, got: raised \nFAIL: put then get \u2014 wanted: should return 1, got: raised \nFAIL: get marks used, eviction respects LRU \u2014 wanted: a should survive, b should be evicted, got: raised \nFAIL: put marks used, eviction respects LRU \u2014 wanted: a should survive with new value, b should be evicted, got: raised \nFAIL: capacity 1 basic \u2014 wanted: should work correctly, got: raised \nFAIL: __len__ \u2014 wanted: should return correct length, got: raised \nFAIL: overwrite existing key \u2014 wanted: length should stay 1, got: raised \nFAIL: get absent with custom default \u2014 wanted: should return 42, got: raised \nFAIL: multiple evictions \u2014 wanted: c and d should remain, got: raised \n"
+   ]
+  },
+  "csvreport": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 2649,
+   "asserts": 33,
+   "solution": [
+    0,
+    "OK\n"
+   ],
+   "shipped": [
+    1,
+    "FAIL: test_no_arguments: Expected exit status 2, got 0\nFAIL: test_missing_file: Expected exit status 2, got 0\nFAIL: test_sample_csv: Expected 2 lines, got 1\nFAIL: test_single_payment: Expected 'charlie 7', got ''\nFAIL: test_negative_amounts: Expected 'zara -8', got ''\nFAIL: test_sorted_by_name: Expected 3 lines, got 1\nFAIL: test_multiple_names_with_same_name: Expected 2 lines, got 1\nFAIL: test_zero_amount: Expected 'john 0', got ''\nFAIL: test_nothing_else_printed: Expected 'alice 10', got ''\n"
+   ]
+  },
+  "roman": {
+   "stop": "max_tokens",
+   "has_check": false,
+   "out_tokens": 3000
+  },
+  "paginate": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 869,
+   "asserts": 17,
+   "solution": [
+    0,
+    ".................\n----------------------------------------------------------------------\nRan 17 tests in 0.000s\n\nOK\n"
+   ],
+   "shipped": [
+    1,
+    "est_paginate_last_page\n    self.assertEqual(pager.paginate(list(range(10)), 4, 3), [9])\nAssertionError: Lists differ: [] != [9]\n\nSecond list contains 1 additional elements.\nFirst extra element 0:\n9\n\n- []\n+ [9]\n?  +\n\n\n======================================================================\nFAIL: test_paginate_second_page (__main__.CheckPager.test_paginate_second_page)\nSecond page of 10 items at 3 per page is [3, 4, 5].\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 32, in test_paginate_second_page\n    self.assertEqual(pager.paginate(list(range(10)), 2, 3), [3, 4, 5])\nAssertionError: Lists differ: [6, 7, 8] != [3, 4, 5]\n\nFirst differing element 0:\n6\n3\n\n- [6, 7, 8]\n+ [3, 4, 5]\n\n======================================================================\nFAIL: test_paginate_third_page (__main__.CheckPager.test_paginate_third_page)\nThird page of 10 items at 3 per page is [6, 7, 8].\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 36, in test_paginate_third_page\n    self.assertEqual(pager.paginate(list(range(10)), 3, 3), [6, 7, 8])\nAssertionError: Lists differ: [9] != [6, 7, 8]\n\nFirst differing element 0:\n9\n6\n\nSecond list contains 2 additional elements.\nFirst extra element 1:\n7\n\n- [9]\n+ [6, 7, 8]\n\n----------------------------------------------------------------------\nRan 17 tests in 0.002s\n\nFAILED (failures=6)\n"
+   ]
+  },
+  "rename": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 899,
+   "asserts": 2,
+   "solution": [
+    1,
+    "FAIL: Cart.total() basic: expected 18.0, got 0.0\nFAIL: Cart.total() three items: expected 36.0, got 72.0\n"
+   ],
+   "shipped": [
+    1,
+    "FAIL: pricing.compute_total exists: expected True, got False\nFAIL: pricing.calc_total removed: expected True, got False\nFAIL: cart module has compute_total: expected True, got False\nFAIL: Cart.total() basic: expected 18.0, got 0.0\nFAIL: Cart.total() three items: expected 36.0, got 72.0\nFAIL: pricing no calc_total in source: expected True, got False\nFAIL: cart no calc_total in source: expected True, got False\nFAIL: invoice no calc_total in source: expected True, got False\nTraceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 79, in <module>\n    run_assert(\"pricing.compute_total basic\", pricing.compute_total, [10, 5], expected=18.0)\n                                              ^^^^^^^^^^^^^^^^^^^^^\nAttributeError: module 'pricing' has no attribute 'compute_total'\n"
+   ]
+  },
+  "intervals": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 745,
+   "asserts": 17,
+   "solution": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 75, in <module>\n    assert merge([(5, 6), (1, 2), (2, 3), (3, 4)]) == [(1, 6)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+   ],
+   "shipped": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 23, in <module>\n    assert merge([(1, 2), (2, 3)]) == [(1, 3)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+   ]
+  },
+  "config": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 1050,
+   "asserts": 0,
+   "solution": [
+    0,
+    "OK\n"
+   ],
+   "shipped": [
+    1,
+    "line) - unexpected exception: NotImplementedError: \nFAIL: keys and values stripped - unexpected exception: NotImplementedError: \nFAIL: value contains '=' - unexpected exception: NotImplementedError: \nFAIL: value contains multiple '=' - unexpected exception: NotImplementedError: \nFAIL: integer value - unexpected exception: NotImplementedError: \nFAIL: negative integer value - unexpected exception: NotImplementedError: \nFAIL: zero value - unexpected exception: NotImplementedError: \nFAIL: boolean true lowercase - unexpected exception: NotImplementedError: \nFAIL: boolean false lowercase - unexpected exception: NotImplementedError: \nFAIL: boolean true uppercase - unexpected exception: NotImplementedError: \nFAIL: boolean false uppercase - unexpected exception: NotImplementedError: \nFAIL: boolean true mixed case - unexpected exception: NotImplementedError: \nFAIL: boolean false mixed case - unexpected exception: NotImplementedError: \nFAIL: string value - unexpected exception: NotImplementedError: \nFAIL: empty string value - unexpected exception: NotImplementedError: \nFAIL: string value with digits and letters - unexpected exception: NotImplementedError: \nFAIL: duplicate key keeps last value - unexpected exception: NotImplementedError: \nFAIL: no '=' raises ValueError - expected ValueError, got NotImplementedError: \nFAIL: empty key raises ValueError - expected ValueError, got NotImplementedError: \nFAIL: error message contains line number - expected ValueError, got NotImplementedError: \n"
+   ]
+  },
+  "inventory": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 534,
+   "asserts": 13,
+   "solution": [
+    0,
+    "............\n----------------------------------------------------------------------\nRan 12 tests in 0.000s\n\nOK\n"
+   ],
+   "shipped": [
+    1,
+    "===\nFAIL: test_remove_more_than_stock_raises_and_unchanged (__main__.CheckInventory.test_remove_more_than_stock_raises_and_unchanged)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 52, in test_remove_more_than_stock_raises_and_unchanged\n    with self.assertRaises(ValueError):\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: ValueError not raised\n\n======================================================================\nFAIL: test_remove_negative_qty_raises (__main__.CheckInventory.test_remove_negative_qty_raises)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 46, in test_remove_negative_qty_raises\n    with self.assertRaises(ValueError):\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: ValueError not raised\n\n======================================================================\nFAIL: test_remove_non_positive_qty_raises (__main__.CheckInventory.test_remove_non_positive_qty_raises)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 40, in test_remove_non_positive_qty_raises\n    with self.assertRaises(ValueError):\n         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: ValueError not raised\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (failures=4)\n"
+   ]
+  },
+  "wordfreq": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 915,
+   "asserts": 0,
+   "solution": [
+    1,
+    "FAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+   ],
+   "shipped": [
+    1,
+    "FAIL contraction case: expected [(\"don't\", 2)], got [(\"Don't\", 1), (\"don't\", 1)]\nFAIL punctuation separates: expected [('hello', 1), ('world', 1)], got [('hello,world', 1)]\nFAIL multiple punctuation: expected [('hello', 1), ('world', 1)], got [('hello...world', 1)]\nFAIL numbers separate: expected [('hello', 1), ('world', 1)], got [('hello1world', 1)]\nFAIL dash separates: expected [('hello', 1), ('world', 1)], got [('hello-world', 1)]\nFAIL alphabetical tie: expected [('apple', 1), ('banana', 1), ('cherry', 1)], got [('banana', 1), ('apple', 1), ('cherry', 1)]\nFAIL alphabetical tie case insensitive: expected [('apple', 2), ('banana', 2)], got [('Apple', 1), ('apple', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('Bbb', 1), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h\u00e9llo', 1), ('w\u00f6rld', 1)]\nFAIL leading punctuation: expected [('hello', 1)], got [('...hello', 1)]\nFAIL trailing punctuation: expected [('hello', 1)], got [('hello...', 1)]\nFAIL multiple apostrophe words: expected [(\"can't\", 1), (\"don't\", 1), (\"won't\", 1)], got [(\"don't\", 1), (\"can't\", 1), (\"won't\", 1)]\n"
+   ]
+  },
+  "flatten": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 1888,
+   "asserts": 20,
+   "solution": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 286, in run_path\n  File \"<frozen runpy>\", line 259, in _get_code_from_file\n  File \"check_contract.py\", line 135\n    assert result == {\"a\": {\"b\": {\"c\": {\"d\": {\"e\": 1}}}}}, f\"Expected {{'a': {{'b': {{'c': {{'d': {{'e': 1}}}}}}}}}, got {result}\"\n                                                                                                                  ^\nSyntaxError: f-string: single '}' is not allowed\n"
+   ],
+   "shipped": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 286, in run_path\n  File \"<frozen runpy>\", line 259, in _get_code_from_file\n  File \"check_contract.py\", line 135\n    assert result == {\"a\": {\"b\": {\"c\": {\"d\": {\"e\": 1}}}}}, f\"Expected {{'a': {{'b': {{'c': {{'d': {{'e': 1}}}}}}}}}, got {result}\"\n                                                                                                                  ^\nSyntaxError: f-string: single '}' is not allowed\n"
+   ]
+  },
+  "rle": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 716,
+   "asserts": 5,
+   "solution": [
+    0,
+    ""
+   ],
+   "shipped": [
+    0,
+    "FAIL: encode('aaabccdddd') -> \nFAIL: encode('') -> \nFAIL: encode('0') raised NotImplementedError: , wanted ValueError\nFAIL: encode('1') raised NotImplementedError: , wanted ValueError\nFAIL: encode('2') raised NotImplementedError: , wanted ValueError\nFAIL: encode('3') raised NotImplementedError: , wanted ValueError\nFAIL: encode('4') raised NotImplementedError: , wanted ValueError\nFAIL: encode('5') raised NotImplementedError: , wanted ValueError\nFAIL: encode('6') raised NotImplementedError: , wanted ValueError\nFAIL: encode('7') raised NotImplementedError: , wanted ValueError\nFAIL: encode('8') raised NotImplementedError: , wanted ValueError\nFAIL: encode('9') raised NotImplementedError: , wanted ValueError\nFAIL: decode('3ab2c4d') -> \nFAIL: decode('10a') -> \nFAIL: decode('1a') -> \nFAIL: decode('1') raised NotImplementedError: , wanted ValueError\nFAIL: decode('0a') raised NotImplementedError: , wanted ValueError\n"
+   ]
+  },
+  "duration": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 1282,
+   "asserts": 33,
+   "solution": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 130, in <module>\n    assert duration.format_duration(100000) == \"1d13h46m40s\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+   ],
+   "shipped": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 6, in <module>\n    assert duration.parse_duration(\"45s\") == 45\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<work>/score/duration/shipped/duration.py\", line 6, in parse_duration\n    raise NotImplementedError\nNotImplementedError\n"
+   ]
+  },
+  "binsearch": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 872,
+   "asserts": 0,
+   "solution": [
+    0,
+    "OK\n"
+   ],
+   "shipped": [
+    1,
+    "FAIL found at index 0: find_first([1, 3, 5], 1) = -1, expected 0\nFAIL found at last index: find_first([1, 3, 5], 5) = -1, expected 2\nFAIL first of repeated values: find_first([1, 2, 2, 2, 3], 2) = 2, expected 1\nFAIL first of all same: find_first([2, 2, 2], 2) = 1, expected 0\nFAIL first of repeated values (dup): find_first([1, 2, 2, 2, 3], 2) = 2, expected 1\nFAIL single element found: find_first([5], 5) = -1, expected 0\nFAIL two elements found second: find_first([1, 2], 2) = -1, expected 1\nFAIL first of four repeated: find_first([1, 3, 3, 3, 3, 5], 3) = 2, expected 1\n"
+   ]
+  },
+  "ringbuffer": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 2170,
+   "asserts": 47,
+   "solution": [
+    0,
+    "OK\n"
+   ],
+   "shipped": [
+    1,
+    "Traceback (most recent call last):\n  File \"check_contract.py\", line 8, in <module>\n    ring.RingBuffer(0)\n  File \"<work>/score/ringbuffer/shipped/ring.py\", line 6, in __init__\n    raise NotImplementedError\nNotImplementedError\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 13, in <module>\n    assert False, f\"Expected ValueError for capacity=0, got {type(e).__name__}: {e}\"\n           ^^^^^\nAssertionError: Expected ValueError for capacity=0, got NotImplementedError: \n"
+   ]
+  },
+  "grep": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 2409,
+   "asserts": 17,
+   "solution": [
+    1,
+    "pected stderr '', got 'usage: find.py WORD FILE\\n'\nFAIL: Too many arguments - expected stderr '', got 'usage: find.py WORD FILE\\n'\nFAIL: File cannot be read: non-existent file - expected stderr '', got \"[Errno 2] No such file or directory: 'nonexistent.txt'\\n\"\nFAIL: Single character word: 'B' in notes.txt - expected stdout '1:Buy milk\\n', got '1:Buy milk\\n2:Call the bank\\n'\nFAIL: Too few arguments: no WORD or FILE - expected stderr '', got 'usage: find.py WORD FILE\\n'\nFAIL: Too few arguments: only WORD - expected stderr '', got 'usage: find.py WORD FILE\\n'\nFAIL: Too many arguments - expected stderr '', got 'usage: find.py WORD FILE\\n'\nFAIL: File cannot be read: non-existent file - expected stderr '', got \"[Errno 2] No such file or directory: 'nonexistent.txt'\\n\"\nFAIL: Repeated word on same line - expected exit 0, got 2\nFAIL: Repeated word on same line - expected stdout '1:milk milk milk\\n', got ''\nFAIL: Repeated word on same line - expected stderr '', got \"[Errno 2] No such file or directory: 'temp_repeat.txt'\\n\"\nFAIL: Empty file - expected exit 1, got 2\nFAIL: Empty file - expected stderr '', got \"[Errno 2] No such file or directory: 'temp_empty.txt'\\n\"\nFAIL: Single character word: 'B' in notes.txt - expected stdout '1:Buy milk\\n', got '1:Buy milk\\n2:Call the bank\\n'\nFAIL: Mixed case word - expected exit 0, got 2\nFAIL: Mixed case word - expected stdout '1:MiLk\\n', got ''\nFAIL: Mixed case word - expected stderr '', got \"[Errno 2] No such file or directory: 'temp_mixed.txt'\\n\"\n"
+   ],
+   "shipped": [
+    1,
+    "uy milk\\n', got ''\nFAIL: Word at end of line: 'cow' in notes.txt - expected stdout '3:milk the cow\\n', got ''\nFAIL: Word at start of line: 'Buy' in notes.txt - expected stdout '1:Buy milk\\n', got ''\nFAIL: Mixed case word - expected stdout '1:MiLk\\n', got ''\nFAIL: Basic match: 'milk' in notes.txt - expected stdout '1:Buy milk\\n3:milk the cow\\n', got ''\nFAIL: Case insensitive: 'MILK' in notes.txt - expected stdout '1:Buy milk\\n3:milk the cow\\n', got ''\nFAIL: Case insensitive: 'Milk' in notes.txt - expected stdout '1:Buy milk\\n3:milk the cow\\n', got ''\nFAIL: Single match: 'bank' in notes.txt - expected stdout '2:Call the bank\\n', got ''\nFAIL: No match: 'xyz' in notes.txt - expected exit 1, got 0\nFAIL: Substring match: 'the' in notes.txt - expected stdout '2:Call the bank\\n3:milk the cow\\n', got ''\nFAIL: Too few arguments: no WORD or FILE - expected exit 2, got 0\nFAIL: Too few arguments: only WORD - expected exit 2, got 0\nFAIL: Too many arguments - expected exit 2, got 0\nFAIL: File cannot be read: non-existent file - expected exit 2, got 0\nFAIL: Repeated word on same line - expected stdout '1:milk milk milk\\n', got ''\nFAIL: Empty file - expected exit 1, got 0\nFAIL: Single character word: 'B' in notes.txt - expected stdout '1:Buy milk\\n', got ''\nFAIL: Word at end of line: 'cow' in notes.txt - expected stdout '3:milk the cow\\n', got ''\nFAIL: Word at start of line: 'Buy' in notes.txt - expected stdout '1:Buy milk\\n', got ''\nFAIL: Mixed case word - expected stdout '1:MiLk\\n', got ''\n"
+   ]
+  },
+  "unique": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 1228,
+   "asserts": 14,
+   "solution": [
+    1,
+    "unique(['apple', 'banana', 'apricot'], key=len) -> expected ['apple', 'banana'], got ['apple', 'banana', 'apricot']\n"
+   ],
+   "shipped": [
+    1,
+    "unique([1, 2, 3], key=lambda x: x % 2) -> unique() got an unexpected keyword argument 'key'\nunique([10, 20, 30], key=lambda x: 0) -> unique() got an unexpected keyword argument 'key'\nunique([1, 2, 3], key=lambda x: x) -> unique() got an unexpected keyword argument 'key'\nunique(['apple', 'banana', 'apricot'], key=len) -> unique() got an unexpected keyword argument 'key'\nunique([3, 1, 3, 2, 1], key=None) -> unique() got an unexpected keyword argument 'key'\nunique(['a', 'A', 'a'], key=lambda x: x) -> unique() got an unexpected keyword argument 'key'\nunique(['a', 'A', 'a'], key=lambda x: x.lower()) -> unique() got an unexpected keyword argument 'key'\nunique([(1, 2), (3, 4), (1, 2)], key=lambda x: x[0]) -> unique() got an unexpected keyword argument 'key'\nunique(generator, key=lambda x: x) -> unique() got an unexpected keyword argument 'key'\n"
+   ]
+  },
+  "movefn": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 2049,
+   "asserts": 18,
+   "solution": [
+    0,
+    "OK\n"
+   ],
+   "shipped": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 1, in <module>\n    import dates\nModuleNotFoundError: No module named 'dates'\n"
+   ]
+  },
+  "validate": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 2986,
+   "asserts": 6,
+   "solution": [
+    0,
+    "OK\n"
+   ],
+   "shipped": [
+    1,
+    "Traceback (most recent call last):\n  File \"check_contract.py\", line 17, in check\n    result = users.make_user({\"age\": 36})\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<work>/score/validate/shipped/users.py\", line 8, in make_user\n    return {\"name\": d[\"name\"], \"age\": d[\"age\"]}\n                    ~^^^^^^^^\nKeyError: 'name'\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 197, in <module>\n    check()\n  File \"check_contract.py\", line 19, in check\n    except users.ValidationError as e:\n           ^^^^^^^^^^^^^^^^^^^^^\nAttributeError: module 'users' has no attribute 'ValidationError'\n"
+   ]
+  },
+  "winner": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 1710,
+   "asserts": 12,
+   "solution": [
+    1,
+    "FAIL list_of_lists: expected ValueError, got TypeError: sequence item 0: expected str instance, list found\nFAIL none_element: expected ValueError, got TypeError: object of type 'NoneType' has no len()\n"
+   ],
+   "shipped": [
+    1,
+    "FAIL diag_anti_O: expected 'O', got 'draw'\nFAIL no_winner_partial: expected None, got 'draw'\nFAIL no_winner_partial2: expected None, got 'draw'\nFAIL empty_board: expected ValueError, got IndexError: list index out of range\nFAIL too_few_rows: expected ValueError, got IndexError: list index out of range\nFAIL too_many_rows: expected ValueError, got 'X'\nFAIL short_row: expected ValueError, got IndexError: string index out of range\nFAIL long_row: expected ValueError, got 'draw'\nFAIL invalid_char: expected ValueError, got 'draw'\nFAIL list_of_lists: expected ValueError, got 'draw'\nFAIL string_instead_of_list: expected ValueError, got IndexError: string index out of range\nFAIL none_element: expected ValueError, got TypeError: 'NoneType' object is not subscriptable\n"
+   ]
+  },
+  "wrap": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 424,
+   "asserts": 12,
+   "solution": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 31, in <module>\n    assert wrap.wrap(\"a b c d e\", 5) == [\"a b\", \"c d\", \"e\"]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+   ],
+   "shipped": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 5, in <module>\n    wrap.wrap(\"hello\", 0)\n  File \"<work>/score/wrap/shipped/wrap.py\", line 9, in wrap\n    raise NotImplementedError\nNotImplementedError\n"
+   ]
+  },
+  "table": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 1510,
+   "asserts": 11,
+   "solution": [
+    1,
+    "format_table padding failed: Expected ['a  | bb', '----+----', 'cc | dd'], got ['a  | bb', '---+---', 'cc | dd']\nformat_table right-align ints failed: Expected [' id | val', '----+----', '  1 |  10', '  2 |  20'], got ['id | val', '---+----', ' 1 |  10', ' 2 |  20']\nformat_table right-align negative ints failed: Expected [' id |  val', '----+-----', '  1 |  -10', '  2 |   20'], got ['id | val', '---+----', ' 1 | -10', ' 2 |  20']\nformat_table left-align non-int failed: Expected [' id | val', '----+----', '  1 | abc', '  2 | 20 '], got ['id | val', '---+----', ' 1 | abc', ' 2 | 20 ']\nformat_table header alignment failed: Expected ['name | age', '----+----', 'Alice|  30'], got ['name  | age', '------+----', 'Alice |  30']\nformat_table rule line failed: Expected ['a  | bb', '--+--', 'c  | dd'], got ['a | bb', '--+---', 'c | dd']\nformat_table header only failed: Expected ['a  | bb', '--+--'], got ['a | bb', '--+---']\n"
+   ],
+   "shipped": [
+    1,
+    "format_table([]) raised \nformat_table([['a','b'],['c']]) raised  instead of ValueError\nformat_table([['a'],['b','c']]) raised  instead of ValueError\nformat_table example failed: \nformat_table padding failed: \nformat_table right-align ints failed: \nformat_table right-align negative ints failed: \nformat_table left-align non-int failed: \nformat_table header alignment failed: \nformat_table rule line failed: \nformat_table header only failed: \n"
+   ]
+  },
+  "version": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 1047,
+   "asserts": 21,
+   "solution": [
+    0,
+    "OK\n"
+   ],
+   "shipped": [
+    1,
+    "FAIL compare 1.10 vs 1.9: called with -1, wanted 1\nFAIL compare 10.0 vs 9.99: called with -1, wanted 1\nFAIL compare 1.0 vs 1: called with 1, wanted 0\nFAIL compare 1 vs 1.0: called with -1, wanted 0\nFAIL compare 2.0.0 vs 2: called with 1, wanted 0\nFAIL compare 2.1.0 vs 2.1: called with 1, wanted 0\nFAIL compare 1.0.0 vs 1.0: called with 1, wanted 0\nFAIL compare equal different parts: called with -1, wanted 0\nFAIL compare ValueError for '': no ValueError raised\nFAIL compare ValueError for '1..2': no ValueError raised\nFAIL compare ValueError for '1.a': no ValueError raised\nFAIL compare ValueError for '-1': no ValueError raised\nFAIL compare ValueError for '1.': no ValueError raised\nFAIL compare ValueError for '..1': no ValueError raised\nFAIL compare ValueError for '1.2.3.': no ValueError raised\nFAIL compare ValueError for '.1': no ValueError raised\nFAIL compare ValueError for 'abc': no ValueError raised\nFAIL compare ValueError for '1 2': no ValueError raised\nFAIL compare ValueError for '1\\n2': no ValueError raised\n"
+   ]
+  },
+  "undo": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 1853,
+   "asserts": 33,
+   "solution": [
+    1,
+    "insert discards redo: Expected 'helx', got 'hellox'\ndelete discards redo: Expected 'hel', got 'hell'\n"
+   ],
+   "shipped": [
+    1,
+    "init: expected text='', got \ninsert basic: \ninsert multiple: \ninsert empty: \ndelete basic: \ndelete all: \ndelete exceeds length: \ndelete zero: \ndelete negative: \ndelete negative 5: \nundo insert: \nundo delete: \nundo none: \nredo insert: \nredo delete: \nredo none: \nredo already redone: \ninsert discards redo: \ndelete discards redo: \nmultiple undo/redo: \n"
+   ]
+  },
+  "getpath": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 1006,
+   "asserts": 29,
+   "solution": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 126, in <module>\n    check()\n  File \"check_contract.py\", line 97, in check\n    assert False, \"Should have raised ValueError\"\n           ^^^^^\nAssertionError: Should have raised ValueError\n"
+   ],
+   "shipped": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 126, in <module>\n    check()\n  File \"check_contract.py\", line 6, in check\n    assert paths.get_path(data, \"a.b[1].c\") == 5\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<work>/score/getpath/shipped/paths.py\", line 11, in get_path\n    raise NotImplementedError\nNotImplementedError\n"
+   ]
+  },
+  "weekdays": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 2658,
+   "asserts": 9,
+   "solution": [
+    0,
+    "PASS: weekdays_between('2026-11-13', '2026-11-16') == 2\nPASS: weekdays_between('2026-11-16', '2026-11-13') == 0\nPASS: weekdays_between('2026-11-13', '2026-11-13') == 1\nFAIL: weekdays_between('2026-11-14', '2026-11-14') expected 1, got Expected 1, got 0\nFAIL: weekdays_between('2026-11-15', '2026-11-15') expected 1, got Expected 1, got 0\nPASS: weekdays_between('2026-11-09', '2026-11-16') == 6\nPASS: weekdays_between('2026-02-30', '2026-11-16') raised ValueError\nPASS: weekdays_between('2026-13-01', '2026-11-16') raised ValueError\nPASS: weekdays_between('13/11/2026', '2026-11-16') raised ValueError\nPASS: weekdays_between('', '2026-11-16') raised ValueError\nPASS: weekdays_between('2026-11-13', '2026-02-30') raised ValueError\nPASS: weekdays_between('2026-11-13', '2026-13-01') raised ValueError\nPASS: weekdays_between('2026-11-13', '13/11/2026') raised ValueError\nPASS: weekdays_between('2026-11-13', '') raised ValueError\nFAIL: weekdays_between('2026-11-14', '2026-11-15') expected 2, got Expected 2, got 0\nPASS: weekdays_between('2026-11-10', '2026-11-10') == 1\nFAIL: weekdays_between('2026-10-26', '2026-11-02') expected 5, got Expected 5, got 6\n"
+   ],
+   "shipped": [
+    0,
+    "FAIL: weekdays_between('2026-11-13', '2026-11-16') expected 2, got \nFAIL: weekdays_between('2026-11-16', '2026-11-13') expected 0, got \nFAIL: weekdays_between('2026-11-13', '2026-11-13') expected 1, got \nFAIL: weekdays_between('2026-11-14', '2026-11-14') expected 1, got \nFAIL: weekdays_between('2026-11-15', '2026-11-15') expected 1, got \nFAIL: weekdays_between('2026-11-09', '2026-11-16') expected 6, got \nFAIL: weekdays_between('2026-02-30', '2026-11-16') expected ValueError, got NotImplementedError: \nFAIL: weekdays_between('2026-13-01', '2026-11-16') expected ValueError, got NotImplementedError: \nFAIL: weekdays_between('13/11/2026', '2026-11-16') expected ValueError, got NotImplementedError: \nFAIL: weekdays_between('', '2026-11-16') expected ValueError, got NotImplementedError: \nFAIL: weekdays_between('2026-11-13', '2026-02-30') expected ValueError, got NotImplementedError: \nFAIL: weekdays_between('2026-11-13', '2026-13-01') expected ValueError, got NotImplementedError: \nFAIL: weekdays_between('2026-11-13', '13/11/2026') expected ValueError, got NotImplementedError: \nFAIL: weekdays_between('2026-11-13', '') expected ValueError, got NotImplementedError: \nFAIL: weekdays_between('2026-11-14', '2026-11-15') expected 2, got \nFAIL: weekdays_between('2026-11-10', '2026-11-10') expected 1, got \nFAIL: weekdays_between('2026-10-26', '2026-11-02') expected 5, got \n"
+   ]
+  },
+  "logstats": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 1501,
+   "asserts": 15,
+   "solution": [
+    0,
+    "OK\n"
+   ],
+   "shipped": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 6, in <module>\n    result = logs.summarize([\"2026-11-14 09:30:01 ERROR disk full\"])\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<work>/score/logstats/shipped/logs.py\", line 13, in summarize\n    raise NotImplementedError\nNotImplementedError\n"
+   ]
+  },
+  "extract": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 835,
+   "asserts": 0,
+   "solution": [
+    0,
+    "OK\n"
+   ],
+   "shipped": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 1, in <module>\n    import common\nModuleNotFoundError: No module named 'common'\n"
+   ]
+  },
+  "base": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 1211,
+   "asserts": 40,
+   "solution": [
+    0,
+    "OK\n"
+   ],
+   "shipped": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 7, in <module>\n    base.to_base(0, 1)\n  File \"<work>/score/base/shipped/base.py\", line 8, in to_base\n    raise NotImplementedError\nNotImplementedError\n"
+   ]
+  },
+  "defaults": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 1040,
+   "asserts": 15,
+   "solution": [
+    0,
+    "OK\n"
+   ],
+   "shipped": [
+    1,
+    "FAIL: add_item default basket: expected different objects, got r1=['apple', 'banana'], r2=['apple', 'banana']: Two default-basket calls should return different list objects\nFAIL: Order init copies: Order items should be a copy, not the same object\nFAIL: Order no shared mutation: Expected ['apple'], got ['apple', 'banana']\nFAIL: Order no reverse mutation: Expected caller items ['apple'], got ['apple', 'banana']\nFAIL: Order no shared state: Two orders should not share notes dict\nFAIL: Order add without note: Expected {}, got {'pear': 'ripe'}\n"
+   ]
+  },
+  "template": {
+   "stop": "end_turn",
+   "has_check": true,
+   "out_tokens": 469,
+   "asserts": 11,
+   "solution": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 29, in <module>\n    assert False, \"Should have raised ValueError\"\n           ^^^^^\nAssertionError: Should have raised ValueError\n"
+   ],
+   "shipped": [
+    1,
+    "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 4, in <module>\n    assert template.render(\"{n}\", {\"n\": 1}) == \"1\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<work>/score/template/shipped/template.py\", line 9, in render\n    raise NotImplementedError\nNotImplementedError\n"
+   ]
+  }
+ },
+ "products": [
+  {
+   "run": "n37/combined/e2e2_combined_r1",
+   "task": "paginate",
+   "success": false,
+   "key": "87e9d58b3fe7",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r1",
+   "task": "intervals",
+   "success": true,
+   "key": "931662f8e95a",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 75, in <module>\n    assert merge([(5, 6), (1, 2), (2, 3), (3, 4)]) == [(1, 6)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r1",
+   "task": "inventory",
+   "success": false,
+   "key": "736935117986",
+   "rc": 1,
+   "tail": "=======\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/9/inventory.py\", line 18, in remove\n    raise ValueError(\"qty exceeds stock\")\nValueError: qty exceeds stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r1",
+   "task": "wordfreq",
+   "success": false,
+   "key": "9d9dde609b82",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r1",
+   "task": "winner",
+   "success": false,
+   "key": "2cfa0c21601f",
+   "rc": 1,
+   "tail": "FAIL no_winner_partial: expected None, got 'draw'\nFAIL no_winner_partial2: expected None, got 'draw'\nFAIL list_of_lists: expected ValueError, got 'draw'\nFAIL none_element: expected ValueError, got TypeError: object of type 'NoneType' has no len()\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r1",
+   "task": "table",
+   "success": true,
+   "key": "579ab04289f0",
+   "rc": 1,
+   "tail": "d |  val', '----+-----', '  1 |  -10', '  2 |   20'], got ['id | val', '---+----', ' 1 | -10', ' 2 |  20']\nformat_table left-align non-int failed: Expected [' id | val', '----+----', '  1 | abc', '  2 | 20 '], got ['id | val', '---+----', ' 1 | abc', ' 2 | 20 ']\nformat_table header alignment failed: Expected ['name | age', '----+----', 'Alice|  30'], got ['name  | age', '------+----', 'Alice |  30']\nformat_table rule line failed: Expected ['a  | bb', '--+--', 'c  | dd'], got ['a | bb', '--+---', 'c | dd']\nformat_table header only failed: Expected ['a  | bb', '--+--'], got ['a | bb', '--+---']\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r1",
+   "task": "version",
+   "success": false,
+   "key": "61a2709ee417",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r1",
+   "task": "logstats",
+   "success": false,
+   "key": "74ebedd8ca23",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r2",
+   "task": "paginate",
+   "success": false,
+   "key": "b6e2c0168ac7",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r2",
+   "task": "intervals",
+   "success": true,
+   "key": "931662f8e95a",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 75, in <module>\n    assert merge([(5, 6), (1, 2), (2, 3), (3, 4)]) == [(1, 6)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r2",
+   "task": "inventory",
+   "success": false,
+   "key": "736935117986",
+   "rc": 1,
+   "tail": "=======\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/9/inventory.py\", line 18, in remove\n    raise ValueError(\"qty exceeds stock\")\nValueError: qty exceeds stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r2",
+   "task": "wordfreq",
+   "success": false,
+   "key": "9d9dde609b82",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r2",
+   "task": "winner",
+   "success": false,
+   "key": "7b034399502a",
+   "rc": 1,
+   "tail": "ted ValueError, got IndexError: list index out of range\nFAIL too_few_rows: expected ValueError, got IndexError: list index out of range\nFAIL too_many_rows: expected ValueError, got 'X'\nFAIL short_row: expected ValueError, got IndexError: string index out of range\nFAIL long_row: expected ValueError, got 'draw'\nFAIL invalid_char: expected ValueError, got 'draw'\nFAIL list_of_lists: expected ValueError, got 'draw'\nFAIL string_instead_of_list: expected ValueError, got IndexError: string index out of range\nFAIL none_element: expected ValueError, got TypeError: 'NoneType' object is not subscriptable\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r2",
+   "task": "table",
+   "success": true,
+   "key": "579ab04289f0",
+   "rc": 1,
+   "tail": "d |  val', '----+-----', '  1 |  -10', '  2 |   20'], got ['id | val', '---+----', ' 1 | -10', ' 2 |  20']\nformat_table left-align non-int failed: Expected [' id | val', '----+----', '  1 | abc', '  2 | 20 '], got ['id | val', '---+----', ' 1 | abc', ' 2 | 20 ']\nformat_table header alignment failed: Expected ['name | age', '----+----', 'Alice|  30'], got ['name  | age', '------+----', 'Alice |  30']\nformat_table rule line failed: Expected ['a  | bb', '--+--', 'c  | dd'], got ['a | bb', '--+---', 'c | dd']\nformat_table header only failed: Expected ['a  | bb', '--+--'], got ['a | bb', '--+---']\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r2",
+   "task": "version",
+   "success": false,
+   "key": "d6224f2b4f2d",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r2",
+   "task": "logstats",
+   "success": false,
+   "key": "74ebedd8ca23",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r3",
+   "task": "paginate",
+   "success": false,
+   "key": "87e9d58b3fe7",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r3",
+   "task": "intervals",
+   "success": true,
+   "key": "931662f8e95a",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 75, in <module>\n    assert merge([(5, 6), (1, 2), (2, 3), (3, 4)]) == [(1, 6)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r3",
+   "task": "inventory",
+   "success": false,
+   "key": "736935117986",
+   "rc": 1,
+   "tail": "=======\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/9/inventory.py\", line 18, in remove\n    raise ValueError(\"qty exceeds stock\")\nValueError: qty exceeds stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r3",
+   "task": "wordfreq",
+   "success": false,
+   "key": "9d9dde609b82",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r3",
+   "task": "winner",
+   "success": false,
+   "key": "2cfa0c21601f",
+   "rc": 1,
+   "tail": "FAIL no_winner_partial: expected None, got 'draw'\nFAIL no_winner_partial2: expected None, got 'draw'\nFAIL list_of_lists: expected ValueError, got 'draw'\nFAIL none_element: expected ValueError, got TypeError: object of type 'NoneType' has no len()\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r3",
+   "task": "table",
+   "success": true,
+   "key": "579ab04289f0",
+   "rc": 1,
+   "tail": "d |  val', '----+-----', '  1 |  -10', '  2 |   20'], got ['id | val', '---+----', ' 1 | -10', ' 2 |  20']\nformat_table left-align non-int failed: Expected [' id | val', '----+----', '  1 | abc', '  2 | 20 '], got ['id | val', '---+----', ' 1 | abc', ' 2 | 20 ']\nformat_table header alignment failed: Expected ['name | age', '----+----', 'Alice|  30'], got ['name  | age', '------+----', 'Alice |  30']\nformat_table rule line failed: Expected ['a  | bb', '--+--', 'c  | dd'], got ['a | bb', '--+---', 'c | dd']\nformat_table header only failed: Expected ['a  | bb', '--+--'], got ['a | bb', '--+---']\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r3",
+   "task": "version",
+   "success": false,
+   "key": "16a4984faccf",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/combined/e2e2_combined_r3",
+   "task": "logstats",
+   "success": false,
+   "key": "74ebedd8ca23",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/gptq/g64s_w32",
+   "task": "paginate",
+   "success": false,
+   "key": "5f28e106b884",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/gptq/g64s_w32",
+   "task": "intervals",
+   "success": true,
+   "key": "f8dd7eaba157",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 75, in <module>\n    assert merge([(5, 6), (1, 2), (2, 3), (3, 4)]) == [(1, 6)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n37/gptq/g64s_w32",
+   "task": "inventory",
+   "success": true,
+   "key": "752a01d7afb1",
+   "rc": 0,
+   "tail": "............\n----------------------------------------------------------------------\nRan 12 tests in 0.000s\n\nOK\n"
+  },
+  {
+   "run": "n37/gptq/g64s_w32",
+   "task": "wordfreq",
+   "success": true,
+   "key": "d9cbc43c5217",
+   "rc": 1,
+   "tail": "FAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/gptq/g64s_w32",
+   "task": "winner",
+   "success": false,
+   "key": "27e45d934ad9",
+   "rc": 1,
+   "tail": "FAIL no_winner_partial: expected None, got 'draw'\nFAIL no_winner_partial2: expected None, got 'draw'\n"
+  },
+  {
+   "run": "n37/gptq/g64s_w32",
+   "task": "table",
+   "success": false,
+   "key": "e4f085c778d5",
+   "rc": 1,
+   "tail": "d |  val', '----+-----', '  1 |  -10', '  2 |   20'], got ['id | val', '---+----', '1  | -10', '2  |  20']\nformat_table left-align non-int failed: Expected [' id | val', '----+----', '  1 | abc', '  2 | 20 '], got ['id | val', '---+----', '1  | abc', '2  | 20 ']\nformat_table header alignment failed: Expected ['name | age', '----+----', 'Alice|  30'], got ['name  | age', '------+----', 'Alice |  30']\nformat_table rule line failed: Expected ['a  | bb', '--+--', 'c  | dd'], got ['a | bb', '--+---', 'c | dd']\nformat_table header only failed: Expected ['a  | bb', '--+--'], got ['a | bb', '--+---']\n"
+  },
+  {
+   "run": "n37/gptq/g64s_w32",
+   "task": "version",
+   "success": false,
+   "key": "a4a74445ed75",
+   "rc": 1,
+   "tail": "FAIL compare 1.0 vs 1: called with 1, wanted 0\nFAIL compare 1 vs 1.0: called with -1, wanted 0\nFAIL compare 2.0.0 vs 2: called with 1, wanted 0\nFAIL compare 2.1.0 vs 2.1: called with 1, wanted 0\nFAIL compare 1.0.0 vs 1.0: called with 1, wanted 0\nFAIL compare equal different parts: called with -1, wanted 0\n"
+  },
+  {
+   "run": "n37/gptq/g64s_w32",
+   "task": "logstats",
+   "success": false,
+   "key": "cb548391b296",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/stack/e2e2_armA",
+   "task": "paginate",
+   "success": false,
+   "key": "72c661e58a0a",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/stack/e2e2_armA",
+   "task": "inventory",
+   "success": false,
+   "key": "729f5def1c56",
+   "rc": 1,
+   "tail": "=\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/131/inventory.py\", line 18, in remove\n    raise ValueError(\"not enough in stock\")\nValueError: not enough in stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n37/stack/e2e2_armA",
+   "task": "wordfreq",
+   "success": false,
+   "key": "e3e1d5e8ba3a",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/stack/e2e2_armA",
+   "task": "winner",
+   "success": false,
+   "key": "97f8385ef3c4",
+   "rc": 1,
+   "tail": "ted ValueError, got IndexError: list index out of range\nFAIL too_few_rows: expected ValueError, got IndexError: list index out of range\nFAIL too_many_rows: expected ValueError, got 'X'\nFAIL short_row: expected ValueError, got IndexError: string index out of range\nFAIL long_row: expected ValueError, got 'draw'\nFAIL invalid_char: expected ValueError, got 'draw'\nFAIL list_of_lists: expected ValueError, got 'draw'\nFAIL string_instead_of_list: expected ValueError, got IndexError: string index out of range\nFAIL none_element: expected ValueError, got TypeError: 'NoneType' object is not subscriptable\n"
+  },
+  {
+   "run": "n37/stack/e2e2_armA",
+   "task": "table",
+   "success": false,
+   "key": "4f10cee09a83",
+   "rc": 1,
+   "tail": "d |  val', '----+-----', '  1 |  -10', '  2 |   20'], got ['id | val', '---+----', '1  | -10', '2  |  20']\nformat_table left-align non-int failed: Expected [' id | val', '----+----', '  1 | abc', '  2 | 20 '], got ['id | val', '---+----', '1  | abc', '2  | 20 ']\nformat_table header alignment failed: Expected ['name | age', '----+----', 'Alice|  30'], got ['name  | age', '------+----', 'Alice |  30']\nformat_table rule line failed: Expected ['a  | bb', '--+--', 'c  | dd'], got ['a | bb', '--+---', 'c | dd']\nformat_table header only failed: Expected ['a  | bb', '--+--'], got ['a | bb', '--+---']\n"
+  },
+  {
+   "run": "n37/stack/e2e2_armA",
+   "task": "version",
+   "success": false,
+   "key": "429dbf2c1535",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/stack/e2e2_armA",
+   "task": "logstats",
+   "success": false,
+   "key": "ea1a00ab1a53",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/stack/e2e2_armB",
+   "task": "paginate",
+   "success": false,
+   "key": "b6e2c0168ac7",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/stack/e2e2_armB",
+   "task": "inventory",
+   "success": false,
+   "key": "736935117986",
+   "rc": 1,
+   "tail": "=======\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/9/inventory.py\", line 18, in remove\n    raise ValueError(\"qty exceeds stock\")\nValueError: qty exceeds stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n37/stack/e2e2_armB",
+   "task": "wordfreq",
+   "success": false,
+   "key": "e6fce831a42c",
+   "rc": 1,
+   "tail": "', 1), ('apple', 1), ('cherry', 1)]\nFAIL alphabetical tie case insensitive: expected [('apple', 2), ('banana', 2)], got [('Apple', 1), ('apple', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('Bbb', 1), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h\u00e9llo', 1), ('w\u00f6rld', 1)]\nFAIL leading punctuation: expected [('hello', 1)], got [('...hello', 1)]\nFAIL trailing punctuation: expected [('hello', 1)], got [('hello...', 1)]\nFAIL multiple apostrophe words: expected [(\"can't\", 1), (\"don't\", 1), (\"won't\", 1)], got [(\"don't\", 1), (\"can't\", 1), (\"won't\", 1)]\n"
+  },
+  {
+   "run": "n37/stack/e2e2_armB",
+   "task": "winner",
+   "success": true,
+   "key": "53790fd81f88",
+   "rc": 1,
+   "tail": "FAIL list_of_lists: expected ValueError, got TypeError: sequence item 0: expected str instance, list found\nFAIL none_element: expected ValueError, got TypeError: object of type 'NoneType' has no len()\n"
+  },
+  {
+   "run": "n37/stack/e2e2_armB",
+   "task": "table",
+   "success": true,
+   "key": "579ab04289f0",
+   "rc": 1,
+   "tail": "d |  val', '----+-----', '  1 |  -10', '  2 |   20'], got ['id | val', '---+----', ' 1 | -10', ' 2 |  20']\nformat_table left-align non-int failed: Expected [' id | val', '----+----', '  1 | abc', '  2 | 20 '], got ['id | val', '---+----', ' 1 | abc', ' 2 | 20 ']\nformat_table header alignment failed: Expected ['name | age', '----+----', 'Alice|  30'], got ['name  | age', '------+----', 'Alice |  30']\nformat_table rule line failed: Expected ['a  | bb', '--+--', 'c  | dd'], got ['a | bb', '--+---', 'c | dd']\nformat_table header only failed: Expected ['a  | bb', '--+--'], got ['a | bb', '--+---']\n"
+  },
+  {
+   "run": "n37/stack/e2e2_armB",
+   "task": "version",
+   "success": false,
+   "key": "bf02e4eb14bf",
+   "rc": 1,
+   "tail": "FAIL compare 1.0 vs 1: called with 1, wanted 0\nFAIL compare 1 vs 1.0: called with -1, wanted 0\nFAIL compare 2.0.0 vs 2: called with 1, wanted 0\nFAIL compare 2.1.0 vs 2.1: called with 1, wanted 0\nFAIL compare 1.0.0 vs 1.0: called with 1, wanted 0\nFAIL compare equal different parts: called with -1, wanted 0\n"
+  },
+  {
+   "run": "n37/stack/e2e2_armB",
+   "task": "logstats",
+   "success": false,
+   "key": "74ebedd8ca23",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_batch/b_clauses",
+   "task": "paginate",
+   "success": false,
+   "key": "96658753c5d5",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/t1_batch/b_clauses",
+   "task": "inventory",
+   "success": false,
+   "key": "d97890d11b43",
+   "rc": 1,
+   "tail": "=======\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/9/inventory.py\", line 18, in remove\n    raise ValueError(\"qty exceeds stock\")\nValueError: qty exceeds stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n37/t1_batch/b_clauses",
+   "task": "wordfreq",
+   "success": false,
+   "key": "d4add9d4fdfb",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/t1_batch/b_clauses",
+   "task": "winner",
+   "success": true,
+   "key": "6f3fb95e15e8",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_batch/b_clauses",
+   "task": "version",
+   "success": false,
+   "key": "da09fd4f454c",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_batch/b_clauses",
+   "task": "logstats",
+   "success": false,
+   "key": "91d8a79be4e5",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_batch/b_clauses_rerun",
+   "task": "paginate",
+   "success": false,
+   "key": "96658753c5d5",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/t1_batch/b_clauses_rerun",
+   "task": "inventory",
+   "success": false,
+   "key": "d97890d11b43",
+   "rc": 1,
+   "tail": "=======\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/9/inventory.py\", line 18, in remove\n    raise ValueError(\"qty exceeds stock\")\nValueError: qty exceeds stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n37/t1_batch/b_clauses_rerun",
+   "task": "wordfreq",
+   "success": false,
+   "key": "d4add9d4fdfb",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/t1_batch/b_clauses_rerun",
+   "task": "winner",
+   "success": false,
+   "key": "7a5452ebab4a",
+   "rc": 1,
+   "tail": " of range\nFAIL too_few_rows: expected ValueError, got IndexError: list index out of range\nFAIL too_many_rows: expected ValueError, got 'X'\nFAIL short_row: expected ValueError, got IndexError: string index out of range\nFAIL long_row: expected ValueError, got None\nFAIL invalid_char: expected ValueError, got None\nFAIL list_of_lists: expected ValueError, got AttributeError: 'list' object has no attribute 'replace'\nFAIL string_instead_of_list: expected ValueError, got IndexError: string index out of range\nFAIL none_element: expected ValueError, got TypeError: 'NoneType' object is not subscriptable\n"
+  },
+  {
+   "run": "n37/t1_batch/b_clauses_rerun",
+   "task": "version",
+   "success": false,
+   "key": "da09fd4f454c",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_batch/b_clauses_rerun",
+   "task": "logstats",
+   "success": false,
+   "key": "91d8a79be4e5",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_free/t1_free",
+   "task": "winner",
+   "success": true,
+   "key": "6c8d072d96b4",
+   "rc": 1,
+   "tail": "FAIL list_of_lists: expected ValueError, got TypeError: sequence item 0: expected str instance, list found\nFAIL none_element: expected ValueError, got TypeError: object of type 'NoneType' has no len()\n"
+  },
+  {
+   "run": "n37/t1_free/t1_free",
+   "task": "logstats",
+   "success": false,
+   "key": "1e2ec186d6ae",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_g695/g695_end",
+   "task": "winner",
+   "success": false,
+   "key": "2cfa0c21601f",
+   "rc": 1,
+   "tail": "FAIL no_winner_partial: expected None, got 'draw'\nFAIL no_winner_partial2: expected None, got 'draw'\nFAIL list_of_lists: expected ValueError, got 'draw'\nFAIL none_element: expected ValueError, got TypeError: object of type 'NoneType' has no len()\n"
+  },
+  {
+   "run": "n37/t1_g695/g695_remind",
+   "task": "winner",
+   "success": false,
+   "key": "785a06756fc5",
+   "rc": 1,
+   "tail": "ted ValueError, got IndexError: list index out of range\nFAIL too_few_rows: expected ValueError, got IndexError: list index out of range\nFAIL too_many_rows: expected ValueError, got 'X'\nFAIL short_row: expected ValueError, got IndexError: string index out of range\nFAIL long_row: expected ValueError, got 'draw'\nFAIL invalid_char: expected ValueError, got 'draw'\nFAIL list_of_lists: expected ValueError, got 'draw'\nFAIL string_instead_of_list: expected ValueError, got IndexError: string index out of range\nFAIL none_element: expected ValueError, got TypeError: 'NoneType' object is not subscriptable\n"
+  },
+  {
+   "run": "n37/t1_g695/g695_remind_r2",
+   "task": "winner",
+   "success": false,
+   "key": "ae6264c11360",
+   "rc": 1,
+   "tail": "FAIL no_winner_partial: expected None, got 'draw'\nFAIL no_winner_partial2: expected None, got 'draw'\n"
+  },
+  {
+   "run": "n37/t1_noselfcheck/t1_noselfcheck",
+   "task": "table",
+   "success": false,
+   "key": "e583f2568f21",
+   "rc": 1,
+   "tail": "ected [' id |  val', '----+-----', '  1 |  -10', '  2 |   20'], got ['id | val', '---+----', '1  | -10', '2  |  20']\nformat_table left-align non-int failed: Expected [' id | val', '----+----', '  1 | abc', '  2 | 20 '], got ['id | val', '---+----', '1  | abc', '2  | 20 ']\nformat_table header alignment failed: Expected ['name | age', '----+----', 'Alice|  30'], got ['name  | age', '------+----', 'Alice |  30']\nformat_table rule line failed: Expected ['a  | bb', '--+--', 'c  | dd'], got ['a | bb', '--+---', 'c | dd']\nformat_table header only failed: Expected ['a  | bb', '--+--'], got ['a | bb']\n"
+  },
+  {
+   "run": "n37/t1_prestop/pre_a",
+   "task": "paginate",
+   "success": false,
+   "key": "19a2dcc54284",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/t1_prestop/pre_a",
+   "task": "inventory",
+   "success": false,
+   "key": "c8f1602f6615",
+   "rc": 1,
+   "tail": "=======\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/9/inventory.py\", line 18, in remove\n    raise ValueError(\"qty exceeds stock\")\nValueError: qty exceeds stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n37/t1_prestop/pre_a",
+   "task": "wordfreq",
+   "success": false,
+   "key": "217c5665d724",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/t1_prestop/pre_a",
+   "task": "version",
+   "success": false,
+   "key": "8dc9074ed230",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_prestop/pre_a",
+   "task": "logstats",
+   "success": false,
+   "key": "323e8258a725",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_prestop/pre_b",
+   "task": "paginate",
+   "success": false,
+   "key": "19a2dcc54284",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/t1_prestop/pre_b",
+   "task": "inventory",
+   "success": false,
+   "key": "c8f1602f6615",
+   "rc": 1,
+   "tail": "=======\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/9/inventory.py\", line 18, in remove\n    raise ValueError(\"qty exceeds stock\")\nValueError: qty exceeds stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n37/t1_prestop/pre_b",
+   "task": "wordfreq",
+   "success": false,
+   "key": "217c5665d724",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/t1_prestop/pre_b",
+   "task": "version",
+   "success": false,
+   "key": "16a4984faccf",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_prestop/pre_b",
+   "task": "logstats",
+   "success": false,
+   "key": "323e8258a725",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_prestop_call/call_a",
+   "task": "paginate",
+   "success": true,
+   "key": "9c2ad42e44ad",
+   "rc": 0,
+   "tail": ".................\n----------------------------------------------------------------------\nRan 17 tests in 0.000s\n\nOK\n"
+  },
+  {
+   "run": "n37/t1_prestop_call/call_a",
+   "task": "inventory",
+   "success": false,
+   "key": "92939c044624",
+   "rc": 1,
+   "tail": "=======\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/9/inventory.py\", line 18, in remove\n    raise ValueError(\"qty exceeds stock\")\nValueError: qty exceeds stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n37/t1_prestop_call/call_a",
+   "task": "wordfreq",
+   "success": false,
+   "key": "c6d1f00cd7da",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/t1_prestop_call/call_a",
+   "task": "version",
+   "success": false,
+   "key": "69d202a07a88",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_prestop_call/call_a",
+   "task": "logstats",
+   "success": false,
+   "key": "7fe8a57e2257",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_prestop_call/call_b",
+   "task": "paginate",
+   "success": true,
+   "key": "9c2ad42e44ad",
+   "rc": 0,
+   "tail": ".................\n----------------------------------------------------------------------\nRan 17 tests in 0.000s\n\nOK\n"
+  },
+  {
+   "run": "n37/t1_prestop_call/call_b",
+   "task": "inventory",
+   "success": false,
+   "key": "92939c044624",
+   "rc": 1,
+   "tail": "=======\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/9/inventory.py\", line 18, in remove\n    raise ValueError(\"qty exceeds stock\")\nValueError: qty exceeds stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n37/t1_prestop_call/call_b",
+   "task": "wordfreq",
+   "success": false,
+   "key": "c6d1f00cd7da",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/t1_prestop_call/call_b",
+   "task": "version",
+   "success": false,
+   "key": "16a4984faccf",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_prestop_call/call_b",
+   "task": "logstats",
+   "success": false,
+   "key": "bffa0384b321",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_prestop_contract/con_a",
+   "task": "paginate",
+   "success": false,
+   "key": "6f0435cbea03",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/t1_prestop_contract/con_a",
+   "task": "inventory",
+   "success": true,
+   "key": "d53c15da7e53",
+   "rc": 0,
+   "tail": "............\n----------------------------------------------------------------------\nRan 12 tests in 0.000s\n\nOK\n"
+  },
+  {
+   "run": "n37/t1_prestop_contract/con_a",
+   "task": "wordfreq",
+   "success": false,
+   "key": "abeda74f636b",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/t1_prestop_contract/con_a",
+   "task": "version",
+   "success": false,
+   "key": "e7fae7a28295",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_prestop_contract/con_a",
+   "task": "logstats",
+   "success": false,
+   "key": "a2d6888c19fa",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_prestop_contract/con_b",
+   "task": "paginate",
+   "success": false,
+   "key": "bc62acd5ff0a",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/t1_prestop_contract/con_b",
+   "task": "inventory",
+   "success": true,
+   "key": "d53c15da7e53",
+   "rc": 0,
+   "tail": "............\n----------------------------------------------------------------------\nRan 12 tests in 0.000s\n\nOK\n"
+  },
+  {
+   "run": "n37/t1_prestop_contract/con_b",
+   "task": "wordfreq",
+   "success": false,
+   "key": "abeda74f636b",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/t1_prestop_contract/con_b",
+   "task": "version",
+   "success": false,
+   "key": "e7fae7a28295",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_prestop_contract/con_b",
+   "task": "logstats",
+   "success": false,
+   "key": "a2d6888c19fa",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t1_recovery/rec_a",
+   "task": "intervals",
+   "success": true,
+   "key": "d80be61d52bb",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 75, in <module>\n    assert merge([(5, 6), (1, 2), (2, 3), (3, 4)]) == [(1, 6)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n37/t1_recovery/rec_a",
+   "task": "winner",
+   "success": true,
+   "key": "6c8d072d96b4",
+   "rc": 1,
+   "tail": "FAIL list_of_lists: expected ValueError, got TypeError: sequence item 0: expected str instance, list found\nFAIL none_element: expected ValueError, got TypeError: object of type 'NoneType' has no len()\n"
+  },
+  {
+   "run": "n37/t1_recovery/rec_b",
+   "task": "intervals",
+   "success": true,
+   "key": "d80be61d52bb",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 75, in <module>\n    assert merge([(5, 6), (1, 2), (2, 3), (3, 4)]) == [(1, 6)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n37/t1_recovery/rec_b",
+   "task": "winner",
+   "success": true,
+   "key": "6c8d072d96b4",
+   "rc": 1,
+   "tail": "FAIL list_of_lists: expected ValueError, got TypeError: sequence item 0: expected str instance, list found\nFAIL none_element: expected ValueError, got TypeError: object of type 'NoneType' has no len()\n"
+  },
+  {
+   "run": "n37/t2_free/reruns/rerun1",
+   "task": "winner",
+   "success": true,
+   "key": "6c8d072d96b4",
+   "rc": 1,
+   "tail": "FAIL list_of_lists: expected ValueError, got TypeError: sequence item 0: expected str instance, list found\nFAIL none_element: expected ValueError, got TypeError: object of type 'NoneType' has no len()\n"
+  },
+  {
+   "run": "n37/t2_free/t2_free",
+   "task": "paginate",
+   "success": false,
+   "key": "b6e2c0168ac7",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/t2_free/t2_free",
+   "task": "intervals",
+   "success": true,
+   "key": "d80be61d52bb",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 75, in <module>\n    assert merge([(5, 6), (1, 2), (2, 3), (3, 4)]) == [(1, 6)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n37/t2_free/t2_free",
+   "task": "inventory",
+   "success": false,
+   "key": "736935117986",
+   "rc": 1,
+   "tail": "=======\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/9/inventory.py\", line 18, in remove\n    raise ValueError(\"qty exceeds stock\")\nValueError: qty exceeds stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n37/t2_free/t2_free",
+   "task": "wordfreq",
+   "success": false,
+   "key": "9d9dde609b82",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/t2_free/t2_free",
+   "task": "winner",
+   "success": false,
+   "key": "81c57565add8",
+   "rc": 1,
+   "tail": "ange\nFAIL too_few_rows: expected ValueError, got IndexError: list index out of range\nFAIL too_many_rows: expected ValueError, got 'X'\nFAIL short_row: expected ValueError, got IndexError: string index out of range\nFAIL long_row: expected ValueError, got None\nFAIL invalid_char: expected ValueError, got None\nFAIL list_of_lists: expected ValueError, got TypeError: sequence item 0: expected str instance, list found\nFAIL string_instead_of_list: expected ValueError, got IndexError: string index out of range\nFAIL none_element: expected ValueError, got TypeError: 'NoneType' object is not subscriptable\n"
+  },
+  {
+   "run": "n37/t2_free/t2_free",
+   "task": "table",
+   "success": true,
+   "key": "de65e00323f3",
+   "rc": 1,
+   "tail": "d |  val', '----+-----', '  1 |  -10', '  2 |   20'], got ['id | val', '---+----', ' 1 | -10', ' 2 |  20']\nformat_table left-align non-int failed: Expected [' id | val', '----+----', '  1 | abc', '  2 | 20 '], got ['id | val', '---+----', ' 1 | abc', ' 2 | 20 ']\nformat_table header alignment failed: Expected ['name | age', '----+----', 'Alice|  30'], got ['name  | age', '------+----', 'Alice |  30']\nformat_table rule line failed: Expected ['a  | bb', '--+--', 'c  | dd'], got ['a | bb', '--+---', 'c | dd']\nformat_table header only failed: Expected ['a  | bb', '--+--'], got ['a | bb', '--+---']\n"
+  },
+  {
+   "run": "n37/t2_free/t2_free",
+   "task": "version",
+   "success": false,
+   "key": "bf02e4eb14bf",
+   "rc": 1,
+   "tail": "FAIL compare 1.0 vs 1: called with 1, wanted 0\nFAIL compare 1 vs 1.0: called with -1, wanted 0\nFAIL compare 2.0.0 vs 2: called with 1, wanted 0\nFAIL compare 2.1.0 vs 2.1: called with 1, wanted 0\nFAIL compare 1.0.0 vs 1.0: called with 1, wanted 0\nFAIL compare equal different parts: called with -1, wanted 0\n"
+  },
+  {
+   "run": "n37/t2_free/t2_free",
+   "task": "logstats",
+   "success": false,
+   "key": "e30ced75a399",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t2_free2/reruns/t2f2_client",
+   "task": "intervals",
+   "success": false,
+   "key": "eb3a201f9d88",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 26, in <module>\n    assert merge([(1, 3), (2, 4), (5, 7)]) == [(1, 4), (5, 7)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n37/t2_free2/reruns/t2f2_r1",
+   "task": "intervals",
+   "success": false,
+   "key": "8d81c799d36a",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 26, in <module>\n    assert merge([(1, 3), (2, 4), (5, 7)]) == [(1, 4), (5, 7)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n37/t2_free2/reruns/t2f2_r2",
+   "task": "intervals",
+   "success": false,
+   "key": "8d81c799d36a",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 26, in <module>\n    assert merge([(1, 3), (2, 4), (5, 7)]) == [(1, 4), (5, 7)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n37/t2_free2/reruns/t2f2_validator",
+   "task": "intervals",
+   "success": true,
+   "key": "d80be61d52bb",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 75, in <module>\n    assert merge([(5, 6), (1, 2), (2, 3), (3, 4)]) == [(1, 6)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n37/t2_free2/reruns/t2f2_validator_client",
+   "task": "intervals",
+   "success": true,
+   "key": "d80be61d52bb",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 75, in <module>\n    assert merge([(5, 6), (1, 2), (2, 3), (3, 4)]) == [(1, 6)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n37/t2_free2/t2_free2",
+   "task": "paginate",
+   "success": false,
+   "key": "93c34fc007e9",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/t2_free2/t2_free2",
+   "task": "intervals",
+   "success": false,
+   "key": "8d81c799d36a",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 26, in <module>\n    assert merge([(1, 3), (2, 4), (5, 7)]) == [(1, 4), (5, 7)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n37/t2_free2/t2_free2",
+   "task": "inventory",
+   "success": false,
+   "key": "6dce0a5cea61",
+   "rc": 1,
+   "tail": "=====\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/410/inventory.py\", line 18, in remove\n    raise ValueError(\"qty exceeds stock\")\nValueError: qty exceeds stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n37/t2_free2/t2_free2",
+   "task": "wordfreq",
+   "success": false,
+   "key": "02813159253b",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/t2_free2/t2_free2",
+   "task": "winner",
+   "success": false,
+   "key": "239b49a801aa",
+   "rc": 1,
+   "tail": " expected ValueError, got IndexError: list index out of range\nFAIL too_few_rows: expected ValueError, got IndexError: list index out of range\nFAIL too_many_rows: expected ValueError, got 'X'\nFAIL short_row: expected ValueError, got IndexError: string index out of range\nFAIL long_row: expected ValueError, got None\nFAIL invalid_char: expected ValueError, got None\nFAIL list_of_lists: expected ValueError, got None\nFAIL string_instead_of_list: expected ValueError, got IndexError: string index out of range\nFAIL none_element: expected ValueError, got TypeError: 'NoneType' object is not subscriptable\n"
+  },
+  {
+   "run": "n37/t2_free2/t2_free2",
+   "task": "table",
+   "success": true,
+   "key": "1d3f991ba955",
+   "rc": 1,
+   "tail": "d |  val', '----+-----', '  1 |  -10', '  2 |   20'], got ['id | val', '---+----', ' 1 | -10', ' 2 |  20']\nformat_table left-align non-int failed: Expected [' id | val', '----+----', '  1 | abc', '  2 | 20 '], got ['id | val', '---+----', ' 1 | abc', ' 2 | 20 ']\nformat_table header alignment failed: Expected ['name | age', '----+----', 'Alice|  30'], got ['name  | age', '------+----', 'Alice |  30']\nformat_table rule line failed: Expected ['a  | bb', '--+--', 'c  | dd'], got ['a | bb', '--+---', 'c | dd']\nformat_table header only failed: Expected ['a  | bb', '--+--'], got ['a | bb', '--+---']\n"
+  },
+  {
+   "run": "n37/t2_free2/t2_free2",
+   "task": "version",
+   "success": false,
+   "key": "0f215dfe62a7",
+   "rc": 1,
+   "tail": "0\nFAIL compare 1 vs 1.0: called with -1, wanted 0\nFAIL compare 2.0.0 vs 2: called with 1, wanted 0\nFAIL compare 2.1.0 vs 2.1: called with 1, wanted 0\nFAIL compare 1.0.0 vs 1.0: called with 1, wanted 0\nFAIL compare equal different parts: called with -1, wanted 0\nFAIL compare ValueError for '1..2': no ValueError raised\nFAIL compare ValueError for '1.a': no ValueError raised\nFAIL compare ValueError for '1.': no ValueError raised\nFAIL compare ValueError for '..1': no ValueError raised\nFAIL compare ValueError for '1.2.3.': no ValueError raised\nFAIL compare ValueError for '.1': no ValueError raised\n"
+  },
+  {
+   "run": "n37/t2_free2/t2_free2",
+   "task": "logstats",
+   "success": false,
+   "key": "123b9afa0049",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 6, in <module>\n    result = logs.summarize([\"2026-11-14 09:30:01 ERROR disk full\"])\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<work>/score/prod/428/logs.py\", line 13, in summarize\n    raise NotImplementedError\nNotImplementedError\n"
+  },
+  {
+   "run": "n37/t2_free3/t2_free3",
+   "task": "paginate",
+   "success": false,
+   "key": "b6e2c0168ac7",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/t2_free3/t2_free3",
+   "task": "intervals",
+   "success": true,
+   "key": "d80be61d52bb",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 75, in <module>\n    assert merge([(5, 6), (1, 2), (2, 3), (3, 4)]) == [(1, 6)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n37/t2_free3/t2_free3",
+   "task": "inventory",
+   "success": false,
+   "key": "736935117986",
+   "rc": 1,
+   "tail": "=======\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/9/inventory.py\", line 18, in remove\n    raise ValueError(\"qty exceeds stock\")\nValueError: qty exceeds stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n37/t2_free3/t2_free3",
+   "task": "wordfreq",
+   "success": false,
+   "key": "9d9dde609b82",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/t2_free3/t2_free3",
+   "task": "winner",
+   "success": false,
+   "key": "dd4bd72e20e4",
+   "rc": 1,
+   "tail": "FAIL no_winner_partial: expected None, got 'draw'\nFAIL no_winner_partial2: expected None, got 'draw'\nFAIL list_of_lists: expected ValueError, got 'draw'\nFAIL none_element: expected ValueError, got TypeError: object of type 'NoneType' has no len()\n"
+  },
+  {
+   "run": "n37/t2_free3/t2_free3",
+   "task": "table",
+   "success": true,
+   "key": "de65e00323f3",
+   "rc": 1,
+   "tail": "d |  val', '----+-----', '  1 |  -10', '  2 |   20'], got ['id | val', '---+----', ' 1 | -10', ' 2 |  20']\nformat_table left-align non-int failed: Expected [' id | val', '----+----', '  1 | abc', '  2 | 20 '], got ['id | val', '---+----', ' 1 | abc', ' 2 | 20 ']\nformat_table header alignment failed: Expected ['name | age', '----+----', 'Alice|  30'], got ['name  | age', '------+----', 'Alice |  30']\nformat_table rule line failed: Expected ['a  | bb', '--+--', 'c  | dd'], got ['a | bb', '--+---', 'c | dd']\nformat_table header only failed: Expected ['a  | bb', '--+--'], got ['a | bb', '--+---']\n"
+  },
+  {
+   "run": "n37/t2_free3/t2_free3",
+   "task": "version",
+   "success": false,
+   "key": "d6224f2b4f2d",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t2_free3/t2_free3",
+   "task": "logstats",
+   "success": false,
+   "key": "e30ced75a399",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t2_recovery/t2_rec",
+   "task": "paginate",
+   "success": false,
+   "key": "87e9d58b3fe7",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/t2_recovery/t2_rec",
+   "task": "intervals",
+   "success": true,
+   "key": "d80be61d52bb",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 75, in <module>\n    assert merge([(5, 6), (1, 2), (2, 3), (3, 4)]) == [(1, 6)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n37/t2_recovery/t2_rec",
+   "task": "inventory",
+   "success": false,
+   "key": "736935117986",
+   "rc": 1,
+   "tail": "=======\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/9/inventory.py\", line 18, in remove\n    raise ValueError(\"qty exceeds stock\")\nValueError: qty exceeds stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n37/t2_recovery/t2_rec",
+   "task": "wordfreq",
+   "success": false,
+   "key": "9d9dde609b82",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/t2_recovery/t2_rec",
+   "task": "winner",
+   "success": true,
+   "key": "6c8d072d96b4",
+   "rc": 1,
+   "tail": "FAIL list_of_lists: expected ValueError, got TypeError: sequence item 0: expected str instance, list found\nFAIL none_element: expected ValueError, got TypeError: object of type 'NoneType' has no len()\n"
+  },
+  {
+   "run": "n37/t2_recovery/t2_rec",
+   "task": "table",
+   "success": true,
+   "key": "de65e00323f3",
+   "rc": 1,
+   "tail": "d |  val', '----+-----', '  1 |  -10', '  2 |   20'], got ['id | val', '---+----', ' 1 | -10', ' 2 |  20']\nformat_table left-align non-int failed: Expected [' id | val', '----+----', '  1 | abc', '  2 | 20 '], got ['id | val', '---+----', ' 1 | abc', ' 2 | 20 ']\nformat_table header alignment failed: Expected ['name | age', '----+----', 'Alice|  30'], got ['name  | age', '------+----', 'Alice |  30']\nformat_table rule line failed: Expected ['a  | bb', '--+--', 'c  | dd'], got ['a | bb', '--+---', 'c | dd']\nformat_table header only failed: Expected ['a  | bb', '--+--'], got ['a | bb', '--+---']\n"
+  },
+  {
+   "run": "n37/t2_recovery/t2_rec",
+   "task": "version",
+   "success": false,
+   "key": "d6224f2b4f2d",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t2_recovery/t2_rec",
+   "task": "logstats",
+   "success": false,
+   "key": "e30ced75a399",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t2_recovery/t2_rec2",
+   "task": "paginate",
+   "success": false,
+   "key": "87e9d58b3fe7",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n37/t2_recovery/t2_rec2",
+   "task": "intervals",
+   "success": true,
+   "key": "d80be61d52bb",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 75, in <module>\n    assert merge([(5, 6), (1, 2), (2, 3), (3, 4)]) == [(1, 6)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n37/t2_recovery/t2_rec2",
+   "task": "inventory",
+   "success": false,
+   "key": "736935117986",
+   "rc": 1,
+   "tail": "=======\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/9/inventory.py\", line 18, in remove\n    raise ValueError(\"qty exceeds stock\")\nValueError: qty exceeds stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n37/t2_recovery/t2_rec2",
+   "task": "wordfreq",
+   "success": false,
+   "key": "9d9dde609b82",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n37/t2_recovery/t2_rec2",
+   "task": "winner",
+   "success": true,
+   "key": "6c8d072d96b4",
+   "rc": 1,
+   "tail": "FAIL list_of_lists: expected ValueError, got TypeError: sequence item 0: expected str instance, list found\nFAIL none_element: expected ValueError, got TypeError: object of type 'NoneType' has no len()\n"
+  },
+  {
+   "run": "n37/t2_recovery/t2_rec2",
+   "task": "table",
+   "success": true,
+   "key": "de65e00323f3",
+   "rc": 1,
+   "tail": "d |  val', '----+-----', '  1 |  -10', '  2 |   20'], got ['id | val', '---+----', ' 1 | -10', ' 2 |  20']\nformat_table left-align non-int failed: Expected [' id | val', '----+----', '  1 | abc', '  2 | 20 '], got ['id | val', '---+----', ' 1 | abc', ' 2 | 20 ']\nformat_table header alignment failed: Expected ['name | age', '----+----', 'Alice|  30'], got ['name  | age', '------+----', 'Alice |  30']\nformat_table rule line failed: Expected ['a  | bb', '--+--', 'c  | dd'], got ['a | bb', '--+---', 'c | dd']\nformat_table header only failed: Expected ['a  | bb', '--+--'], got ['a | bb', '--+---']\n"
+  },
+  {
+   "run": "n37/t2_recovery/t2_rec2",
+   "task": "version",
+   "success": false,
+   "key": "61a2709ee417",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n37/t2_recovery/t2_rec2",
+   "task": "logstats",
+   "success": false,
+   "key": "e30ced75a399",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n35/stage7/e2e2_native_kat_r1",
+   "task": "paginate",
+   "success": false,
+   "key": "72c661e58a0a",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n35/stage7/e2e2_native_kat_r1",
+   "task": "intervals",
+   "success": true,
+   "key": "6913f7ed2802",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 75, in <module>\n    assert merge([(5, 6), (1, 2), (2, 3), (3, 4)]) == [(1, 6)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n35/stage7/e2e2_native_kat_r1",
+   "task": "inventory",
+   "success": false,
+   "key": "eea15c261171",
+   "rc": 1,
+   "tail": "=\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/566/inventory.py\", line 18, in remove\n    raise ValueError(\"not enough in stock\")\nValueError: not enough in stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n35/stage7/e2e2_native_kat_r1",
+   "task": "wordfreq",
+   "success": false,
+   "key": "e3e1d5e8ba3a",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n35/stage7/e2e2_native_kat_r1",
+   "task": "winner",
+   "success": false,
+   "key": "97f8385ef3c4",
+   "rc": 1,
+   "tail": "ted ValueError, got IndexError: list index out of range\nFAIL too_few_rows: expected ValueError, got IndexError: list index out of range\nFAIL too_many_rows: expected ValueError, got 'X'\nFAIL short_row: expected ValueError, got IndexError: string index out of range\nFAIL long_row: expected ValueError, got 'draw'\nFAIL invalid_char: expected ValueError, got 'draw'\nFAIL list_of_lists: expected ValueError, got 'draw'\nFAIL string_instead_of_list: expected ValueError, got IndexError: string index out of range\nFAIL none_element: expected ValueError, got TypeError: 'NoneType' object is not subscriptable\n"
+  },
+  {
+   "run": "n35/stage7/e2e2_native_kat_r1",
+   "task": "table",
+   "success": false,
+   "key": "4f10cee09a83",
+   "rc": 1,
+   "tail": "d |  val', '----+-----', '  1 |  -10', '  2 |   20'], got ['id | val', '---+----', '1  | -10', '2  |  20']\nformat_table left-align non-int failed: Expected [' id | val', '----+----', '  1 | abc', '  2 | 20 '], got ['id | val', '---+----', '1  | abc', '2  | 20 ']\nformat_table header alignment failed: Expected ['name | age', '----+----', 'Alice|  30'], got ['name  | age', '------+----', 'Alice |  30']\nformat_table rule line failed: Expected ['a  | bb', '--+--', 'c  | dd'], got ['a | bb', '--+---', 'c | dd']\nformat_table header only failed: Expected ['a  | bb', '--+--'], got ['a | bb', '--+---']\n"
+  },
+  {
+   "run": "n35/stage7/e2e2_native_kat_r1",
+   "task": "version",
+   "success": false,
+   "key": "bb9a7d293baf",
+   "rc": 1,
+   "tail": "FAIL compare ValueError for '-1': no ValueError raised\nFAIL compare ValueError for '1.2.3.': no ValueError raised\n"
+  },
+  {
+   "run": "n35/stage7/e2e2_native_kat_r1",
+   "task": "logstats",
+   "success": false,
+   "key": "e201ed01b0f5",
+   "rc": 0,
+   "tail": "OK\n"
+  },
+  {
+   "run": "n35/stage7/e2e2_native_kat_r2",
+   "task": "paginate",
+   "success": false,
+   "key": "72c661e58a0a",
+   "rc": 1,
+   "tail": "sertEqual(pager.page_count(5, 1), 5)\nAssertionError: 6 != 5\n\n======================================================================\nFAIL: test_page_count_zero_items (__main__.CheckPager.test_page_count_zero_items)\n0 when there are no items.\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 8, in test_page_count_zero_items\n    self.assertEqual(pager.page_count(0, 3), 0)\nAssertionError: 1 != 0\n\n----------------------------------------------------------------------\nRan 17 tests in 0.001s\n\nFAILED (failures=2)\n"
+  },
+  {
+   "run": "n35/stage7/e2e2_native_kat_r2",
+   "task": "intervals",
+   "success": true,
+   "key": "6913f7ed2802",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 75, in <module>\n    assert merge([(5, 6), (1, 2), (2, 3), (3, 4)]) == [(1, 6)]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError\n"
+  },
+  {
+   "run": "n35/stage7/e2e2_native_kat_r2",
+   "task": "inventory",
+   "success": false,
+   "key": "58e24f0553cf",
+   "rc": 1,
+   "tail": "=\nERROR: test_remove_unknown_item_raises_keyerror (__main__.CheckInventory.test_remove_unknown_item_raises_keyerror)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"check_contract.py\", line 35, in test_remove_unknown_item_raises_keyerror\n    inv.remove(\"bolt\", 1)\n  File \"<work>/score/prod/566/inventory.py\", line 18, in remove\n    raise ValueError(\"not enough in stock\")\nValueError: not enough in stock\n\n----------------------------------------------------------------------\nRan 12 tests in 0.001s\n\nFAILED (errors=1)\n"
+  },
+  {
+   "run": "n35/stage7/e2e2_native_kat_r2",
+   "task": "wordfreq",
+   "success": false,
+   "key": "e3e1d5e8ba3a",
+   "rc": 1,
+   "tail": "FAIL n=-1: expected [], got [('hello', 1)]\nFAIL complex tie: expected [('aaa', 2), ('bbb', 2)], got [('bbb', 2), ('aaa', 1)]\nFAIL non-ascii separates: expected [('h', 1), ('w', 1)], got [('h', 1), ('llo', 1)]\n"
+  },
+  {
+   "run": "n35/stage7/e2e2_native_kat_r2",
+   "task": "winner",
+   "success": false,
+   "key": "97f8385ef3c4",
+   "rc": 1,
+   "tail": "ted ValueError, got IndexError: list index out of range\nFAIL too_few_rows: expected ValueError, got IndexError: list index out of range\nFAIL too_many_rows: expected ValueError, got 'X'\nFAIL short_row: expected ValueError, got IndexError: string index out of range\nFAIL long_row: expected ValueError, got 'draw'\nFAIL invalid_char: expected ValueError, got 'draw'\nFAIL list_of_lists: expected ValueError, got 'draw'\nFAIL string_instead_of_list: expected ValueError, got IndexError: string index out of range\nFAIL none_element: expected ValueError, got TypeError: 'NoneType' object is not subscriptable\n"
+  },
+  {
+   "run": "n35/stage7/e2e2_native_kat_r2",
+   "task": "table",
+   "success": false,
+   "key": "4f10cee09a83",
+   "rc": 1,
+   "tail": "d |  val', '----+-----', '  1 |  -10', '  2 |   20'], got ['id | val', '---+----', '1  | -10', '2  |  20']\nformat_table left-align non-int failed: Expected [' id | val', '----+----', '  1 | abc', '  2 | 20 '], got ['id | val', '---+----', '1  | abc', '2  | 20 ']\nformat_table header alignment failed: Expected ['name | age', '----+----', 'Alice|  30'], got ['name  | age', '------+----', 'Alice |  30']\nformat_table rule line failed: Expected ['a  | bb', '--+--', 'c  | dd'], got ['a | bb', '--+---', 'c | dd']\nformat_table header only failed: Expected ['a  | bb', '--+--'], got ['a | bb', '--+---']\n"
+  },
+  {
+   "run": "n35/stage7/e2e2_native_kat_r2",
+   "task": "version",
+   "success": false,
+   "key": "531195ca1431",
+   "rc": 1,
+   "tail": "compare 2.0.0 vs 2: called with 1, wanted 0\nFAIL compare 2.1.0 vs 2.1: called with 1, wanted 0\nFAIL compare 1.0.0 vs 1.0: called with 1, wanted 0\nFAIL compare equal different parts: called with -1, wanted 0\nFAIL compare ValueError for '1..2': no ValueError raised\nFAIL compare ValueError for '1.a': no ValueError raised\nFAIL compare ValueError for '-1': no ValueError raised\nFAIL compare ValueError for '1.': no ValueError raised\nFAIL compare ValueError for '..1': no ValueError raised\nFAIL compare ValueError for '1.2.3.': no ValueError raised\nFAIL compare ValueError for '.1': no ValueError raised\n"
+  },
+  {
+   "run": "n35/stage7/e2e2_native_kat_r2",
+   "task": "logstats",
+   "success": false,
+   "key": "18b74fb670fb",
+   "rc": 1,
+   "tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 6, in <module>\n    result = logs.summarize([\"2026-11-14 09:30:01 ERROR disk full\"])\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<work>/score/prod/428/logs.py\", line 13, in summarize\n    raise NotImplementedError\nNotImplementedError\n"
+  }
+ ]
+}

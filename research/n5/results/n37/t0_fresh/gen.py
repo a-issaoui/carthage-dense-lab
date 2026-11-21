@@ -24,7 +24,7 @@ def prompt(t: dict) -> str:
 def main() -> None:
     server, out = sys.argv[1], Path(sys.argv[2])
     names = sys.argv[3].split(",") if len(sys.argv) > 3 else [t["name"] for t in m.TASKS]
-    work = out.parent; key = work / "key"; key.write_text(KEY + "\n")
+    work = out.parent; key = work / "key"; key.write_text(KEY + "\n"); key.chmod(0o600)
     cmd = [server, "--model-dir", "/models/carthage-archive/models/KAT-Coder-V2.5-Dev", "--api-key-file", str(key),
            "--port", str(PORT), "--model-id", "kat-coder-v2.5-dev", "--model-alias", "carthage", "--rate-per-minute", "0",
            "--max-tokens-cap", "4096", "--cbin", "/models/carthage-archive/cbin-kat-dev/kat-dev-g64s.cbin", "--max-len",
