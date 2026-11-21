@@ -169,6 +169,18 @@ def test_scrub_and_leaks():
     assert e2e1.leaks("/w/x/y", ["/w/x", ""]) == ["/w/x"]
 
 
+def test_every_leak_needle_has_a_substitution(tmp_path, monkeypatch):
+    """G743: a finished row was refused because a tool result named the directory above the work directory."""
+    monkeypatch.setenv("USER", "bob")
+    work = tmp_path / "row" / "row"
+    subs = e2e1.path_subs(work)
+    assert [len(a) for a, _ in subs] == sorted((len(a) for a, _ in subs), reverse=True) and all(a for a, _ in subs)
+    text = f"ls {work.parent}\n{work}/repo {Path.home()}/x {Path.home().name} bob {e2e1.ROOT}/tools"
+    out = e2e1.scrub(text, subs)
+    assert e2e1.leaks(out, e2e1.leak_needles(work)) == []
+    assert out.startswith("ls <scratch>\n<work>/repo <home>/x <user> <user> <repo-root>/tools")
+
+
 def test_repo_and_checks(tmp_path):
     repo = tmp_path / "repo"
     e2e1.make_repo(repo)
@@ -385,6 +397,10 @@ def test_sandbox_confines_writes_and_the_network(tmp_path):
         r = sh(get % other.server_address[1])  # any other host loopback service
         assert r.returncode != 0 and "hello" not in r.stdout
         assert sh("exit 7").returncode == 7  # the relay passes the command's status
+        # G740 (1): /tmp keeps REPO_TIME after the client writes a temporary file, and that file lands in TMPDIR
+        r = sh('f=$(mktemp) && echo "$f" && stat -c %Y /tmp')
+        assert r.returncode == 0 and r.stdout.split() == [r.stdout.split()[0], str(e2e1.REPO_TIME)], r
+        assert r.stdout.startswith(e2e1.BOX_TMPDIR + "/"), r.stdout
         # G378 a: the short bind shows the repository at SHORT only, and nothing else opens
         short = e2e1.sandbox_cmd(repo, home, work / "strace_a.log", "/usr/bin/true", proxy.server_address[1], sock, True)
         r = subprocess.run([*short, "sh", "-c", f"pwd && echo s > short_in && ! test -e {repo} && ! touch {outside}/y "

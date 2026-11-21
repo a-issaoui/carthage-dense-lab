@@ -423,6 +423,19 @@ def scrub(obj: Any, subs: list[tuple[str, str]]) -> Any:
     return obj
 
 
+def leak_needles(work: Path) -> list[str]:
+    """What a written record must not contain: the home, the user's name and the scratch directory above `work`."""
+    return [str(Path.home()), Path.home().name, os.environ.get("USER", ""), str(work.parent)]
+
+
+def path_subs(work: Path) -> list[tuple[str, str]]:
+    """Local path -> placeholder, longest first. Every leak needle has one: a record that only names the directory
+    above `work` (a command that lists it) was refused at the end of a finished row and lost (G743)."""
+    subs = {str(work): "<work>", str(work.parent): "<scratch>", str(ROOT): "<repo-root>", str(Path.home()): "<home>",
+            Path.home().name: "<user>", os.environ.get("USER", ""): "<user>"}
+    return sorted(((a, b) for a, b in subs.items() if a), key=lambda x: -len(x[0]))
+
+
 def leaks(text: str, needles: list[str]) -> list[str]:
     return [n for n in needles if n and n in text]
 
@@ -1630,7 +1643,16 @@ def sandbox_cmd(repo: Path, home: Path, strace_log: Path, claude: str, port: int
     rw = [home, repo, strace_log] if plain else [home, strace_log]
     ro = [Path(claude), relay, *([repo] if read_only and not short else [])]
     return [*box(rw, ro, [*at, ("ro", sock, "/tmp/e2e1")]), *(["--chdir", SHORT] if short else []),
+            "--setenv", "TMPDIR", BOX_TMPDIR, "sh", "-c", FIX_TMP, "sh",
             "python3", "-I", str(relay), str(port), "/tmp/e2e1/proxy.sock"]
+
+
+# N5 G740 (1): /tmp is a fresh tmpfs in every box, so its time ("..", seen from SHORT) was the box's start time, which
+# `ls -la` shows and two runs of a task then read differently. The client's temporary files go one level down
+# (TMPDIR) and the client's own directory is made first; /tmp gets REPO_TIME last. A command that writes /tmp itself
+# still moves it (measured by the paired rows, not prevented here).
+BOX_TMPDIR = "/tmp/t"
+FIX_TMP = f'mkdir -p {BOX_TMPDIR} /tmp/claude-$(id -u) && touch -h -d @{REPO_TIME} /tmp && exec "$@"'
 
 
 def run_task(name: str, prompt: str, repo: Path, work: Path, env: dict, claude: str, proxy: Proxy, sock: Path,
@@ -1811,8 +1833,7 @@ def main() -> None:
             make_repo(r_, t_["files"] if t_ else None)
     else:
         make_repo(repo)
-    SUBS[:] = sorted([(str(work), "<work>"), (str(ROOT), "<repo-root>"), (str(Path.home()), "<home>"),
-                      (Path.home().name, "<user>")], key=lambda x: -len(x[0]))
+    SUBS[:] = path_subs(work)
     tasks: list[dict] = []
     with stack(a.engine, work, a.fake_text, claude, thinking=a.thinking) as st:
         env = st.env(home, variant)
@@ -1867,7 +1888,7 @@ def main() -> None:
     }
     record = scrub(record, SUBS)
     text = json.dumps(record, indent=1)
-    found = leaks(text, [str(Path.home()), Path.home().name, os.environ.get("USER", ""), str(work.parent)])
+    found = leaks(text, leak_needles(work))
     if found:
         raise SystemExit(f"refusing to write {a.out}: it still contains {found}")
     a.out.parent.mkdir(parents=True, exist_ok=True)

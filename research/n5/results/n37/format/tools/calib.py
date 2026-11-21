@@ -7,6 +7,10 @@ OUT.pt: {"stats": {key: {"sum": float64 [K], "n": int}}, "meta": {...}}; keys ar
 (model.layers.L.<...>.weight) of the linear whose input it is; gate_proj carries the input shared with up_proj.
 Each sequence is split into halves A (even 256-token blocks) and B (odd blocks) by position so the error estimate can
 be scored on data the quantiser was not weighted by: sums are kept per half ("sum_a", "sum_b", "n_a", "n_b").
+
+--gram DIR also writes the full input second moment X^T X (float32 [K, K], all rows) of every dense linear, for GPTQ
+(N5 G742): DIR/layer_<L>.pt and DIR/head.pt, {"gram": {key: [K, K]}, "n": {key: rows}}. Linears that share an input
+are stored once, under kat_gptq.GRAM_ALIAS's name; routed experts are not stored.
 """
 import argparse
 import json
@@ -17,8 +21,9 @@ from pathlib import Path
 
 import torch
 
-ROOT = Path("<repo-root>")
-sys.path.insert(0, str(ROOT))
+ROOT = Path(__file__).resolve().parents[6]
+sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]
+from kat_gptq import gram_key  # noqa: E402
 from runtime.engine import FloatOracle, rms_norm_ref  # noqa: E402
 
 MODEL = "/models/carthage-archive/models/KAT-Coder-V2.5-Dev"
@@ -48,6 +53,7 @@ def main() -> None:
     ap.add_argument("--len", type=int, default=2048)
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--layers", type=int, default=0, help="first N layers only (dry run)")
+    ap.add_argument("--gram", default="", help="directory for the dense linears' X^T X (GPTQ)")
     a = ap.parse_args()
     torch.set_num_threads(a.threads)
     seqs = sequences(a.seqs, a.len)
@@ -57,6 +63,23 @@ def main() -> None:
     for b in range(0, a.len, BLOCK):
         half[b:b + BLOCK] = (b // BLOCK) % 2 == 1  # True: half B
     stats: dict = {}
+    grams: dict = {}             # this layer's {key: float64 [K, K]} and rows, written and dropped per layer
+    gram_n: dict = {}
+    if a.gram:
+        Path(a.gram).mkdir(parents=True, exist_ok=True)
+
+    def add_gram(name: str, x: torch.Tensor) -> None:
+        if not a.gram or ".mlp.experts." in name or gram_key(name) != name:
+            return
+        xd = x.double()
+        grams[name] = grams.get(name, 0) + xd.t() @ xd
+        gram_n[name] = gram_n.get(name, 0) + x.shape[0]
+
+    def save_grams(fname: str) -> None:
+        if a.gram:
+            torch.save({"gram": {k: v.float() for k, v in grams.items()}, "n": dict(gram_n)}, Path(a.gram) / fname)
+            grams.clear()
+            gram_n.clear()
     pending: dict = {}           # data_ptr of a weight handed out by _t -> its name
     cur_half: list = [None]      # the current segment's half mask (rows of x)
     t_orig = eng._t
@@ -77,6 +100,7 @@ def main() -> None:
         name = pending.pop(w.data_ptr(), None) if w.dim() == 2 else None
         if name is not None and x.dim() == 2 and x.shape[1] == w.shape[0]:
             key = name.replace("up_proj", "gate_proj")
+            add_gram(name, x)
             if not name.endswith("up_proj.weight"):  # gate and up share the input: counted once
                 s = stats.setdefault(key, {"sum_a": torch.zeros(x.shape[1], dtype=torch.float64),
                                            "sum_b": torch.zeros(x.shape[1], dtype=torch.float64), "n_a": 0, "n_b": 0})
@@ -128,6 +152,7 @@ def main() -> None:
                 xs[i] = eng.layer(li, x, 0)
                 rows_half[0] = None
             cur_half[0] = None
+            save_grams(f"layer_{li}.pt")
             eng._kept.pop(li, None)
             eng.kept_bytes = 0
             rec = {"layer": li, "s": round(time.time() - t1, 1),
@@ -140,11 +165,14 @@ def main() -> None:
                 h = rms_norm_ref(x, g, eng.cfg.eps)
                 s = stats.setdefault("lm_head.weight", {"sum_a": torch.zeros(h.shape[1], dtype=torch.float64),
                                                        "sum_b": torch.zeros(h.shape[1], dtype=torch.float64), "n_a": 0, "n_b": 0})
+                add_gram("lm_head.weight", h)
                 hb = half[:h.shape[0]]
                 s["sum_a"] += h[~hb].double().pow(2).sum(0)
                 s["sum_b"] += h[hb].double().pow(2).sum(0)
                 s["n_a"] += int((~hb).sum())
                 s["n_b"] += int(hb.sum())
+    if L == eng.cfg.layers:
+        save_grams("head.pt")
     meta = {"model": MODEL, "texts": [str(p.relative_to(ROOT)) for p in TEXTS], "seqs": [{k: v for k, v in s.items() if k != "ids"} for s in seqs],
             "len": a.len, "layers": L, "seconds": round(time.time() - t0, 1), "log": log, "block": BLOCK,
             "peak_rss_gib": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20, 2)}
