@@ -1,0 +1,231 @@
+runs 50 with raw 50 task-runs 622 failing 207 (timeouts 48 ) passing 415 unlinked result turns 0
+bash/tool call classes {'none': 7411, 'cat_ro': 2447, 'tool_Edit': 853, 'cat_run': 4964, 'tool_Read': 848, 'R1_redirect': 140, 'cat_other': 216, 'R5_script_write': 38, 'R2_cmdword': 29, 'R4_git': 3, 'R6_install_or_find_exec': 4, 'R3_inplace': 2}
+
+== MAIN (edits = tools + Bash heuristic; normalised result fp)
+det | fired fail pass | prec recall | FAIL: fire_turn; total; turns_after; model_wall_after | sum model_wall_after (upper task wall) | PASS: fire_turn; total; turns_after; model_wall_after; recovered(edit after)
+D1 | 55 41 14 | 0.745 0.198 | 7 [4..22] ; 10 [5..53] ; 1 [0..46] ; 14.5 [0..333.5] | 4298 (4665) | 5.5 [5..18] ; 13 [5..18] ; 8 [0..8] ; 118.7 [0..149.7] ; 8 / 14
+D1a_identical | 31 23 8 | 0.742 0.111 | 7 [4..17] ; 22 [5..53] ; 17 [1..46] ; 248.5 [0..333.5] | 4298 (4643) | 5 [5..6] ; 13 [13..14] ; 8 [8..8] ; 147.6 [115.1..149.7] ; 8 / 8
+D1b_server_notice | 30 24 6 | 0.8 0.116 | 7.5 [6..22] ; 7.5 [6..22] ; 0 [0..0] ; 0 [0..0] | 0 (31) | 7.5 [5..18] ; 7.5 [5..18] ; 0 [0..0] ; 0 [0..0] ; 0 / 6
+D2 | 23 23 0 | 1.0 0.111 | 12 [7..27] ; 28 [20..53] ; 15 [3..44] ; 224.5 [59..321.1] | 4599 (4818) | - ; - ; - ; - ; 0 / 0
+D2_k2 | 23 23 0 | 1.0 0.111 | 12 [7..27] ; 28 [20..53] ; 15 [3..44] ; 224.5 [59..321.1] | 4599 (4818) | - ; - ; - ; - ; 0 / 0
+D2_k3 | 14 14 0 | 1.0 0.068 | 11 [9..21] ; 30 [22..53] ; 15.5 [4..42] ; 229.2 [99.8..307.7] | 3123 (3416) | - ; - ; - ; - ; 0 / 0
+D2_k4 | 16 16 0 | 1.0 0.077 | 13.5 [11..31] ; 30.5 [22..53] ; 13.5 [2..40] ; 192.8 [50.2..293.9] | 3029 (3324) | - ; - ; - ; - ; 0 / 0
+D2_k5 | 14 14 0 | 1.0 0.068 | 15 [13..25] ; 30 [22..53] ; 11.5 [0..38] ; 168.6 [0..280.9] | 2387 (2680) | - ; - ; - ; - ; 0 / 0
+D2_k6 | 15 15 0 | 1.0 0.072 | 17 [15..35] ; 31 [22..53] ; 12 [1..36] ; 164.6 [15.5..267.8] | 2254 (2552) | - ; - ; - ; - ; 0 / 0
+D2_k7 | 13 13 0 | 1.0 0.063 | 19 [17..29] ; 30 [22..53] ; 10 [4..34] ; 138 [47.7..254.2] | 1731 (2028) | - ; - ; - ; - ; 0 / 0
+D2_k8 | 14 14 0 | 1.0 0.068 | 21 [19..31] ; 30.5 [22..53] ; 8 [2..32] ; 112 [23.3..239.3] | 1535 (1835) | - ; - ; - ; - ; 0 / 0
+D3 | 94 62 32 | 0.66 0.3 | 8 [4..26] ; 22 [6..53] ; 4 [1..47] ; 91.5 [0..359.8] | 8738 (8988) | 5 [4..16] ; 13 [5..24] ; 5 [1..20] ; 70.6 [8.6..319.7] ; 18 / 32
+D3_run | 80 52 28 | 0.65 0.251 | 8 [4..26] ; 21.5 [6..47] ; 4 [1..42] ; 91.5 [0..338.2] | 7343 (7563) | 5.5 [4..16] ; 13 [5..24] ; 4.5 [1..20] ; 70.6 [8.6..319.7] ; 14 / 28
+D3_ro | 15 10 5 | 0.667 0.048 | 7 [4..24] ; 30.5 [9..53] ; 24 [1..47] ; 302.1 [21.9..359.8] | 2212 (2230) | 4 [4..20] ; 13 [11..24] ; 8 [1..13] ; 94.9 [10.2..176.5] ; 3 / 5
+D3_other | 8 6 2 | 0.75 0.029 | 20 [20..20] ; 22 [22..28] ; 2 [2..8] ; 17.5 [17.2..101.9] | 273 (270) | 6 [6..6] ; 10 [10..10] ; 4 [4..4] ; 27.8 [27.7..27.9] ; 2 / 2
+D3b | 55 48 7 | 0.873 0.232 | 9 [4..26] ; 22 [6..53] ; 4 [1..46] ; 92.7 [8.1..333.5] | 6646 (6849) | 7 [4..17] ; 8 [5..21] ; 1 [1..5] ; 12.9 [6.7..87.7] ; 3 / 7
+D3b_run | 47 40 7 | 0.851 0.193 | 7 [4..26] ; 22 [6..47] ; 4 [1..41] ; 119.3 [8.2..330.4] | 5800 (5971) | 7 [4..17] ; 8 [5..21] ; 1 [1..5] ; 12.9 [6.7..87.7] ; 3 / 7
+D3b_ro | 3 3 0 | 1.0 0.014 | 7 [7..11] ; 48 [44..53] ; 41 [33..46] ; 295.9 [294.1..333.5] | 924 (953) | - ; - ; - ; - ; 0 / 0
+D3b_other | 6 6 0 | 1.0 0.029 | 21 [21..21] ; 22 [22..28] ; 1 [1..7] ; 8.3 [8.1..92.8] | 218 (216) | - ; - ; - ; - ; 0 / 0
+D4 | 92 52 40 | 0.565 0.251 | 6 [3..21] ; 22 [6..47] ; 11 [1..44] ; 220.1 [8.1..359.1] | 10132 (10460) | 5 [3..12] ; 12 [5..24] ; 7 [1..20] ; 68.4 [12.4..319.7] ; 30 / 40
+U_D2|D3b|D4 | 114 69 45 | 0.605 0.333 | 6 [3..22] ; 22 [6..53] ; 10 [1..46] ; 195 [8.1..359.1] | 12185 (12541) | 5 [3..12] ; 12 [5..24] ; 5 [1..20] ; 68.4 [6.7..319.7] ; 32 / 45
+D1 FAIL {'weekdays': 8, 'roman': 6, 'undo': 6, 'flatten': 5, 'template': 3, 'winner': 3, 'ringbuffer': 3, 'extract': 2, 'movefn': 2, 'wordfreq': 1, 'config': 1, 'logstats': 1} PASS {'weekdays': 7, 'flatten': 2, 'slugify': 2, 'undo': 2, 'ringbuffer': 1}
+D1a_identical FAIL {'weekdays': 6, 'ringbuffer': 3, 'roman': 2, 'winner': 2, 'extract': 2, 'movefn': 2, 'undo': 2, 'wordfreq': 1, 'template': 1, 'config': 1, 'logstats': 1} PASS {'weekdays': 6, 'flatten': 2}
+D1b_server_notice FAIL {'roman': 6, 'flatten': 5, 'undo': 4, 'template': 3, 'winner': 2, 'weekdays': 2, 'extract': 2} PASS {'slugify': 2, 'undo': 2, 'ringbuffer': 1, 'weekdays': 1}
+D2 FAIL {'undo': 10, 'weekdays': 5, 'ringbuffer': 3, 'movefn': 2, 'template': 1, 'config': 1, 'logstats': 1} PASS {}
+D2_k2 FAIL {'undo': 10, 'weekdays': 5, 'ringbuffer': 3, 'movefn': 2, 'template': 1, 'config': 1, 'logstats': 1} PASS {}
+D2_k3 FAIL {'weekdays': 5, 'ringbuffer': 3, 'movefn': 2, 'undo': 2, 'config': 1, 'logstats': 1} PASS {}
+D2_k4 FAIL {'weekdays': 5, 'undo': 4, 'ringbuffer': 3, 'movefn': 2, 'config': 1, 'logstats': 1} PASS {}
+D2_k5 FAIL {'weekdays': 5, 'ringbuffer': 3, 'movefn': 2, 'undo': 2, 'config': 1, 'logstats': 1} PASS {}
+D2_k6 FAIL {'weekdays': 5, 'undo': 3, 'ringbuffer': 3, 'movefn': 2, 'config': 1, 'logstats': 1} PASS {}
+D2_k7 FAIL {'weekdays': 5, 'ringbuffer': 3, 'movefn': 2, 'undo': 1, 'config': 1, 'logstats': 1} PASS {}
+D2_k8 FAIL {'weekdays': 5, 'ringbuffer': 3, 'undo': 2, 'movefn': 2, 'config': 1, 'logstats': 1} PASS {}
+D3 FAIL {'undo': 19, 'template': 13, 'weekdays': 8, 'roman': 6, 'winner': 3, 'ringbuffer': 3, 'getpath': 2, 'extract': 2, 'movefn': 2, 'logstats': 2, 'flatten': 1, 'config': 1} PASS {'weekdays': 7, 'undo': 5, 'defaults': 4, 'slugify': 4, 'grep': 3, 'template': 3, 'base': 2, 'flatten': 2, 'winner': 1, 'ringbuffer': 1}
+D3_run FAIL {'template': 13, 'undo': 13, 'weekdays': 8, 'roman': 6, 'winner': 3, 'ringbuffer': 3, 'extract': 2, 'logstats': 2, 'flatten': 1, 'config': 1} PASS {'weekdays': 7, 'defaults': 4, 'grep': 3, 'template': 3, 'undo': 3, 'base': 2, 'flatten': 2, 'slugify': 2, 'winner': 1, 'ringbuffer': 1}
+D3_ro FAIL {'undo': 3, 'getpath': 2, 'extract': 2, 'movefn': 2, 'config': 1} PASS {'undo': 3, 'template': 1, 'defaults': 1}
+D3_other FAIL {'undo': 6} PASS {'slugify': 2}
+D3b FAIL {'undo': 16, 'weekdays': 8, 'template': 8, 'roman': 6, 'winner': 3, 'ringbuffer': 3, 'movefn': 2, 'config': 1, 'logstats': 1} PASS {'flatten': 2, 'slugify': 2, 'defaults': 1, 'ringbuffer': 1, 'weekdays': 1}
+D3b_run FAIL {'undo': 10, 'weekdays': 8, 'template': 8, 'roman': 6, 'winner': 3, 'ringbuffer': 3, 'config': 1, 'logstats': 1} PASS {'flatten': 2, 'slugify': 2, 'defaults': 1, 'ringbuffer': 1, 'weekdays': 1}
+D3b_ro FAIL {'movefn': 2, 'config': 1} PASS {}
+D3b_other FAIL {'undo': 6} PASS {}
+D4 FAIL {'undo': 16, 'template': 14, 'weekdays': 8, 'getpath': 4, 'winner': 4, 'logstats': 3, 'extract': 2, 'config': 1} PASS {'weekdays': 10, 'wrap': 7, 'undo': 6, 'grep': 5, 'defaults': 3, 'template': 3, 'validate': 1, 'base': 1, 'winner': 1, 'roman': 1, 'duration': 1, 'config': 1}
+U_D2|D3b|D4 FAIL {'undo': 19, 'template': 15, 'weekdays': 8, 'roman': 6, 'winner': 6, 'getpath': 4, 'logstats': 3, 'ringbuffer': 3, 'extract': 2, 'movefn': 2, 'config': 1} PASS {'weekdays': 10, 'wrap': 7, 'undo': 6, 'grep': 5, 'defaults': 3, 'template': 3, 'flatten': 2, 'slugify': 2, 'validate': 1, 'base': 1, 'winner': 1, 'roman': 1, 'duration': 1, 'ringbuffer': 1, 'config': 1}
+
+== SENSITIVITY A: edits = Edit/Write tools only
+det | fired fail pass | prec recall | FAIL: fire_turn; total; turns_after; model_wall_after | sum model_wall_after (upper task wall) | PASS: fire_turn; total; turns_after; model_wall_after; recovered(edit after)
+D1 | 55 41 14 | 0.745 0.198 | 7 [4..22] ; 10 [5..53] ; 1 [0..46] ; 14.5 [0..333.5] | 4298 (4665) | 5.5 [5..18] ; 13 [5..18] ; 8 [0..8] ; 118.7 [0..149.7] ; 8 / 14
+D1a_identical | 31 23 8 | 0.742 0.111 | 7 [4..17] ; 22 [5..53] ; 17 [1..46] ; 248.5 [0..333.5] | 4298 (4643) | 5 [5..6] ; 13 [13..14] ; 8 [8..8] ; 147.6 [115.1..149.7] ; 8 / 8
+D1b_server_notice | 30 24 6 | 0.8 0.116 | 7.5 [6..22] ; 7.5 [6..22] ; 0 [0..0] ; 0 [0..0] | 0 (31) | 7.5 [5..18] ; 7.5 [5..18] ; 0 [0..0] ; 0 [0..0] ; 0 / 6
+D2 | 23 23 0 | 1.0 0.111 | 12 [7..27] ; 28 [20..53] ; 15 [3..44] ; 224.5 [59..321.1] | 4599 (4818) | - ; - ; - ; - ; 0 / 0
+D2_k2 | 23 23 0 | 1.0 0.111 | 12 [7..27] ; 28 [20..53] ; 15 [3..44] ; 224.5 [59..321.1] | 4599 (4818) | - ; - ; - ; - ; 0 / 0
+D2_k3 | 14 14 0 | 1.0 0.068 | 11 [9..21] ; 30 [22..53] ; 15.5 [4..42] ; 229.2 [99.8..307.7] | 3123 (3416) | - ; - ; - ; - ; 0 / 0
+D2_k4 | 16 16 0 | 1.0 0.077 | 13.5 [11..31] ; 30.5 [22..53] ; 13.5 [2..40] ; 192.8 [50.2..293.9] | 3029 (3324) | - ; - ; - ; - ; 0 / 0
+D2_k5 | 14 14 0 | 1.0 0.068 | 15 [13..25] ; 30 [22..53] ; 11.5 [0..38] ; 168.6 [0..280.9] | 2387 (2680) | - ; - ; - ; - ; 0 / 0
+D2_k6 | 15 15 0 | 1.0 0.072 | 17 [15..35] ; 31 [22..53] ; 12 [1..36] ; 164.6 [15.5..267.8] | 2254 (2552) | - ; - ; - ; - ; 0 / 0
+D2_k7 | 13 13 0 | 1.0 0.063 | 19 [17..29] ; 30 [22..53] ; 10 [4..34] ; 138 [47.7..254.2] | 1731 (2028) | - ; - ; - ; - ; 0 / 0
+D2_k8 | 14 14 0 | 1.0 0.068 | 21 [19..31] ; 30.5 [22..53] ; 8 [2..32] ; 112 [23.3..239.3] | 1535 (1835) | - ; - ; - ; - ; 0 / 0
+D3 | 96 62 34 | 0.646 0.3 | 8 [4..26] ; 22 [6..53] ; 4 [1..47] ; 91.5 [0..359.8] | 8764 (9013) | 5 [4..16] ; 13 [5..24] ; 5 [1..20] ; 71.2 [8.6..319.7] ; 16 / 34
+D3_run | 81 52 29 | 0.642 0.251 | 8 [4..26] ; 21.5 [6..47] ; 4 [1..42] ; 91.5 [0..338.2] | 7369 (7588) | 6 [4..16] ; 13 [5..24] ; 3 [1..20] ; 54.1 [8.6..319.7] ; 14 / 29
+D3_ro | 16 10 6 | 0.625 0.048 | 7 [4..24] ; 30.5 [9..53] ; 24 [1..47] ; 302.1 [21.9..359.8] | 2212 (2230) | 4.5 [4..20] ; 12.5 [8..24] ; 6 [1..13] ; 76.3 [10.2..176.5] ; 3 / 6
+D3_other | 11 6 5 | 0.545 0.029 | 20 [20..20] ; 22 [22..28] ; 2 [2..8] ; 17.5 [17.2..101.9] | 273 (270) | 6 [6..11] ; 14 [10..17] ; 6 [4..8] ; 105.2 [27.7..122.3] ; 2 / 5
+D3b | 56 48 8 | 0.857 0.232 | 9 [4..26] ; 22 [6..53] ; 4 [1..46] ; 92.7 [8.1..333.5] | 6653 (6856) | 7.5 [4..15] ; 11 [5..21] ; 3 [1..6] ; 38.5 [6.7..94] ; 2 / 8
+D3b_run | 47 40 7 | 0.851 0.193 | 7 [4..26] ; 22 [6..47] ; 4 [1..41] ; 119.3 [8.2..330.4] | 5807 (5979) | 7 [4..15] ; 8 [5..21] ; 1 [1..6] ; 12.9 [6.7..94] ; 2 / 7
+D3b_ro | 3 3 0 | 1.0 0.014 | 7 [7..11] ; 48 [44..53] ; 41 [33..46] ; 295.9 [294.1..333.5] | 924 (953) | - ; - ; - ; - ; 0 / 0
+D3b_other | 7 6 1 | 0.857 0.029 | 21 [21..21] ; 22 [22..28] ; 1 [1..7] ; 8.3 [8.1..92.8] | 218 (216) | 12 [12..12] ; 17 [17..17] ; 5 [5..5] ; 84.3 [84.3..84.3] ; 0 / 1
+D4 | 95 54 41 | 0.568 0.261 | 6.5 [3..25] ; 22 [6..47] ; 10 [1..44] ; 208.1 [8.1..359.1] | 10206 (10538) | 5 [3..12] ; 12 [5..24] ; 7 [1..20] ; 68.4 [12.4..319.7] ; 29 / 41
+U_D2|D3b|D4 | 117 71 46 | 0.607 0.343 | 6 [3..25] ; 22 [6..53] ; 9 [1..46] ; 194.7 [8.1..359.1] | 12253 (12613) | 5 [3..12] ; 12 [5..24] ; 6 [1..20] ; 68.4 [6.7..319.7] ; 31 / 46
+
+== SENSITIVITY B: raw result fingerprint (ids removed only)
+det | fired fail pass | prec recall | FAIL: fire_turn; total; turns_after; model_wall_after | sum model_wall_after (upper task wall) | PASS: fire_turn; total; turns_after; model_wall_after; recovered(edit after)
+D1 | 55 41 14 | 0.745 0.198 | 7 [4..22] ; 10 [5..53] ; 1 [0..46] ; 14.5 [0..333.5] | 4298 (4665) | 5.5 [5..18] ; 13 [5..18] ; 8 [0..8] ; 118.7 [0..149.7] ; 8 / 14
+D1a_identical | 31 23 8 | 0.742 0.111 | 7 [4..17] ; 22 [5..53] ; 17 [1..46] ; 248.5 [0..333.5] | 4298 (4643) | 5 [5..6] ; 13 [13..14] ; 8 [8..8] ; 147.6 [115.1..149.7] ; 8 / 8
+D1b_server_notice | 30 24 6 | 0.8 0.116 | 7.5 [6..22] ; 7.5 [6..22] ; 0 [0..0] ; 0 [0..0] | 0 (31) | 7.5 [5..18] ; 7.5 [5..18] ; 0 [0..0] ; 0 [0..0] ; 0 / 6
+D2 | 23 23 0 | 1.0 0.111 | 12 [7..27] ; 28 [20..53] ; 15 [3..44] ; 224.5 [59..321.1] | 4599 (4818) | - ; - ; - ; - ; 0 / 0
+D2_k2 | 23 23 0 | 1.0 0.111 | 12 [7..27] ; 28 [20..53] ; 15 [3..44] ; 224.5 [59..321.1] | 4599 (4818) | - ; - ; - ; - ; 0 / 0
+D2_k3 | 14 14 0 | 1.0 0.068 | 11 [9..21] ; 30 [22..53] ; 15.5 [4..42] ; 229.2 [99.8..307.7] | 3123 (3416) | - ; - ; - ; - ; 0 / 0
+D2_k4 | 16 16 0 | 1.0 0.077 | 13.5 [11..31] ; 30.5 [22..53] ; 13.5 [2..40] ; 192.8 [50.2..293.9] | 3029 (3324) | - ; - ; - ; - ; 0 / 0
+D2_k5 | 14 14 0 | 1.0 0.068 | 15 [13..25] ; 30 [22..53] ; 11.5 [0..38] ; 168.6 [0..280.9] | 2387 (2680) | - ; - ; - ; - ; 0 / 0
+D2_k6 | 15 15 0 | 1.0 0.072 | 17 [15..35] ; 31 [22..53] ; 12 [1..36] ; 164.6 [15.5..267.8] | 2254 (2552) | - ; - ; - ; - ; 0 / 0
+D2_k7 | 13 13 0 | 1.0 0.063 | 19 [17..29] ; 30 [22..53] ; 10 [4..34] ; 138 [47.7..254.2] | 1731 (2028) | - ; - ; - ; - ; 0 / 0
+D2_k8 | 14 14 0 | 1.0 0.068 | 21 [19..31] ; 30.5 [22..53] ; 8 [2..32] ; 112 [23.3..239.3] | 1535 (1835) | - ; - ; - ; - ; 0 / 0
+D3 | 94 62 32 | 0.66 0.3 | 8 [4..26] ; 22 [6..53] ; 4 [1..47] ; 91.5 [0..359.8] | 8738 (8988) | 5 [4..16] ; 13 [5..24] ; 5 [1..20] ; 70.6 [8.6..319.7] ; 18 / 32
+D3_run | 80 52 28 | 0.65 0.251 | 8 [4..26] ; 21.5 [6..47] ; 4 [1..42] ; 91.5 [0..338.2] | 7343 (7563) | 5.5 [4..16] ; 13 [5..24] ; 4.5 [1..20] ; 70.6 [8.6..319.7] ; 14 / 28
+D3_ro | 15 10 5 | 0.667 0.048 | 7 [4..24] ; 30.5 [9..53] ; 24 [1..47] ; 302.1 [21.9..359.8] | 2212 (2230) | 4 [4..20] ; 13 [11..24] ; 8 [1..13] ; 94.9 [10.2..176.5] ; 3 / 5
+D3_other | 8 6 2 | 0.75 0.029 | 20 [20..20] ; 22 [22..28] ; 2 [2..8] ; 17.5 [17.2..101.9] | 273 (270) | 6 [6..6] ; 10 [10..10] ; 4 [4..4] ; 27.8 [27.7..27.9] ; 2 / 2
+D3b | 55 48 7 | 0.873 0.232 | 9 [4..26] ; 22 [6..53] ; 4 [1..46] ; 92.7 [8.1..333.5] | 6646 (6849) | 7 [4..17] ; 8 [5..21] ; 1 [1..5] ; 12.9 [6.7..87.7] ; 3 / 7
+D3b_run | 47 40 7 | 0.851 0.193 | 7 [4..26] ; 22 [6..47] ; 4 [1..41] ; 119.3 [8.2..330.4] | 5800 (5971) | 7 [4..17] ; 8 [5..21] ; 1 [1..5] ; 12.9 [6.7..87.7] ; 3 / 7
+D3b_ro | 3 3 0 | 1.0 0.014 | 7 [7..11] ; 48 [44..53] ; 41 [33..46] ; 295.9 [294.1..333.5] | 924 (953) | - ; - ; - ; - ; 0 / 0
+D3b_other | 6 6 0 | 1.0 0.029 | 21 [21..21] ; 22 [22..28] ; 1 [1..7] ; 8.3 [8.1..92.8] | 218 (216) | - ; - ; - ; - ; 0 / 0
+D4 | 92 52 40 | 0.565 0.251 | 6 [3..21] ; 22 [6..47] ; 11 [1..44] ; 220.1 [8.1..359.1] | 10132 (10460) | 5 [3..12] ; 12 [5..24] ; 7 [1..20] ; 68.4 [12.4..319.7] ; 30 / 40
+U_D2|D3b|D4 | 114 69 45 | 0.605 0.333 | 6 [3..22] ; 22 [6..53] ; 10 [1..46] ; 195 [8.1..359.1] | 12185 (12541) | 5 [3..12] ; 12 [5..24] ; 5 [1..20] ; 68.4 [6.7..319.7] ; 32 / 45
+
+== failing task-runs caught by no detector
+none of D1,D2,D3,D3b,D4 : 132 of 207
+    voluntary_stop_text 128 {'version': 21, 'paginate': 19, 'wordfreq': 19, 'logstats': 19, 'inventory': 18, 'grep': 11, 'winner': 8, 'table': 5, 'intervals': 4, 'getpath': 1, 'template': 1, 'undo': 1, 'movefn': 1}
+    timeout 4 {'weekdays': 2, 'duration': 1, 'undo': 1}
+none of D2,D3b,D4 : 138 of 207
+    voluntary_stop_text 128 {'version': 21, 'paginate': 19, 'wordfreq': 19, 'logstats': 19, 'inventory': 18, 'grep': 11, 'winner': 8, 'table': 5, 'intervals': 4, 'getpath': 1, 'template': 1, 'undo': 1, 'movefn': 1}
+    server_ended 5 {'flatten': 5}
+    timeout 5 {'weekdays': 2, 'duration': 1, 'undo': 1, 'wordfreq': 1}
+none of D1,D2,D3b,D4 : 132 of 207
+    voluntary_stop_text 128 {'version': 21, 'paginate': 19, 'wordfreq': 19, 'logstats': 19, 'inventory': 18, 'grep': 11, 'winner': 8, 'table': 5, 'intervals': 4, 'getpath': 1, 'template': 1, 'undo': 1, 'movefn': 1}
+    timeout 4 {'weekdays': 2, 'duration': 1, 'undo': 1}
+all failing by ending {'server_ended': 24, 'voluntary_stop_text': 135, 'timeout': 48}
+
+== passing task-runs where D2, D3b or D4 fires
+n37/combined/e2e2_combined_r1 grep D4 t4/8 | This Bash command contains multiple operations. The following part requires approval: echo "exit: $?" | edit_after: no | pass; after: 4 turns, 28.6s
+n37/combined/e2e2_combined_r1 validate D4 t6/9 | users.ValidationError: name | edit_after: t7 | pass; after: 3 turns, 20.1s
+n37/combined/e2e2_combined_r1 wrap D4 t3/7 | NotImplementedError | edit_after: t4 | pass; after: 4 turns, 42.5s
+n37/combined/e2e2_combined_r1 weekdays D4 t7/11 | ValueError: bad | edit_after: t8 | pass; after: 4 turns, 61.3s
+n37/combined/e2e2_combined_r1 defaults D4 t6/13 | Newline followed by # inside a quoted argument can hide arguments from path validation | edit_after: t11 | pass; after: 7 turns, 94.4s
+n37/combined/e2e2_combined_r2 grep D4 t4/8 | This Bash command contains multiple operations. The following part requires approval: echo "exit: $?" | edit_after: no | pass; after: 4 turns, 28.4s
+n37/combined/e2e2_combined_r2 wrap D4 t3/7 | NotImplementedError | edit_after: t4 | pass; after: 4 turns, 42.5s
+n37/combined/e2e2_combined_r2 base D4 t12/20 | ValueError: invalid base-16 number | edit_after: t15 | pass; after: 8 turns, 95.7s
+n37/combined/e2e2_combined_r2 template D4 t4/22 | This command requires approval | edit_after: t6 | pass; after: 18 turns, 233.4s
+n37/combined/e2e2_combined_r3 grep D4 t4/8 | This Bash command contains multiple operations. The following part requires approval: echo "exit: $?" | edit_after: no | pass; after: 4 turns, 28.4s
+n37/combined/e2e2_combined_r3 wrap D4 t3/7 | NotImplementedError | edit_after: t4 | pass; after: 4 turns, 42.5s
+n37/combined/e2e2_combined_r3 weekdays D4 t7/11 | ValueError: bad | edit_after: t8 | pass; after: 4 turns, 61.3s
+n37/combined/e2e2_combined_r3 template D4 t4/24 | This command requires approval | edit_after: t6 | pass; after: 20 turns, 319.7s
+n37/gptq/g64s_w32 undo D4 t8/11 | AssertionError | edit_after: no | pass; after: 3 turns, 41.3s
+n37/stack/e2e2_armA wrap D4 t5/12 | Newline followed by # inside a quoted argument can hide arguments from path validation | edit_after: t7 | pass; after: 7 turns, 75.8s
+n37/stack/e2e2_armA undo D4 t5/17 | raise NotImplementedError | edit_after: t9 | pass; after: 12 turns, 169.6s
+n37/stack/e2e2_armA defaults D4 t5/9 | Newline followed by # inside a quoted argument can hide arguments from path validation | edit_after: t7 | pass; after: 4 turns, 63.2s
+n37/stack/e2e2_armB winner D4 t5/24 | Newline followed by # inside a quoted argument can hide arguments from path validation | edit_after: t8 | pass; after: 19 turns, 267.1s
+n37/stack/e2e2_armB wrap D4 t3/7 | NotImplementedError | edit_after: t4 | pass; after: 4 turns, 46.1s
+n37/stack/e2e2_armB weekdays D4 t7/11 | ValueError: bad | edit_after: t8 | pass; after: 4 turns, 67.9s
+n37/stack/e2e2_armB defaults D3b t17/21 | Bash {"command": "python3 /tmp/w/test_basket.py", "description": "Run existing tests"} => .. ----------------- | edit_after: t18 | pass; after: 4 turns, 51.3s
+n37/stack/e2e2_armB defaults D4 t5/21 | Newline followed by # inside a quoted argument can hide arguments from path validation | edit_after: t12 | pass; after: 16 turns, 216.4s
+n37/t1_batch/b_srv1 weekdays D4 t5/13 | 0 | edit_after: t8 | pass; after: 8 turns, 147.8s
+n37/t1_batch/b_srv2 weekdays D4 t5/13 | 0 | edit_after: t8 | pass; after: 8 turns, 147.1s
+n37/t1_g695/g695_remind flatten D3b t9/14 | Bash {"command": "python3 -c \"print('hello')\"", "description": "Test python works"} => hello | edit_after: t10 | pass; after: 5 turns, 81.2s
+n37/t1_g695/g695_remind_r2 flatten D3b t9/14 | Bash {"command": "python3 -c \"print('hello')\"", "description": "Test python works"} => hello | edit_after: t10 | pass; after: 5 turns, 87.7s
+n37/t1_noselfcheck/t1_noselfcheck roman D4 t5/14 | Newline followed by # inside a quoted argument can hide arguments from path validation | edit_after: t6 | pass; after: 9 turns, 133.2s
+n37/t1_prestop_call/call_a slugify D3b t6/7 | Bash {"command": "python3 -c \"\nfrom textutil import slugify\nprint(slugify('Hello, World!'))\nprint(slugify( | edit_after: no | pass; after: 1 turns, 6.7s
+n37/t1_prestop_call/call_a undo D4 t12/19 | AssertionError | edit_after: no | pass; after: 7 turns, 136.6s
+n37/t1_prestop_call/call_b slugify D3b t6/7 | Bash {"command": "python3 -c \"\nfrom textutil import slugify\nprint(slugify('Hello, World!'))\nprint(slugify( | edit_after: no | pass; after: 1 turns, 6.7s
+n37/t1_recovery/rec_a weekdays D4 t5/13 | 0 | edit_after: t8 | pass; after: 8 turns, 149.4s
+n37/t1_recovery/rec_b weekdays D4 t5/13 | 0 | edit_after: t8 | pass; after: 8 turns, 149.7s
+n37/t2_free/t2_free template D4 t10/12 | ValueError: Invalid template syntax at position 2 | edit_after: no | pass; after: 2 turns, 37.4s
+n37/t2_free2/reruns/t2f2_r1 undo D4 t4/9 | raise NotImplementedError | edit_after: t6 | pass; after: 5 turns, 60.1s
+n37/t2_free2/reruns/t2f2_r2 undo D4 t4/18 | raise NotImplementedError | edit_after: t6 | pass; after: 14 turns, 279.5s
+n37/t2_free3/t2_free3 weekdays D4 t5/13 | 0 | edit_after: t8 | pass; after: 8 turns, 147.4s
+n37/t2_recovery/t2_rec duration D4 t9/12 | AssertionError | edit_after: no | pass; after: 3 turns, 57s
+n37/t2_recovery/t2_rec weekdays D4 t5/13 | 0 | edit_after: t8 | pass; after: 8 turns, 149.4s
+n35/breaker/e2e2_end ringbuffer D3b t7/8 | Bash {"command": "python3 -c \"from ring import RingBuffer; rb = RingBuffer(3); rb.append(1); rb.append(2); rb | edit_after: no | pass; after: 1 turns, 12.9s
+n35/breaker/e2e2_end weekdays D3b t4/5 | Bash {"command": "python3 -c \"from days import weekdays_between; print(weekdays_between('2026-11-13', '2026-1 | edit_after: no | pass; after: 1 turns, 12.6s
+n35/breaker/e2e2_end weekdays D4 t4/5 | 0 | edit_after: no | pass; after: 1 turns, 12.6s
+n35/breaker/e2e2_nudge undo D4 t5/12 | raise NotImplementedError | edit_after: t7 | pass; after: 7 turns, 87.9s
+n35/stage7/e2e2_native_kat_r1 config D4 t3/12 | This command requires approval | edit_after: t7 | pass; after: 9 turns, 78.1s
+n35/stage7/e2e2_native_kat_r1 grep D4 t3/5 | This Bash command contains multiple operations. The following part requires approval: echo "exit: $?" | edit_after: no | pass; after: 2 turns, 14.5s
+n35/stage7/e2e2_native_kat_r1 wrap D4 t5/12 | Newline followed by # inside a quoted argument can hide arguments from path validation | edit_after: t7 | pass; after: 7 turns, 68.4s
+n35/stage7/e2e2_native_kat_r2 grep D4 t3/5 | This Bash command contains multiple operations. The following part requires approval: echo "exit: $?" | edit_after: no | pass; after: 2 turns, 12.4s
+n35/stage7/e2e2_native_kat_r2 wrap D4 t5/12 | Newline followed by # inside a quoted argument can hide arguments from path validation | edit_after: t7 | pass; after: 7 turns, 68.4s
+
+== undo: D2 cycles
+n37/combined/e2e2_combined_r1 pass turns 17 D2k {} {} 
+n37/combined/e2e2_combined_r2 timeout turns 27 D2k {} {} 
+n37/combined/e2e2_combined_r3 timeout turns 44 D2k {'D2_k2': 13, 'D2_k4': 17, 'D2_k6': 21, 'D2_k8': 25} {'D3': 10, 'D3b': 12, 'D4': 15} k=2: Bash {"command": "python3 -c \"from edit || Bash {"command": "python3 test_editor.py
+n37/gptq/g64s_w32 pass turns 11 D2k {} {'D4': 8} 
+n37/stack/e2e2_armA pass turns 17 D2k {} {'D3': 4, 'D4': 5} 
+n37/stack/e2e2_armB timeout turns 25 D2k {} {'D3': 9, 'D4': 19} 
+n37/t1_free/t1_free timeout turns 25 D2k {} {'D3': 11, 'D4': 12} 
+n37/t1_g731_order/ro_a timeout turns 24 D2k {} {'D3': 20, 'D3b': 22} 
+n37/t1_g731_order/ro_b timeout turns 24 D2k {} {'D3': 20, 'D3b': 22} 
+n37/t1_prestop/pre_a pass turns 12 D2k {} {} 
+n37/t1_prestop/pre_b voluntary_stop_text turns 14 D2k {} {} 
+n37/t1_prestop_call/call_a pass turns 19 D2k {} {'D3': 16, 'D4': 12} 
+n37/t1_prestop_call/call_b timeout turns 20 D2k {'D2_k2': 15} {'D3': 14, 'D3b': 16, 'D4': 13} 
+n37/t1_prestop_contract/con_a timeout turns 20 D2k {'D2_k2': 15} {'D3': 14, 'D3b': 16, 'D4': 13} 
+n37/t1_prestop_contract/con_b server_ended turns 22 D2k {} {'D1': 22, 'D3': 20, 'D3b': 21, 'D4': 21} 
+n37/t1_recovery/rec_a timeout turns 20 D2k {'D2_k2': 15} {'D3': 14, 'D3b': 16, 'D4': 13} 
+n37/t1_recovery/rec_b server_ended turns 22 D2k {} {'D1': 22, 'D3': 20, 'D3b': 21, 'D4': 21} 
+n37/t2_free/t2_free timeout turns 21 D2k {} {'D3': 14, 'D4': 14} 
+n37/t2_free2/reruns/t2f2_r1 pass turns 9 D2k {} {'D4': 4} 
+n37/t2_free2/reruns/t2f2_r2 pass turns 18 D2k {} {'D1': 18, 'D3': 16, 'D4': 4} 
+n37/t2_free2/t2_free2 pass turns 9 D2k {} {'D1': 9} 
+n37/t2_free3/reruns/t2f3_r1 timeout turns 28 D2k {'D2_k2': 22} {'D3': 20, 'D3b': 21, 'D4': 21} 
+n37/t2_free3/reruns/t2f3_r2 timeout turns 28 D2k {'D2_k2': 22} {'D3': 20, 'D3b': 21, 'D4': 21} 
+n37/t2_free3/t2_free3 timeout turns 20 D2k {'D2_k2': 15} {'D3': 14, 'D3b': 16, 'D4': 13} 
+n37/t2_recovery/t2_rec server_ended turns 22 D2k {} {'D1': 22, 'D3': 20, 'D3b': 21, 'D4': 21} 
+n37/t2_recovery/t2_rec2 server_ended turns 22 D2k {} {'D1': 22, 'D3': 20, 'D3b': 21, 'D4': 21} 
+n35/breaker/e2e2_count timeout turns 36 D2k {'D2_k2': 27, 'D2_k4': 31, 'D2_k6': 35} {'D3': 4, 'D3b': 22, 'D4': 5} k=2: Bash {"command": "python3 -c \"\nfrom ed || Bash {"command": "python3 -c \"\nfrom ed
+n35/breaker/e2e2_end pass turns 13 D2k {} {'D3': 4} 
+n35/breaker/e2e2_nudge pass turns 12 D2k {} {'D3': 4, 'D4': 5} 
+n35/stage7/e2e2_native_kat_r1 timeout turns 33 D2k {'D2_k2': 19, 'D2_k3': 21, 'D2_k4': 23, 'D2_k5': 25, 'D2_k6': 27, 'D2_k7': 29, 'D2_k8': 31} {'D1': 17, 'D3': 4, 'D3b': 11, 'D4': 11} k=2: Bash {"command": "python3 -c \"from edit || Bash {"command": "python3 -c \"from edit
+n35/stage7/e2e2_native_kat_r2 timeout turns 23 D2k {'D2_k2': 17, 'D2_k3': 19, 'D2_k4': 21, 'D2_k5': 23} {'D1': 15, 'D3': 4, 'D3b': 14} 
+
+== extract: ModuleNotFoundError
+n37/t1_g731_order/ro_a server_ended turns 9 MNF result turns [4, 4, 4, 6, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 8] {'D1': 8, 'D3': 8, 'D4': 4} | ModuleNotFoundError: No module named 'common'
+n37/t1_g731_order/ro_b server_ended turns 9 MNF result turns [4, 4, 4, 6, 6, 6, 6, 7, 7, 7, 7, 8, 8, 8, 8] {'D1': 8, 'D3': 8, 'D4': 4} | ModuleNotFoundError: No module named 'common'
+extract task-runs total 13 failing 2
+
+
+==== ADDENDUM: existing stagnation note (native/stagnation.h, rule D2 of G707) vs this ledger's D2, on the 23 failing task-runs where D2 fires [measured]
+run task | end turns | flag | D2 fire (min k) | note n=2 turn, n=3 turn (turn whose results carry it; the model sees it one answer later) | notes in prompt at the D2 answer | after level 2 (flag on): next answer outside block, later block answers, D2 condition later
+combined/e2e2_combined_r3 | undo | timeout 44 | off | t13 (k2) | n2 t10, n3 t14 | 2 | False, 29, True
+stack/e2e2_armA, breaker/e2e2_count, stage7/e2e2_native_kat_r1, stage7/e2e2_native_kat_r2 | weekdays | timeout 22 | off | t7 (k2) | n2 t4, n3 t4 | 6 | False, 16, True
+t1_prestop_call/call_b, t1_prestop_contract/con_a, t1_recovery/rec_a | undo | timeout 20 | on | t15 (k2) | n2 t15, n3 tNone | 0 | None, None, None
+t2_free3/reruns/t2f3_r1, t2_free3/reruns/t2f3_r2 | undo | timeout 28 | off | t22 (k2) | n2 t20, n3 t21 | 2 | False, 1, False
+t2_free3/t2_free3 | undo | timeout 20 | off | t15 (k2) | n2 t15, n3 t17 | 0 | False, 1, False
+t2_recovery/t2_rec2 | template | timeout 25 | on | t22 (k2) | n2 t22, n3 t24 | 0 | False, 0, False
+breaker/e2e2_count, stage7/e2e2_native_kat_r2 | ringbuffer | timeout 30 | off | t10 (k2) | n2 t6, n3 t7 | 10 | False, 22, True
+breaker/e2e2_count | undo | timeout 36 | off | t27 (k2) | n2 t27, n3 t29 | 0 | False, 6, True
+breaker/e2e2_nudge | movefn | timeout 48 | off | t9 (k2) | n2 t6, n3 t8 | 4 | False, 37, True
+breaker/e2e2_nudge | weekdays | timeout 22 | off | t7 (k2) | n2 t4, n3 t4 | 6 | False, 16, True
+stage7/e2e2_native_kat_r1 | ringbuffer | timeout 31 | off | t10 (k2) | n2 t6, n3 t7 | 10 | False, 23, True
+stage7/e2e2_native_kat_r1 | movefn | timeout 53 | off | t9 (k2) | n2 t6, n3 t8 | 4 | False, 44, True
+stage7/e2e2_native_kat_r1 | undo | timeout 33 | off | t19 (k2) | n2 t10, n3 t11 | 10 | True, 18, True
+stage7/e2e2_native_kat_r2 | config | timeout 44 | off | t12 (k2) | n2 t10, n3 t11 | 4 | False, 32, True
+stage7/e2e2_native_kat_r2 | undo | timeout 23 | off | t17 (k2) | n2 t14, n3 t14 | 6 | False, 8, True
+stage7/e2e2_native_kat_r2 | logstats | timeout 47 | off | t8 (k2) | n2 t6, n3 t7 | 4 | False, 39, True
+all D2-caught failing task-runs: n=23 | flag on 4, off 19 | no note visible before the D2 answer 6 (of them: rule never notes at all 0) | note (n=2) visible at or before the D2 answer 17 | level-2 note visible at or before the D2 answer 16
+unique transcripts: n=16 | flag on 2, off 14 | no note visible before the D2 answer 4 (of them: rule never notes at all 0) | note (n=2) visible at or before the D2 answer 12 | level-2 note visible at or before the D2 answer 11
+replay vs real stderr lines (flag-on runs, whole run, (fresh, top n, notes in prompt) per request):
+  n37/gptq/g64s_w32 real 0 replay 0 equal True suffix_equal False fresh/top equal True
+  n37/t1_g731_order/ro_a real 2 replay 2 equal True suffix_equal True fresh/top equal True
+  n37/t1_g731_order/ro_b real 2 replay 2 equal True suffix_equal True fresh/top equal True
+  n37/t1_prestop/pre_a real 0 replay 0 equal True suffix_equal False fresh/top equal True
+  n37/t1_prestop/pre_b real 0 replay 0 equal True suffix_equal False fresh/top equal True
+  n37/t1_prestop_call/call_a real 3 replay 3 equal True suffix_equal True fresh/top equal True
+  n37/t1_prestop_call/call_b real 7 replay 7 equal True suffix_equal True fresh/top equal True
+  n37/t1_prestop_contract/con_a real 4 replay 4 equal True suffix_equal True fresh/top equal True
+  n37/t1_prestop_contract/con_b real 2 replay 2 equal True suffix_equal True fresh/top equal True
+  n37/t1_recovery/rec_a real 5 replay 5 equal True suffix_equal True fresh/top equal True
+  n37/t1_recovery/rec_b real 3 replay 3 equal True suffix_equal True fresh/top equal True
+  n37/t2_recovery/t2_rec real 3 replay 3 equal True suffix_equal True fresh/top equal True
+  n37/t2_recovery/t2_rec2 real 5 replay 5 equal True suffix_equal True fresh/top equal True

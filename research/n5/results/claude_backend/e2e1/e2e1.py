@@ -290,6 +290,11 @@ def metrics_delta(a: dict[str, float], b: dict[str, float]) -> dict[str, float]:
     return {k: b[k] - a.get(k, 0.0) for k in b if b[k] - a.get(k, 0.0) != 0}
 
 
+def end_counters(m: dict[str, float]) -> dict[str, int]:
+    """The run file's end-of-run totals (N5 G763): the server's own counters, histograms' buckets left out."""
+    return {k: int(v) for k, v in m.items() if k.startswith("carthage_") and k.split("{")[0].endswith("_total")}
+
+
 def lookup_of(delta: dict[str, float]) -> list[list[int]]:
     """The turn's lookup verify passes as [drafted, accepted, count] (N5 G374)."""
     pat = r'carthage_lookup_passes_total\{drafted="(\d+)",accepted="(\d+)"\}'
@@ -1232,6 +1237,7 @@ class Proxy:
         self.backend, self.rawlog, self.task, self.turns = backend_port, rawlog, "", []
         self.requests: list[dict] = []  # every request claude sent (method, path, status), to show it used no other route
         self.failures: list[str] = []
+        self.metrics_end: dict[str, float] = {}  # /metrics after the last /v1/messages request (N5 G763)
         self.lock = threading.Lock()
         proxy = self
 
@@ -1295,7 +1301,7 @@ class Proxy:
             self.requests.append({"task": task, "method": h.command, "path": h.path, "status": parser.status})
             if not is_msg:
                 return
-            after = self.metrics()
+            after = self.metrics_end = self.metrics()
             try:
                 req = json.loads(body)
             except ValueError:
@@ -2064,6 +2070,7 @@ def main() -> None:
         "server_stderr_tail": stderr.splitlines()[-40:],
         "claude_flags": claude_cmd("claude", "<prompt>", Path("<strace.log>"), variant)[9:],
         "claude_env": {k: v for k, v in env.items() if k not in ("PATH", "LANG", "TERM")},
+        "server_counters_end": end_counters(proxy.metrics_end),  # G763: what a decision rule may name
         "proxy_requests": proxy.requests, "proxy_failures": proxy.failures,
         "tasks": tasks, "summary": [summarize(t) for t in tasks if "turns" in t],
     }

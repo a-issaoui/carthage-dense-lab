@@ -279,6 +279,11 @@ def test_proxy_relays_verbatim_and_records_per_request(tmp_path):
     assert set(state["auth"]) == {f"Bearer {e2e1.KEY}"} and proxy.failures == []
     assert [r["path"] for r in proxy.requests] == ["/v1/messages?beta=true"] * 2
     assert state["bodies"] == [json.dumps(BODY).encode()] * 2  # no date line: the request is relayed byte for byte
+    # N5 G763: the totals after the last request go into the run file, so a decision rule can name a counter
+    assert proxy.metrics_end == {"carthage_prompt_tokens_total": 2248.0, "carthage_prompt_reused_tokens_total": 2048.0,
+                                 "carthage_ttft_seconds_sum": 5.0, "carthage_ttft_seconds_count": 2.0}
+    assert e2e1.end_counters({"carthage_a_total": 3.0, 'carthage_h_bucket{le="1"}': 2.0, "process_x": 1.0,
+                              'carthage_r_total{reason="x"}': 0.0}) == {"carthage_a_total": 3, 'carthage_r_total{reason="x"}': 0}
 
 
 def test_pin_date_rewrites_only_the_environment_line():
