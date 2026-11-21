@@ -1,0 +1,124 @@
+{
+ "name": "g734-pre-stop-call",
+ "status": "pass",
+ "stages": [
+  {
+   "stage": "build",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "-j12"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 1.05029296875,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "-j12"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": ""
+    }
+   ],
+   "load_after": 1.05029296875
+  },
+  {
+   "stage": "lint",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 1.05029296875,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "_store.cpp native/test_tokenizer.cpp native/tokenize_main.cpp tools/hwprofile/cpp_check.cpp tools/hwprofile/host_buffer_probe.cpp tools/hwprofile/residual_bench.cpp | xargs -P 4 -n 1 clang-tidy -p . --quiet --extra-arg=-Wno-unknown-warning-option\ncppcheck --project=compile_commands.json --enable=warning,portability --inline-suppr -j4 --quiet --error-exitcode=1 -D__GNUC__=14 -D__x86_64__ --suppress=missingIncludeSystem '--suppress=*:/usr/local/cuda-13.2/*' '--suppress=*:<home>/.local/lib/python3.12/site-packages/torch/*' '--suppress=*:/usr/include/python3.12/*' '--suppress=*:/usr/include/*' --suppress=normalCheckLevelMaxBranches --suppress=dangerousTypeCast --suppress=invalidPointerCast\nfor t in build/asan/test_sampling build/asan/test_json build/asan/test_tokenizer build/asan/test_cbin_header build/asan/test_snapshot_store; do ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $t > $t.log 2>&1 \\\n\t|| { cat $t.log; echo \"FAIL $t under ASan/UBSan\"; exit 1; }; echo \"ok $t under ASan/UBSan\"; done\nok build/asan/test_sampling under ASan/UBSan\nok build/asan/test_json under ASan/UBSan\nok build/asan/test_tokenizer under ASan/UBSan\nok build/asan/test_cbin_header under ASan/UBSan\nok build/asan/test_snapshot_store under ASan/UBSan\n37393 warnings generated.\n32831 warnings generated.\n29895 warnings generated.\n59498 warnings generated.\n30079 warnings generated.\n29676 warnings generated.\n30494 warnings generated.\n23191 warnings generated.\n59977 warnings generated.\n30479 warnings generated.\n26978 warnings generated.\n60000 warnings generated.\n22055 warnings generated.\n15191 warnings generated.\n14018 warnings generated.\n14081 warnings generated.\n14980 warnings generated.\n30752 warnings generated.\n14070 warnings generated.\n17777 warnings generated.\n11092 warnings generated.\n19821 warnings generated.\n22982 warnings generated.\n23079 warnings generated.\n18028 warnings generated.\n13767 warnings generated.\n23202 warnings generated.\n38523 warnings generated.\n"
+    }
+   ],
+   "load_after": 1.90185546875
+  },
+  {
+   "stage": "tests",
+   "commands": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_server_reply_repeat.py",
+      "tests/test_server_repeat_turn.py",
+      "tests/test_server_messages.py",
+      "tests/test_e2e1_harness.py",
+      "tests/test_messages_loop.py",
+      "tests/test_server_native.py",
+      "tests/test_breaker_analyse.py",
+      "tests/test_server_recurrent_reuse.py",
+      "tests/test_knobs.py",
+      "tests/test_fixes_register.py",
+      "tests/test_tier1.py",
+      "tests/test_server_stagnation.py",
+      "tests/test_server_pre_stop.py",
+      "tests/test_fixes_index.py"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 1.90185546875,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_server_reply_repeat.py",
+      "tests/test_server_repeat_turn.py",
+      "tests/test_server_messages.py",
+      "tests/test_e2e1_harness.py",
+      "tests/test_messages_loop.py",
+      "tests/test_server_native.py",
+      "tests/test_breaker_analyse.py",
+      "tests/test_server_recurrent_reuse.py",
+      "tests/test_knobs.py",
+      "tests/test_fixes_register.py",
+      "tests/test_tier1.py",
+      "tests/test_server_stagnation.py",
+      "tests/test_server_pre_stop.py",
+      "tests/test_fixes_index.py"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "........................................................................ [  8%]\n........................................................................ [ 16%]\n........................................................................ [ 24%]\n...................................s.................................... [ 32%]\n........................................................................ [ 40%]\n........................................................................ [ 49%]\n........................................................................ [ 57%]\n........................................................................ [ 65%]\n........................................................................ [ 73%]\n........................................................................ [ 81%]\n........................................................................ [ 90%]\n........................................................................ [ 98%]\n................                                                         [100%]\n879 passed, 1 skipped in 444.13s (0:07:24)\n"
+    }
+   ],
+   "load_after": 0.9326171875
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/g734-pre-stop-call.json",
+  "spec_sha256": "9ce02ca54a17f8e81833ece89ed9626ad928f319dec55016076ed89ff454db08",
+  "head": "a6d38a865a82820976fc52eee2516775e1f5aa52",
+  "dirty": true,
+  "untracked": 3,
+  "gpu_before": "NVIDIA GeForce GTX 1650, 48, 300 MHz, 405 MHz, 0 %"
+ }
+}

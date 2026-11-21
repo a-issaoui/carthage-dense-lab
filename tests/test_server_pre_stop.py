@@ -103,7 +103,7 @@ def test_g723_every_other_answer_is_served_as_it_is(tmp_path, case):
 def test_g723_flag_values_refused_by_name():
     for bad in ("yes", "ON", ""):
         r = _run_server("--pre-stop-review", bad, "--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
-        assert r.returncode == 2 and "--pre-stop-review" in r.stderr and "must be off or on" in r.stderr, (bad, r.stderr)
+        assert r.returncode == 2 and "--pre-stop-review" in r.stderr and "must be off, on or call" in r.stderr, (bad, r.stderr)
     assert re.search(HELP_LINE.format(re.escape("--pre-stop-review")), _run_server("--help").stdout, re.MULTILINE)
 
 
@@ -162,3 +162,95 @@ def test_g723_a_reply_that_may_start_in_a_thinking_block_is_not_continued(tmp_pa
     with _Breaker(tmp_path, [done, again], *ON, "--thinking", "off", model=QWEN3) as s:
         text = s.ask(edit_body(0))["content"][-1]["text"]
         assert text.startswith(DONE + "\n\n" + C) and text.endswith(AGAIN) and _counts(s) == (1.0, 0.0, 1.0), text
+
+
+# ---------------------------------------------------------------- --pre-stop-review call (N5 G734)
+C2 = ("Before finishing, I run the changed code on the inputs the wording of the request is about (boundaries, empty input, "
+      "ties, exact output format) and compare the raw output with that wording:")
+OPEN = "<tool_call>\n{"  # the Qwen2.5 template's own call opening (call_open, a newline, call_line)
+SENT2 = "\n\n" + C2 + "\n\n" + OPEN  # as the server feeds it
+REST = LOOP_CALL[len(OPEN):]  # what the model writes to finish the call
+CALLMODE = ("--pre-stop-review", "call")
+assert LOOP_CALL.startswith(OPEN)
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+def test_g734_the_continuation_opens_the_call_and_the_model_fills_it(tmp_path, streamed):
+    done, rest = ids(QWEN25, DONE), ids(QWEN25, REST)
+    with _Breaker(tmp_path, [done, rest, done], *CALLMODE) as s:
+        content, stop, out = _ask(s, edit_body(0), streamed)
+        assert stop == "tool_use" and [b["type"] for b in content] == ["text", "tool_use"], content
+        assert content[0]["text"].strip() == DONE + "\n\n" + C2, content[0]
+        assert _plain(content)[1] == CALL_BLOCK, content
+        assert out == len(done) + len(ids(QWEN25, SENT2)) + len(rest), out
+        assert _counts(s) == (1.0, 1.0, 0.0)
+        # the client's next request carries the sentence and the call's result: the next stop is served as it is
+        b = edit_body(0)
+        b["messages"] += [{"role": "assistant", "content": content},
+                          {"role": "user", "content": [{"type": "tool_result", "tool_use_id": content[1]["id"], "content": "[]"}]}]
+        content, stop, out = _ask(s, b, streamed)
+        assert (stop, [x["text"] for x in content], out) == ("end_turn", [DONE], len(done)), content
+        assert _counts(s) == (1.0, 1.0, 0.0)
+    assert "then a tool call" in s.log.read_text()
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+@pytest.mark.parametrize("tail", ["nothing to add", "not json}\n</tool_call>"])
+def test_g734_a_call_the_model_does_not_finish_is_served_as_text_never_run(tmp_path, streamed, tail):
+    """The second tail (Codex code review 2): closed, but no call: text, and counted as ended without one."""
+    done, junk = ids(QWEN25, DONE), ids(QWEN25, tail)
+    with _Breaker(tmp_path, [done, junk], *CALLMODE) as s:
+        content, stop, out = _ask(s, edit_body(0), streamed)
+        assert stop == "end_turn" and all(b["type"] == "text" for b in content), content
+        assert C2 in "".join(b["text"] for b in content)
+        assert out == len(done) + len(ids(QWEN25, SENT2)) + len(junk)
+        assert _counts(s) == (1.0, 0.0, 1.0)
+    assert "ended again without one" in s.log.read_text()
+
+
+def test_g734_on_mode_treats_the_other_sentence_as_done_too(tmp_path):
+    """Codex code review 1, declined and pinned: either sentence in the answer or the history means done under either
+    mode (a conversation is continued once, whichever server mode it met first)."""
+    with _Breaker(tmp_path, [ids(QWEN25, DONE + " " + C2), ids(QWEN25, "second")], *ON) as s:
+        assert s.ask(edit_body(0))["content"][0]["text"] == DONE + " " + C2
+        assert s.ask(_said(edit_body(0), "Earlier. " + C2))["content"][0]["text"] == "second"
+        assert _counts(s) == (0.0, 0.0, 0.0)
+
+
+@pytest.mark.parametrize("case", ["in_history", "other_mode_in_history", "stop_in_opening", "stop_across_opening", "no_room", "answer_has_it",
+                                  "tool_choice_none", "no_tools"])
+def test_g734_every_other_answer_is_served_as_it_is(tmp_path, case):
+    done, mark = ids(QWEN25, DONE), ids(QWEN25, "second")
+    b, first, text = edit_body(0), done, DONE
+    if case == "in_history":
+        b = _said(b, "Earlier. " + C2)
+    elif case == "other_mode_in_history":  # a conversation already continued by `on` is not continued again by `call`
+        b = _said(b, "Earlier. " + C)
+    elif case == "stop_in_opening":
+        b["stop_sequences"] = ["<tool_call>"]
+    elif case == "stop_across_opening":  # Codex code review 2: it would cut the call the server opened
+        b["stop_sequences"] = ['{"name"']
+    elif case == "no_room":
+        b["max_tokens"] = len(done) + len(ids(QWEN25, SENT2))
+    elif case == "answer_has_it":
+        first, text = ids(QWEN25, DONE + " " + C2), DONE + " " + C2
+    elif case == "tool_choice_none":  # Codex plan review 2: no call is opened where the request allows none
+        b["tool_choice"] = {"type": "none"}
+    elif case == "no_tools":
+        del b["tools"]
+    with _Breaker(tmp_path, [first, mark], *CALLMODE) as s:
+        j = s.ask(b)
+        assert (j["stop_reason"], [x["text"] for x in j["content"]]) == ("end_turn", [text]), j
+        assert s.ask(loop_body(0))["content"][0]["text"] == "second"
+        assert _counts(s) == (0.0, 0.0, 0.0)
+
+
+def test_g734_the_budget_is_exact_and_a_call_cut_at_the_limit_is_not_run(tmp_path):
+    done, rest, sent = ids(QWEN25, DONE), ids(QWEN25, REST), ids(QWEN25, SENT2)
+    b = dict(edit_body(0), max_tokens=len(done) + len(sent) + 3)
+    with _Breaker(tmp_path, [done, rest], *CALLMODE) as s:
+        j = s.ask(b)
+        assert (j["stop_reason"], j["usage"]["output_tokens"]) == ("max_tokens", b["max_tokens"]), j
+        assert all(x["type"] != "tool_use" for x in j["content"]), j
+        assert _counts(s) == (1.0, 0.0, 0.0)
+

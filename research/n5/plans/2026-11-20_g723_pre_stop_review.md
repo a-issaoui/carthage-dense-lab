@@ -125,3 +125,59 @@ sentence would lose its marker and be fed again on later requests). A stop seque
 the sentence's start still cuts there, with only the fed tokens counted (tested); that history is continued again
 on a later request: a limit, one continuation per request. (2) not taken: a counter for "the continuation's call was
 a successful edit" needs the next request's result; the read-out computes it from the recorded turns (G708).
+
+## T1 result (2026-11-21) and Revision 2: mode `call` (G734, a separate experiment)
+T1 (results/n37/t1_prestop/readout.md) [measured]: the sentence was fed 16 times in two runs and a tool call
+followed 0 times; 0 of 5 targets passed; cancelled as designed. `on` stays in the code, off by default.
+
+Cause read from the 16 continuations: a statement appended to a closed answer opens no action; the model ends at
+once or adds one asserting line.
+
+Mode `--pre-stop-review call` (default stays off): same arming and same once-per-history rule as `on`; the fed text
+is `\n\n` + S2 + `\n\n` + the format's own call opening (`call_open`, a newline, `call_line`: for the JSON family
+`<tool_call>\n{`, for the XML family `<tool_call>\n<function=`). Decoding resumes inside a tool call; the model
+chooses the tool and the arguments. S2: "Before finishing, I run the changed code on the inputs the wording of the request is about (boundaries, empty input, ties, exact output format) and compare the raw output with that wording:"
+- The marker of "already done" is S2 in the request's messages (or in the answer itself).
+- Nothing names a tool, a language or a command. A model that writes a malformed or cut call falls under the
+  existing rules (text as served; G706's note on a call cut at the limit).
+- After the tool result the model answers again; that answer is not continued (S2 is in the history).
+- Known cost: one extra tool round trip per conversation that ends after an edit (about 20 to 60 s [estimate]).
+- Known limits, unchanged from `on`: armed only when an edit TOOL succeeded; an edit made through a shell command
+  after a failed edit call is not seen (4 of 20 final answers in the T1: G735).
+Tier: byte_identical for `off` and `on`. No kernel, dispatch or VRAM change.
+Tests first: continued into a call (streamed and not): the content is text (answer + S2) then one tool_use block;
+stop reason tool_use; usage exact; the next request (S2 in history) is served as is; `on` unchanged (golden: the
+existing tests); a stop sequence found in the fed text disarms; the startup record and the help line name `call`.
+T1: the tasks, runs and rule of results/n37/t1_prestop, prediction written before it.
+
+### Codex plan review of Revision 2 (14 findings, scratchpad/codex_g734_plan.txt), 2026-11-21
+Accepted and done:
+- (2) A call is opened only where the request allows one: armed only with a non-empty callable tool list and
+  `tool_choice` not `none` (tests `tool_choice_none`, `no_tools`).
+- (1)(3)(4)(9)(11) The fed tokens pass through the same token callback, parser and writer as generated ones (as in
+  `on`); tests: complete call streamed and not (blocks, stop reason, exact usage), a call the model does not finish
+  (served as text, never run, `end_turn`), a call cut at the limit (`max_tokens`, no tool_use).
+- (7) The round trip is tested with the client's real shape (text block with the sentence + tool_use + tool_result).
+- (14) The T1 prediction reports, besides passes: calls completed / not finished / cut, the tool chosen, and whether
+  the check's result was followed by an edit.
+Recorded as limits:
+- (6) A call left open by the model's own end is served as text with the sentence in it; it is not continued again.
+- (7) The marker is a byte search of the messages (a user quoting the sentence disarms it), as for `on`.
+- (10) At least one token of room after the whole fed prefix is required, no more: a larger reserve would be an
+  imposed number; a call cut there gets G706's note.
+- (12) Supported: the two families that define a call tag (`hermes`: `{`, `xml`: `<function=`); a format with no call
+  tag is never armed. The XML family has no server fixture in the tests (only the map's parse tests): G734 note.
+- (13) The sentence is English and speaks of changed code, as `on`; non-code and non-English tasks are outside the
+  T1 and are not claimed.
+- (5)(8) One answer, one text: the repeat rules, the KV prefix (prompt + answer ids + fed ids) are those of `on`,
+  already covered by its tests.
+
+### Codex code review of mode `call`, round 1 (2 findings, scratchpad/codex_g734_code_r1.txt)
+- (2, fixed with a test) A closed tag around text that is no call was counted as a tool call: under `call` the
+  count now asks the reply's own mapping whether a call was accepted.
+- (1, declined, pinned by a test) Under `on`, an answer or history holding the `call` sentence is no longer
+  continued. Kept on purpose: a conversation is continued once whichever mode it met. So `on` is byte-identical
+  except for a conversation that already holds the other sentence.
+- Round 2 (1 finding, fixed with a test): a stop sequence that starts in the fed opening and ends in the model's
+  text would cut the call the server opened: such a request is not continued under `call`.
+- Round 3 (1 finding, fixed): the count's check is gated on the mode, not on the two tags differing.

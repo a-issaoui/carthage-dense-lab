@@ -231,7 +231,7 @@ def test_g621_thinking_off_renders_the_disabled_prompt_on_the_gpu_server(recurre
     su_off, n_off = counted(recurrent, tmp_path, "--thinking", "off", "--repeat-turn-unedited", "end",
                             "--edit-tools", "Write,Patch", "--dup-calls", "keep", "--tool-result-order", "call",
                             "--truncated-call", "raw", "--stagnation-note", "on", "--readonly-tools", "View,Read",
-                            "--pre-stop-review", "on")
+                            "--pre-stop-review", "call")
     assert (su_req["dup_calls"], su_off["dup_calls"]) == ("drop", "keep"), (su_req, su_off)  # N5 G695 a
     # --truncated-call: the rule and its bound, the default and raw
     assert (su_req["truncated_call"], su_off["truncated_call"]) == ("note:2", "raw"), (su_req, su_off)
@@ -244,7 +244,7 @@ def test_g621_thinking_off_renders_the_disabled_prompt_on_the_gpu_server(recurre
     # N5 G707: the stagnation note and its readonly tools, the default and an override
     assert (su_req["stagnation_note"], su_req["readonly_tools"]) == ("off", "Glob,Grep,Read"), su_req
     assert (su_off["stagnation_note"], su_off["readonly_tools"]) == ("on", "Read,View"), su_off
-    assert (su_req["pre_stop_review"], su_off["pre_stop_review"]) == ("off", "on"), (su_req, su_off)  # N5 G723
+    assert (su_req["pre_stop_review"], su_off["pre_stop_review"]) == ("off", "call"), (su_req, su_off)  # N5 G723, G734
     assert (su_req["decision"], su_req["thinking"]) == ("serving", "request"), su_req
     assert su_req["reply_repeat"] == "stop:4:256:2048", su_req  # N5 G640: the default, named in the startup line
     assert (su_off["decision"], su_off["thinking"]) == ("serving", "off"), su_off
