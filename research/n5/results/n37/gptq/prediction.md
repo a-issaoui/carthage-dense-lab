@@ -94,3 +94,36 @@ the candidate is at or under 0.0125 (a 40% cut of the shipped file's 0.0217) it 
 launch-count test (G749), the decode row and one E2E-2 row. If no row is under 0.0150, the dense group-64 work is
 cancelled and search on every W4 class ships (0.0162, no kernel or launch change). 0.0080 is not reachable at W4 on
 this evidence; the GGUF's 0.0076 is bought with 2.6 GB more bytes (G741).
+
+## Round 2 read (2026-11-21 15:30, 8,905 positions, experts and head searched in every row) [measured]
+| Row | KL | delta NLL | top-1 changed | Predicted KL [estimate] | Verdict |
+|---|---|---|---|---|---|
+| r64s_xs (search, group 64, no GPTQ) | 0.0131 | 0.0082 | 1,064 | 0.014 to 0.016 | better than predicted |
+| g64_xs (GPTQ) | 0.0145 | 0.0094 | 1,143 | 0.013 to 0.016 | inside |
+| g64m_xs (GPTQ, MSE range) | 0.0159 | 0.0105 | 1,132 | 0.011 to 0.013 | miss (22% above the range) |
+| g64m_qkv8_xs | 0.0122 | 0.0119 | 1,050 | 0.010 to 0.012 | 2% above |
+| g64m_attn8_xs | 0.0138 | 0.0130 | 1,054 | 0.010 to 0.012 | miss (15% above) |
+
+The misses have one cause: the prediction took round 1's GPTQ-with-MSE row as the best dense method. Like for like, the
+importance-weighted search beats GPTQ at group 64 (0.0131 against 0.0145), and the MSE range makes GPTQ worse, not
+better (0.0159). Group 64 is the gain (0.0162 at group 128 with search on every class -> 0.0131); GPTQ adds nothing
+over search on this model with general-text Grams. **GPTQ for the W4 dense classes is cancelled** (the tool stays for
+widths search cannot write). By the rule the candidate is `r64s_xs`: it is within 0.001 of the best row and costs no
+W8 class. It sits between the rule's two bounds (0.0125 convert, 0.0150 cancel), so round 3 decides with the widths.
+
+## Round 3: 5 and 6 bits, plain group 64, the shipped format in the same run (written before the run)
+Same calibration, Grams, positions, reference and scorer as rounds 1 and 2. Rows (experts and head searched, except
+`ship`): `ship` (the shipped format, the control), `p64_xs` (plain min/max at group 64), `r64s_xs` (round 2's final,
+reused), `w5_xs` / `w6_xs` (the eight dense classes at 5 / 6 bits, GPTQ plain, group 64: search cannot write these
+widths), and 5 bits on one class group at a time over the `r64s_xs` base: `w5_qkv`, `w5_z`, `w5_out`, `w5_attn`
+(q, q_gate, k, o), `w5_shared`.
+Cost [calc]: +1 bit on all eight classes (1,395 M weights) = 166 MiB = 104 cache blocks; +2 bits = 333 MiB = 209;
+dn_qkv alone 60 MiB (38 blocks), dn_z or dn_out 30 (19), the attention four 31 (20), shared 15 (9). Group 64 instead
+of 128 on the eight classes: 42 MiB (26 blocks).
+Predicted KL [estimate]: ship 0.0217 +- 0.0005 (it must reproduce); p64_xs 0.015 to 0.017; w5_xs 0.0100 to 0.0115;
+w6_xs 0.0088 to 0.0100; w5_qkv 0.0115 to 0.0125; each other single group within 0.0006 below 0.0131.
+Wall [estimate]: 9 new rows x 9.5 s + 40 s of quantisation per layer = about 125 s per layer, 85 min.
+Rule, fixed now: a wider row is taken forward only if its KL is at most 0.0111 (0.002 under the best W4 row) and its
+gain per added MiB is the best among the wider rows; every row reports KL gained per added resident MiB against
+`r64s_xs` and its absolute difference from `ship`. If no wider row qualifies, `r64s_xs` is converted as it is.
+The decision between candidates is then one decode row and one task row, not the KL alone.

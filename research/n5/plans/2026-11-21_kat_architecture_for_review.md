@@ -129,9 +129,9 @@ engine's own source), 16,384 tokens; 10,235 of the 10,240 experts are reached by
 | K/V cache, fp16, the 10 attention layers only: 20,480 B per position | 480 at 24,576 (80 at 4,096) | linear |
 | DeltaNet state, fp32: 32 x 128 x 128 per layer plus a convolution window | 62.8 | no |
 | Expert cache, one block per expert (1.59 MiB) | 1,348 blocks = 2,148 at load; 1,060 blocks at a full window | shrinks as K/V grows |
-| Scratch, prefill ring of 32 expert blocks, staging | 72 [estimate] | no |
+| Scratch [calc, the VRAM model's own items]: common 32, DeltaNet rows 40, expert path 88 (of it the prefill ring of 32 blocks: 51), expert tables 2 | 162 | no |
 | CUDA context | 53.9 [measured] | no |
-| Peak | 3,578 [measured], 3,545.9 predicted (0.9% off) | cap 3,600 |
+| Peak | 3,578 [measured], 3,545.9 predicted (0.9% off): 1,088 + 480 + 64 + 162 + 53.9 + 1,060 x 1.594 = 3,537.5, plus 8 of allocator rounding | cap 3,600 |
 
 K/V and the expert cache share one slab. K/V grows from the bottom in steps of 1,024 positions (a chosen value, not
 measured: G394) and evicts the cache blocks above it, so a short conversation has more experts cached. Every 1,024
