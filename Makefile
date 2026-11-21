@@ -173,6 +173,7 @@ build/carthage-server: native/server_main.cpp native/anthropic_map.h native/stag
 	native/sampling.h native/tokenizer.h native/chat_template.h native/unicode_tables.h $(ENGINE_SRCS) $(MODEL_KERNELS) \
 	$(NE1_KERNELS) native/capi_bpts.cpp native/engine_bpts.cu native/bpts.cu build/cpu_moe_pic.o build/cpu_residual_pic.o \
 	$(ENGINE_DEPS) | check-arch
+	@python3 tools/measuring_lock.py check
 	mkdir -p build
 	STAMP_NVCC="$(NVCC)" STAMP_CXX="$(CXX)" python3 tools/src_stamp.py begin $@ $^
 	$(NATIVE_NVCC) -Xcompiler -fopenmp -o $@ native/server_main.cpp native/capi_dense.cpp native/capi_tokenizer.cpp native/snapshot_store.cpp \
