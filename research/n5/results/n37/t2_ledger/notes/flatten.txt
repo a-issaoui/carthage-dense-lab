@@ -1,0 +1,14 @@
+1. flatten({"a": {"b": 1, "c": {"d": 2}}, "e": 3}) returns {"a.b": 1, "a.c.d": 2, "e": 3}
+2. flatten({}) returns {}
+3. flatten({"a": {}}) returns {"a": {}}
+4. flatten({"a": [1, 2]}) returns {"a": [1, 2]}
+5. flatten({"a": {"b": "x"}}) returns {"a.b": "x"}
+6. flatten({"a.b": 1}) raises ValueError
+7. flatten({"a": {"b": 1}}, sep="/") returns {"a/b": 1}
+8. flatten({"a": {"b": {"c": 1}}}) returns {"a.b.c": 1}
+9. flatten({"a": 1, "b": 2}) returns {"a": 1, "b": 2}
+10. flatten does not modify the input dictionary
+11. unflatten({"a.b": 1, "a.c.d": 2, "e": 3}) returns {"a": {"b": 1, "c": {"d": 2}}, "e": 3}
+12. unflatten({}) returns {}
+13. unflatten({"a": {"b": 1}}) returns {"a": {"b": 1}}
+14. unflatten({"a.b": 1}, sep="/") returns {"a/b": 1}

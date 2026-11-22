@@ -1,0 +1,14 @@
+1. `LRUCache(1)` creates a cache with capacity 1.
+2. `LRUCache(0)` raises `ValueError`.
+3. `LRUCache(-1)` raises `ValueError`.
+4. `len(LRUCache(1))` returns 0.
+5. `LRUCache(1).get(1)` returns `None`.
+6. `LRUCache(1).get(1, 42)` returns 42.
+7. `LRUCache(1).put(1, 10)` sets key 1 to 10.
+8. `LRUCache(1).get(1)` returns 10 after put.
+9. `LRUCache(2).put(1, 10).put(2, 20)` stores both keys.
+10. `LRUCache(2).get(1).get(2)` returns 20 then 10 (LRU order).
+11. `LRUCache(2).put(1, 10).put(2, 20).put(3, 30)` evicts key 1 (least recently used).
+12. After eviction, `get(1)` returns `None`.
+13. `put` on existing key marks it recently used without changing value.
+14. `get` on existing key marks it recently used and returns its value.

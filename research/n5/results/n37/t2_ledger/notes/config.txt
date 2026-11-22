@@ -1,0 +1,14 @@
+1. Returns an empty dict when given an empty string.
+2. Ignores blank lines in the input text.
+3. Ignores lines whose first non-blank character is '#'.
+4. Strips surrounding whitespace from both keys and values.
+5. Splits only on the first '=' in a line, allowing '=' in values.
+6. Converts digit strings (with optional leading minus) to integers.
+7. Converts 'true' and 'false' (any case) to booleans True and False.
+8. Keeps non-numeric, non-boolean values as stripped strings, including empty strings.
+9. Uses the last value when a key appears multiple times.
+10. Raises ValueError containing 'line N' for lines with no '=' sign.
+11. Raises ValueError containing 'line N' for lines with an empty key.
+12. N in the error message is the 1-based line number of the offending line.
+13. parse_config("max_connections = 100") returns {"max_connections": 100}.
+14. parse_config("debug = True") returns {"debug": True}.

@@ -1,0 +1,14 @@
+1. render("{n} of {{{total}}}", {"n": 1, "total": 3}) returns "1 of {3}".
+2. Every {name} is replaced with str(values[name]) where name contains only ASCII letters, digits, and underscores.
+3. {{ produces a literal { and }} produces a literal }.
+4. Inserted text is not scanned again for further substitutions.
+5. Raises KeyError when a referenced name is not present in values.
+6. Raises ValueError for an unmatched opening brace like "{".
+7. Raises ValueError for an unmatched closing brace like "}".
+8. Raises ValueError for an empty placeholder like "{}".
+9. Raises ValueError for a placeholder with spaces like "{a b}".
+10. Raises ValueError for a placeholder with a dot like "{a.b}".
+11. Raises ValueError for an unclosed placeholder like "{a".
+12. render("", {}) returns "".
+13. render("{{}}", {}) returns "{}".
+14. render("no placeholders", {"x": 1}) returns "no placeholders".

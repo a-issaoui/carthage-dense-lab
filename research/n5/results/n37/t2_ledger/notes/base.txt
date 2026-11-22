@@ -1,0 +1,14 @@
+1. to_base(255, 16) returns "ff"
+2. to_base(-5, 2) returns "-101"
+3. to_base(0, 7) returns "0"
+4. to_base with base less than 2 raises ValueError
+5. to_base with base greater than 36 raises ValueError
+6. to_base with negative n returns string with leading '-'
+7. to_base with positive n returns string without leading sign
+8. from_base("FF", 16) returns 255
+9. from_base with base less than 2 raises ValueError
+10. from_base with base greater than 36 raises ValueError
+11. from_base("") raises ValueError
+12. from_base("-") raises ValueError
+13. from_base("12", 2) raises ValueError
+14. from_base with invalid characters like "+1", "1_0", " 1", or "0x1f" raises ValueError

@@ -1,0 +1,14 @@
+1. parse_duration("45s") returns 45.
+2. parse_duration("1h30m") returns 5400.
+3. parse_duration("1d2h3m4s") returns 93784.
+4. parse_duration("90m") returns 5400.
+5. parse_duration("") raises ValueError.
+6. parse_duration("5") raises ValueError.
+7. parse_duration("1m1h") raises ValueError.
+8. parse_duration("1h1h") raises ValueError.
+9. parse_duration("1.5h") raises ValueError.
+10. parse_duration(" 1h") raises ValueError.
+11. parse_duration("-1h") raises ValueError.
+12. parse_duration("1H") raises ValueError.
+13. format_duration(5400) returns "1h30m".
+14. format_duration(0) returns "0s".

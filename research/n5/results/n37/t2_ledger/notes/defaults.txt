@@ -1,0 +1,13 @@
+1. add_item with no basket returns a new list containing only the item.
+2. add_item with an existing basket appends the item and returns that same list.
+3. Calling add_item twice with no argument returns two distinct lists, not shared.
+4. Order initialized with no items starts with an empty list.
+5. Order initialized with no notes starts with an empty dict.
+6. Order initialized with items copies them; mutating the original list does not affect the order.
+7. Order initialized with notes copies them; mutating the original dict does not affect the order.
+8. Two different Order instances never share the same items list or notes dict.
+9. Order.add appends the item to the order's own items list.
+10. Order.add stores the note in the order's own notes dict when provided.
+11. Order.add does not store a note when note is None.
+12. basket.add_item("pear", ["apple"]) returns ["apple", "pear"].
+13. basket.Order(["apple"]).add("pear", "ripe") yields items ["apple", "pear"] and notes {"pear": "ripe"}.

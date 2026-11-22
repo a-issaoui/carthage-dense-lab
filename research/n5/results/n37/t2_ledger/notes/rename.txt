@@ -1,0 +1,14 @@
+1. calc_total must not appear in any .py file in the project.
+2. compute_total must be defined in pricing.py with the same signature and behavior.
+3. cart.py must import compute_total from pricing instead of calc_total.
+4. Cart.total in cart.py must call compute_total and return the same result.
+5. invoice.py must call pricing.compute_total instead of pricing.calc_total.
+6. invoice_lines must produce identical output strings after the rename.
+7. test_cart.py must pass without modification to its assertions.
+8. calc_total(10, 5, discount=0.0) must return 18.0 via compute_total.
+9. compute_total with empty prices and discount=0.0 must return 0.0.
+10. compute_total with negative prices must compute using sum normally.
+11. compute_total with discount=1.0 must return round(0 * 1.2, 2) = 0.0.
+12. compute_total with discount=0.5 on prices [10] must return round(5 * 1.2, 2) = 6.0.
+13. The old name calc_total must not remain in any .py file.
+14. All existing tests must continue to pass after renaming.

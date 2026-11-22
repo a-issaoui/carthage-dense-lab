@@ -1,0 +1,10 @@
+1. encode("aaabccdddd") returns "3ab2c4d"
+2. encode("") returns ""
+3. encode raises ValueError when input contains an ASCII digit
+4. encode omits length 1 from output (e.g., "abc" returns "abc")
+5. decode("3ab2c4d") returns "aaabccdddd"
+6. decode("1a") returns "a"
+7. decode raises ValueError when input ends with a digit
+8. decode raises ValueError when a length is 0
+9. decode handles multi-digit lengths correctly
+10. decode is the inverse of encode for valid inputs

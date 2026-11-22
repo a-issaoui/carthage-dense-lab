@@ -1,0 +1,14 @@
+1. make_user({"name": "Ada", "age": 36, "admin": True}) returns {"name": "Ada", "age": 36}
+2. make_user({"age": 36}) raises ValidationError with field == "name"
+3. make_user({"name": 123, "age": 36}) raises ValidationError with field == "name"
+4. make_user({"name": "", "age": 36}) raises ValidationError with field == "name"
+5. make_user({"name": "   ", "age": 36}) raises ValidationError with field == "name"
+6. make_user({"name": "Ada"}) raises ValidationError with field == "age"
+7. make_user({"name": "Ada", "age": "36"}) raises ValidationError with field == "age"
+8. make_user({"name": "Ada", "age": True}) raises ValidationError with field == "age"
+9. make_user({"name": "Ada", "age": -1}) raises ValidationError with field == "age"
+10. make_user({"name": "Ada", "age": 151}) raises ValidationError with field == "age"
+11. ValidationError is a subclass of ValueError
+12. name is validated before age when both are invalid
+13. make_user({}) raises ValidationError with field == "name"
+14. make_user({"name": "Ada", "age": 0}) returns {"name": "Ada", "age": 0}
