@@ -1,0 +1,15 @@
+1. parse_config: implement function as described.
+2. parse_config: parse key=value lines into a dict.
+3. In the source's words: Parse `key = value` lines into a dict.
+4. parse_config: ignore blank lines.
+5. parse_config: ignore comment lines starting with '#'.
+6. parse_config: strip whitespace from keys and values.
+7. parse_config: only first '=' splits key from value.
+8. parse_config: values of optional '-' and digits become int.
+9. In the source's words: Any other line (no '=', or an empty key) raises ValueError whose message contains 'line N', N being the 1-based line number.
+10. parse_config: 'true'/'false' (any case) become booleans.
+11. parse_config: anything else stays as string.
+12. parse_config: empty string is allowed as value.
+13. parse_config: duplicate keys keep last value.
+14. parse_config: lines without '=' raise ValueError with line number.
+15. parse_config: lines with empty key raise ValueError with line number.

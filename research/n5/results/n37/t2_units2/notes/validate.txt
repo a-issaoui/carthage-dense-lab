@@ -1,0 +1,15 @@
+1. make_user: accepts any input (no type restriction on parameter).
+2. make_user: raises users.ValidationError on invalid input.
+3. ValidationError: is a subclass of ValueError.
+4. ValidationError: has attribute `field` set to the name of the offending key.
+5. make_user: returns a user record with keys "name" and "age" only.
+6. make_user: drops any extra keys from the input dict.
+7. make_user: raises ValidationError with field="name" when name is missing.
+8. make_user: raises ValidationError with field="name" when name is not a str.
+9. make_user: raises ValidationError with field="name" when name is empty or only whitespace.
+10. make_user: raises ValidationError with field="age" when age is missing.
+11. make_user: raises ValidationError with field="age" when age is not an int.
+12. make_user: raises ValidationError with field="age" when age is a bool.
+13. make_user: raises ValidationError with field="age" when age is outside 0..150.
+14. make_user: checks name before age.
+15. make_user: returns valid name and age values unchanged.

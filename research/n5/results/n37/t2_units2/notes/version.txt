@@ -1,0 +1,15 @@
+1. compare: returns -1 if a is older than b.
+2. compare: returns 0 if a is the same as b.
+3. compare: returns 1 if a is newer than b.
+4. In the source's words: Compare two version strings, each one or more non-negative integers separated by dots ("2", "1.10.0"): -1, 0 or 1 as a is older than, the same as or newer than b.
+5. compare: parts compare as numbers.
+6. compare: missing parts count as 0.
+7. In the source's words: Parts compare as numbers, and missing parts count as 0 ("1.0" is the same as "1").
+8. compare: raises ValueError for empty string.
+9. compare: raises ValueError for strings with consecutive dots.
+10. compare: raises ValueError for strings with non-numeric parts.
+11. compare: raises ValueError for strings with negative numbers.
+12. compare: raises ValueError for strings ending with a dot.
+13. In the source's words: Raises ValueError for any other string ("", "1..2", "1.a", "-1", "1.").
+14. newest: returns the newest version from a non-empty list.
+15. newest: among equally new versions, returns the first one.

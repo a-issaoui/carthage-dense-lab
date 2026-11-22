@@ -1,0 +1,12 @@
+1. encode: implement encode() per docstring.
+2. encode: run-length encode string with length omitted when 1.
+3. encode: encode("aaabccdddd") returns "3ab2c4d".
+4. encode: encode("") returns "".
+5. encode: raises ValueError when input contains an ASCII digit.
+6. decode: implement decode() per docstring.
+7. decode: decode("3ab2c4d") returns "aaabccdddd".
+8. decode: accepts multi-digit lengths.
+9. decode: accepts explicit length 1.
+10. In the source's words: The inverse of encode: decode("3ab2c4d") == "aaabccdddd"; a length may have several digits and an explicit 1 is accepted ("1a" gives "a").
+11. decode: raises ValueError when input ends with a digit.
+12. decode: raises ValueError when a length is 0.

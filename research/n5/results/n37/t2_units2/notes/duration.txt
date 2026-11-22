@@ -1,0 +1,21 @@
+1. parse_duration: input is one or more parts of non-negative integer followed by d, h, m, or s.
+2. parse_duration: units must appear in order d, h, m, s.
+3. parse_duration: each unit appears at most once.
+4. parse_duration: d, h, m, s represent 86400, 3600, 60, 1 seconds respectively.
+5. In the source's words: The seconds in a duration such as "45s", "1h30m" or "1d2h3m4s": one or more parts, each a non-negative integer followed by one of the units d, h, m, s (86400, 3600, 60, 1 seconds); the units come in that order and each at most once.
+6. parse_duration: a part may exceed its unit value (e.g., "90m" equals 5400 seconds).
+7. parse_duration: raises ValueError for empty string.
+8. parse_duration: raises ValueError for string with only a number.
+9. parse_duration: raises ValueError for units not in order (e.g., "1m1h").
+10. parse_duration: raises ValueError for duplicate units (e.g., "1h1h").
+11. parse_duration: raises ValueError for decimal values (e.g., "1.5h").
+12. parse_duration: raises ValueError for leading space (e.g., " 1h").
+13. parse_duration: raises ValueError for negative values (e.g., "-1h").
+14. parse_duration: raises ValueError for uppercase units (e.g., "1H").
+15. In the source's words: Raises ValueError for any other string ("", "5", "1m1h", "1h1h", "1.5h", " 1h", "-1h", "1H").
+16. format_duration: input n must be non-negative whole seconds.
+17. format_duration: output uses largest units possible with no zero parts.
+18. format_duration: format_duration(5400) returns "1h30m".
+19. format_duration: format_duration(90061) returns "1d1h1m1s".
+20. format_duration: format_duration(0) returns "0s".
+21. format_duration: raises ValueError when n < 0.
