@@ -30,7 +30,9 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 PORT = 8765
 # N5 G770: KAT as the reference rows serve it (results/n37/gptq/queue_taskrow.sh: row g64s_w32) and prompt it
-KAT_SERVER_ARGS = ["--stagnation-note", "on"]
+# N5 G771: plus the result-aware repeat breaker, without which a command polled 100 times is ended at the fifth
+# answer (results/n37/g769_caps; its targeted run: results/n37/t1_results); the server default stays ignore
+KAT_SERVER_ARGS = ["--stagnation-note", "on", "--repeat-turn-results", "same"]
 KAT_VARIANT = "run,short,terse,validator,selfcheck,lessons,free"
 
 

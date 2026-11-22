@@ -135,7 +135,7 @@ def test_g770_kat_is_the_reference_rows_server_and_client(tmp_path, monkeypatch)
     cmd, env = cc.serve(e2e1, tmp_path, 8765, e2e1.MAX_LEN_KAT, "kat")
     row, row_env = e2e1.serve_kat(cc.key_file(tmp_path), 8765, e2e1.MAX_LEN_KAT, "off")
     assert cmd[1:4] == [str(ROOT / "tools/measuring_lock.py"), "run", "--"]
-    assert cmd[4:] == [*row, "--stagnation-note", "on"] and env == row_env
+    assert cmd[4:] == [*row, "--stagnation-note", "on", "--repeat-turn-results", "same"] and env == row_env  # N5 G771
     monkeypatch.setattr(cc.shutil, "which", lambda name: "/bin/zsh")
     got, cenv = cc.client(e2e1, tmp_path, 8765, e2e1.MAX_LEN_KAT, ["-p", "hi"], "kat")
     measured = e2e1.claude_cmd("claude", "hi", tmp_path / "s", e2e1.parse_variant(cc.KAT_VARIANT))
@@ -154,5 +154,5 @@ def test_g770_the_model_option(tmp_path):
                                     capture_output=True, text=True, timeout=60)
     kat, old = run("--model", "kat", "serve"), run("serve")
     assert kat.returncode == 0 and "kat-dev-g64s.cbin" in kat.stdout and "--max-len 32768" in kat.stdout, kat.stderr
-    assert "--stagnation-note on" in kat.stdout and "kat" not in old.stdout.lower()
+    assert "--stagnation-note on --repeat-turn-results same" in kat.stdout and "kat" not in old.stdout.lower()
     assert run("--model", "other", "serve").returncode == 2

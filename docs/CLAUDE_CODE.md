@@ -70,7 +70,9 @@ python3 tools/claude_code.py --model kat run
 ```
 
 - Server: the harness's `serve_kat` (file `kat-dev-g64s.cbin`, window 32,768, thinking off, greedy) with
-  `--stagnation-note on`. Client: the same flags as above with the text of the rows' profile
+  `--stagnation-note on --repeat-turn-results same` (the second since N5 G771: a command repeated while its output
+  changes is not ended as a loop; the rows were measured without it, and 9 targeted tasks with it passed 9 of 9
+  twice). Client: the same flags as above with the text of the rows' profile
   `run,short,terse,validator,selfcheck,lessons,free` appended to the system prompt.
 - E2E-2, 32 tasks [measured, `research/n5/results/n37`]: 25 (row g64s_w32, this file and window), 26 and 25 (the
   two reference rows before it). One row does not rank two settings.
