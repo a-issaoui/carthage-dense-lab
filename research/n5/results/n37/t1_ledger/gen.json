@@ -1,0 +1,122 @@
+{
+ "paginate": {
+  "text": "1. page_count(10, 3) returns 4.\n2. page_count(0, 3) returns 0.\n3. page_count(9, 3) returns 3.\n4. page_count(1, 3) returns 1.\n5. paginate(list(range(10)), 1, 3) returns [0, 1, 2].\n6. paginate(list(range(10)), 2, 3) returns [3, 4, 5].\n7. paginate(list(range(10)), 4, 3) returns [9].\n8. paginate(list(range(10)), 5, 3) returns [].\n9. paginate(list(range(10)), 0, 3) raises ValueError.\n10. paginate(list(range(10)), 1, 0) raises ValueError.\n11. paginate(list(range(10)), -1, 3) raises ValueError.\n12. paginate(list(range(10)), 1, -1) raises ValueError.\n13. page_count(10, 0) raises ZeroDivisionError.\n14. paginate(list(range(10)), 1, 3) returns items in order.",
+  "lines": 14,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 458,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 269
+  },
+  "wall_s": 10.8
+ },
+ "version": {
+  "text": "1. compare(\"1.2\", \"1.3\") returns -1 because 1.2 is older than 1.3.\n2. compare(\"1.10\", \"1.9\") returns 1 because 10 is numerically greater than 9.\n3. compare(\"1.0\", \"1\") returns 0 because missing parts count as 0.\n4. compare(\"2\", \"1.10.0\") returns 1 because 2 is greater than 1.\n5. compare(\"\", \"1\") raises ValueError for empty string input.\n6. compare(\"1..2\", \"1\") raises ValueError for consecutive dots.\n7. compare(\"1.a\", \"1\") raises ValueError for non-numeric part.\n8. compare(\"-1\", \"1\") raises ValueError for negative number.\n9. compare(\"1.\", \"1\") raises ValueError for trailing dot.\n10. newest([\"1.0\", \"2.1\", \"2.0\"]) returns \"2.1\" as the newest version.\n11. newest with equally new versions returns the first occurrence.\n12. newest with empty list raises an appropriate exception.",
+  "lines": 12,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 490,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 251
+  },
+  "wall_s": 10.2
+ },
+ "logstats": {
+  "text": "1. Returns a dict with keys for each log level that appears in the input lines.\n2. Counts lines with level DEBUG and includes the key \"DEBUG\" with its count.\n3. Counts lines with level INFO and includes the key \"INFO\" with its count.\n4. Counts lines with level WARNING and includes the key \"WARNING\" with its count.\n5. Counts lines with level ERROR and includes the key \"ERROR\" with its count.\n6. Includes the key \"malformed\" with count of non-blank lines that do not match the log format.\n7. Includes the key \"first_error\" with the message of the first ERROR line.\n8. Strips surrounding whitespace from the first ERROR line's message for \"first_error\".\n9. Returns empty string for \"first_error\" when the first ERROR line has no message.\n10. Returns None for \"first_error\" when there are no ERROR lines in the input.\n11. Handles empty input by returning a dict with \"malformed\": 0 and \"first_error\": None.\n12. Ignores blank lines when counting malformed lines.\n13. Requires at least three whitespace-separated fields: date, time, and level.\n14. Only recognizes exactly DEBUG, INFO, WARNING, or ERROR as valid levels.",
+  "lines": 14,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 388,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 275
+  },
+  "wall_s": 10.5
+ },
+ "grep": {
+  "text": "1. With no arguments, print a usage message to stderr and exit with status 2.\n2. With one argument, print a usage message to stderr and exit with status 2.\n3. With three or more arguments, print a usage message to stderr and exit with status 2.\n4. With two arguments where the file does not exist, print an error to stderr and exit with status 2.\n5. With two arguments where the file is not readable, print an error to stderr and exit with status 2.\n6. With valid WORD and FILE, print matching lines as `N:LINE` with 1-based line numbers.\n7. Line matching is case-insensitive for the WORD substring search.\n8. Exit with status 0 when at least one matching line is found and printed.\n9. Exit with status 1 when no lines match the WORD in the FILE.\n10. Print nothing to stdout when no lines match.\n11. Print nothing to stdout when arguments are invalid (only stderr output).\n12. For notes.txt with WORD \"milk\", print line 1 as `1:Buy milk` and line 3 as `3:milk the cow`.\n13. For notes.txt with WORD \"MILK\", print line 1 as `1:Buy milk` and line 3 as `3:milk the cow`.\n14. For notes.txt with WORD \"xyz\", print nothing and exit with status 1.",
+  "lines": 14,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 358,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 312
+  },
+  "wall_s": 11.2
+ },
+ "winner": {
+  "text": "1. Returns \"X\" when X has three in a row, e.g., winner([\"XXX\", \"OO.\", \"...\"]) is \"X\".\n2. Returns \"O\" when O has three in a row, e.g., winner([\"OOO\", \"XX.\", \"...\"]) is \"O\".\n3. Returns \"X\" when X has three in a column, e.g., winner([\"X..\", \"X..\", \"X..\"]) is \"X\".\n4. Returns \"O\" when O has three in a column, e.g., winner([\"O..\", \"O..\", \"O..\"]) is \"O\".\n5. Returns \"X\" when X has three in the main diagonal, e.g., winner([\"X..\", \".X.\", \"..X\"]) is \"X\".\n6. Returns \"O\" when O has three in the anti-diagonal, e.g., winner([\"..O\", \".O.\", \"O..\"]) is \"O\".\n7. Returns \"draw\" when the board is full with no winner, e.g., winner([\"XOX\", \"XOO\", \"OXX\"]) is \"draw\".\n8. Returns None when the board has no winner and contains empty cells.\n9. Raises ValueError when the board has fewer than 3 rows.\n10. Raises ValueError when the board has more than 3 rows.\n11. Raises ValueError when any row is not a string of length 3.\n12. Raises ValueError when any character is not 'X', 'O', or '.'.\n13. Returns None for an empty board with all dots, e.g., winner([\"...\", \"...\", \"...\"]) is None.\n14. Checks all eight lines (3 rows, 3 columns, 2 diagonals) in order and returns the first winner found.",
+  "lines": 14,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 493,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 380
+  },
+  "wall_s": 13.3
+ },
+ "table": {
+  "text": "1. Returns an empty list when given an empty list of rows.\n2. Raises ValueError when given a list of rows with varying lengths.\n3. Returns a list with one line for a single-row input containing only the header.\n4. Pads each cell with trailing spaces to match the widest cell in its column.\n5. Joins cells within a row using the separator ' | '.\n6. Right-aligns columns where every non-header cell consists solely of digits and an optional leading minus sign.\n7. Left-aligns all other columns, including those with headers that are not integers.\n8. Right-aligns a column if its header is an integer and all data cells are integers.\n9. Left-aligns a column if any non-header cell is not an integer.\n10. Draws the second line as a rule using dashes for column widths joined by '-+-'.\n11. Handles negative integer values correctly for right-alignment detection.\n12. Returns [\"name   | qty\", \"-------+----\", \"bolt   |   5\", \"washer | 120\"] for the example input.\n13. Treats the first row as the header for alignment and width calculations.\n14. Ensures the rule line width matches the total width of the header line.",
+  "lines": 14,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 414,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 273
+  },
+  "wall_s": 9.6
+ },
+ "getpath": {
+  "text": "1. get_path({\"a\": 1}, \"\") returns {\"a\": 1}\n2. get_path({\"a\": {\"b\": [10, {\"c\": 5}]}}, \"a.b[1].c\") returns 5\n3. get_path({\"a\": 1}, \"b\") returns None\n4. get_path({\"a\": 1}, \"b\", \"default\") returns \"default\"\n5. get_path({\"a\": [1, 2]}, \"a[1]\") returns 2\n6. get_path({\"a\": [1, 2]}, \"a[5]\") returns None\n7. get_path({\"a\": 1}, \"a[0]\") returns None\n8. get_path({\"a\": [1, 2]}, \"a.b\") returns None\n9. get_path({\"a\": 1}, \"a..b\") raises ValueError\n10. get_path({\"a\": 1}, \".a\") raises ValueError\n11. get_path({\"a\": 1}, \"a.\") raises ValueError\n12. get_path({\"a\": 1}, \"a[\") raises ValueError\n13. get_path({\"a\": 1}, \"a[x]\") raises ValueError\n14. get_path({\"a\": 1}, \"a[-1]\") raises ValueError",
+  "lines": 14,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 426,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 277
+  },
+  "wall_s": 9.9
+ },
+ "inventory": {
+  "text": "1. Adding a positive quantity to an unknown item creates it with that count.\n2. Adding a positive quantity to an existing item increases its count by that amount.\n3. Adding a zero quantity raises ValueError and leaves inventory unchanged.\n4. Adding a negative quantity raises ValueError and leaves inventory unchanged.\n5. Removing a known item by its exact name subtracts the quantity from stock.\n6. Removing a quantity that leaves stock at zero removes the item from inventory.\n7. Removing all of a known item leaves names() empty for that item.\n8. Removing a quantity greater than stock raises ValueError and leaves stock unchanged.\n9. Removing a zero quantity raises ValueError and leaves inventory unchanged.\n10. Removing a negative quantity raises ValueError and leaves inventory unchanged.\n11. Removing an unknown item raises KeyError and leaves inventory unchanged.\n12. Counting an unknown item returns zero.\n13. Counting a known item returns its current stock quantity.\n14. names() returns a sorted list of all currently listed item names.",
+  "lines": 14,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 544,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 218
+  },
+  "wall_s": 9.3
+ },
+ "wordfreq": {
+  "text": "1. Returns an empty list when n is zero.\n2. Returns an empty list when n is negative.\n3. Returns an empty list when text is empty.\n4. Treats words as maximal runs of ASCII letters and apostrophes.\n5. Everything other than ASCII letters and apostrophes separates words.\n6. Compares words in lower case for frequency counting.\n7. Treats \"Don't\" and \"don't\" as the same word.\n8. Returns words with equal counts in alphabetical order.\n9. Returns the n most frequent words as (word, count) pairs.\n10. Returns pairs ordered from most frequent to least frequent.\n11. Lowercases the output word in each pair.\n12. Strips non-letter/apostrophe characters from word boundaries.\n13. Handles punctuation attached to words correctly.\n14. Includes apostrophes within words but not at boundaries alone.",
+  "lines": 14,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 313,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 198
+  },
+  "wall_s": 7.5
+ },
+ "undo": {
+  "text": "1. `Editor()` initializes with `text` equal to the empty string `\"\"`.\n2. `insert(\"abc\")` appends the string, resulting in `text` equal to `\"abc\"`.\n3. `insert(\"\")` leaves `text` unchanged.\n4. `delete(0)` leaves `text` unchanged and does not consume undo history.\n5. `delete(3)` on `\"abc\"` removes all characters, resulting in `text` equal to `\"\"`.\n6. `delete(5)` on `\"abc\"` removes all characters, resulting in `text` equal to `\"\"`.\n7. `delete(-1)` raises `ValueError` and leaves `text` unchanged.\n8. `undo()` on a fresh editor returns `False` and leaves `text` unchanged.\n9. After `insert(\"a\")` then `undo()`, `text` returns to `\"\"` and `undo()` returns `True`.\n10. After `insert(\"a\")`, `undo()`, then `redo()`, `text` returns to `\"a\"` and `redo()` returns `True`.\n11. After `insert(\"a\")`, `undo()`, then `insert(\"b\")`, redo is discarded and `redo()` returns `False`.\n12. After `delete(1)` on `\"a\"`, `undo()` restores `\"a\"` and returns `True`.\n13. After `undo()`, subsequent `undo()` calls return `False` until a new change occurs.\n14. After `redo()`, subsequent `redo()` calls return `False` until a new change occurs.",
+  "lines": 14,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 400,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 344
+  },
+  "wall_s": 11.4
+ }
+}

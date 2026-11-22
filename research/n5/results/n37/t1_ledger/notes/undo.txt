@@ -1,0 +1,14 @@
+1. `Editor()` initializes with `text` equal to the empty string `""`.
+2. `insert("abc")` appends the string, resulting in `text` equal to `"abc"`.
+3. `insert("")` leaves `text` unchanged.
+4. `delete(0)` leaves `text` unchanged and does not consume undo history.
+5. `delete(3)` on `"abc"` removes all characters, resulting in `text` equal to `""`.
+6. `delete(5)` on `"abc"` removes all characters, resulting in `text` equal to `""`.
+7. `delete(-1)` raises `ValueError` and leaves `text` unchanged.
+8. `undo()` on a fresh editor returns `False` and leaves `text` unchanged.
+9. After `insert("a")` then `undo()`, `text` returns to `""` and `undo()` returns `True`.
+10. After `insert("a")`, `undo()`, then `redo()`, `text` returns to `"a"` and `redo()` returns `True`.
+11. After `insert("a")`, `undo()`, then `insert("b")`, redo is discarded and `redo()` returns `False`.
+12. After `delete(1)` on `"a"`, `undo()` restores `"a"` and returns `True`.
+13. After `undo()`, subsequent `undo()` calls return `False` until a new change occurs.
+14. After `redo()`, subsequent `redo()` calls return `False` until a new change occurs.

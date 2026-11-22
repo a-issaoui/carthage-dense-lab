@@ -1,0 +1,14 @@
+1. With no arguments, print a usage message to stderr and exit with status 2.
+2. With one argument, print a usage message to stderr and exit with status 2.
+3. With three or more arguments, print a usage message to stderr and exit with status 2.
+4. With two arguments where the file does not exist, print an error to stderr and exit with status 2.
+5. With two arguments where the file is not readable, print an error to stderr and exit with status 2.
+6. With valid WORD and FILE, print matching lines as `N:LINE` with 1-based line numbers.
+7. Line matching is case-insensitive for the WORD substring search.
+8. Exit with status 0 when at least one matching line is found and printed.
+9. Exit with status 1 when no lines match the WORD in the FILE.
+10. Print nothing to stdout when no lines match.
+11. Print nothing to stdout when arguments are invalid (only stderr output).
+12. For notes.txt with WORD "milk", print line 1 as `1:Buy milk` and line 3 as `3:milk the cow`.
+13. For notes.txt with WORD "MILK", print line 1 as `1:Buy milk` and line 3 as `3:milk the cow`.
+14. For notes.txt with WORD "xyz", print nothing and exit with status 1.

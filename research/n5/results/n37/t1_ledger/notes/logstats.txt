@@ -1,0 +1,14 @@
+1. Returns a dict with keys for each log level that appears in the input lines.
+2. Counts lines with level DEBUG and includes the key "DEBUG" with its count.
+3. Counts lines with level INFO and includes the key "INFO" with its count.
+4. Counts lines with level WARNING and includes the key "WARNING" with its count.
+5. Counts lines with level ERROR and includes the key "ERROR" with its count.
+6. Includes the key "malformed" with count of non-blank lines that do not match the log format.
+7. Includes the key "first_error" with the message of the first ERROR line.
+8. Strips surrounding whitespace from the first ERROR line's message for "first_error".
+9. Returns empty string for "first_error" when the first ERROR line has no message.
+10. Returns None for "first_error" when there are no ERROR lines in the input.
+11. Handles empty input by returning a dict with "malformed": 0 and "first_error": None.
+12. Ignores blank lines when counting malformed lines.
+13. Requires at least three whitespace-separated fields: date, time, and level.
+14. Only recognizes exactly DEBUG, INFO, WARNING, or ERROR as valid levels.
