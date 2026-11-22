@@ -14,7 +14,7 @@ Prediction [calc]:
 Gate (the row's): peak under 3,600 MiB and the request answered; otherwise the served window returns to 24,576.
 A peak above 3,594 passes the gate but is recorded as a margin finding.
 
-## Read-out 2026-11-22 01:25 [measured] (peak.json)
+## Read-out 2026-11-22 00:45 [measured] (peak.json)
 | | measured | predicted |
 |---|---|---|
 | prompt tokens | 32,466 (118 generated, end_turn) | within 1,024 of the window |

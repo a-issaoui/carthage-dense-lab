@@ -1,0 +1,69 @@
+# G769: capability sessions of the unmodified client on the final configuration. Written 2026-11-22 01:05, before any run.
+
+Question: which of the client's capabilities that the E2E rows never exercise work on the native server
+(kat-dev-g64s.cbin, window 32,768, `--stagnation-note on`, the reference variant's text, boxed, loopback)?
+The rows run `--tools Bash,Read,Edit` only.
+
+Sessions (caps.py), each twice, one server start:
+| session | client flags | task | passes when |
+|---|---|---|---|
+| default | `--bare --tools default` | find a function with Grep, list files with Glob, read, fix, write a note with Write | the fix and the note are in the tree; which of Grep, Glob, Read, Write were called is reported |
+| mcp | the rows' flags and `--mcp-config` with one local stdio server of one tool | call the tool, write its answer to a file | a call named `mcp__caps__*` and the file holds the tool's answer (a hash the model cannot guess) |
+| agent | `--bare --tools default` | delegate a count to a subagent through the Agent tool, write the counts | a call of the Agent tool, a nested request with another system prompt, the counts right |
+| cycles | the rows' flags | a script that asks to be run again, 100 times, one run per command | 100 or more Bash calls in one session, the final code in the file |
+
+Every session also reports: the tools offered in its first request, first-request prompt tokens, turns, wall,
+answers that were not HTTP 200, rejected calls, the proxy's failures, stagnation notes.
+
+Predictions [estimate: no model exists for these; the measured figures become it]:
+- default: first request 12,000 to 20,000 prompt tokens (the rows' three tools: about 1,600 [measured, row
+  g64s_w32]); passes 2 of 2; Grep, Glob, Read and Write all called.
+- mcp: passes 2 of 2.
+- agent: the Agent tool is offered and called; 1 or 2 of 2.
+- cycles: 100 calls, 400 to 900 s; the stagnation note does not fire (every result differs); passes 2 of 2.
+- No answer other than HTTP 200 and no proxy failure in any session.
+
+Rule, fixed now: a capability "works" when both sessions pass with no protocol fault; "fails" when both fail; one
+of two is reported as such. Nothing is tuned and rerun inside this experiment: a failure is a register row with its
+transcript's first divergence. GPU budget: 45 minutes [estimate]; a session stops at its own limit (600 s, cycles
+1,800 s).
+
+Dry run on the fake engine, before the GPU run [measured]: `--bare` alone offers Bash, Edit and Read only, so the
+two sessions that need the full set pass `--tools default`; the MCP tool is offered as `mcp__caps__lookup`.
+
+Second and third dry runs [measured, fake engine, client 2.1.322], before the GPU run:
+- Under `--bare` the client offers Bash, Edit and Read whatever `--tools` names (`default` and an explicit list
+  both). The full set needs `--bare` off: 12 tools (Agent, Bash, Edit, Read, Write, Skill, ToolSearch, Workflow,
+  ListAgents, ReportFindings, ScheduleWakeup and a deferred-tool placeholder). This client has no Grep or Glob tool:
+  search goes through Bash. So `default` and `agent` run with `--tools default` and no `--bare`, the default task
+  asks for a find, a fix and a note through Write, and its pass needs the fix, the note and a Write call.
+- The fake server (window 6,144) refused that first request as about 11,400 tokens by its own estimate; the
+  12,000 to 20,000 prediction for the real tokenizer stands as written.
+
+## Read-out 2026-11-22 01:20 [measured] (run1.json, run1.log; 13 min 21 s under the lock, load 0.8 at the start)
+| session | 1 | 2 | requests | first / largest prompt tokens | tools called |
+|---|---|---|---|---|---|
+| default (12 tools offered) | pass | pass | 5, 5 | 11,634 / 12,371 | Bash 4, Read 2, Edit 1, Write 1 |
+| mcp (4 offered) | pass | pass | 3, 3 | 1,670 / 1,819 | mcp__caps__lookup 1, Bash 1 |
+| agent (12 offered) | pass | pass | 7, 9 | 11,637 / 12,930 | Agent 1, then Write; 2 and 3 distinct system prompts |
+| cycles (3 offered) | fail | fail | 6, 6 | 1,618 / 2,105 | Bash 5, then the server ended the turn |
+
+All 44 answers HTTP 200, no rejected call, no proxy failure, no connection outside loopback, peak 3,588 MiB.
+By the rule: the full tool set with Write, an MCP tool and a subagent through the Agent tool work (2 of 2 each).
+The 100-cycle session fails (0 of 2), and not on the protocol:
+- The server's repeat breaker (`--repeat-turn end`, hold, limit 5) ended the turn at the fifth identical answer:
+  "the same answer was given 5 times in a row and no file was changed". Each of the five results was different
+  ("step 1 of 100 ... step 5 of 100"): the command was making progress. The breaker compares the answers only
+  (am::assistant_tail_run), not their results. A general false positive: any loop that repeats one command while
+  the world moves (polling, a stepper, a retry that advances). Registered G771.
+- Its text says "no file was changed"; the command had written a file through the shell. The server cannot know
+  it (G735); the sentence claims more than the server sees. In G771.
+- So "100 consecutive tool cycles with no protocol fault" is not measured by this session. Addendum below.
+
+Predictions: first request with the full set 11,634 tokens against 12,000 to 20,000 (3% under the low end; the
+fake server's estimate was 11,400); default, mcp, agent as predicted; cycles predicted 2 of 2 and failed 0 of 2:
+the prediction looked at the stagnation note (result-aware, it did not fire: 0 notes) and forgot the breaker.
+Other observations: agent2 called ScheduleWakeup twice before writing (the task passed; a tool of the full set the
+model has no use for here). The rows and the launcher run `--bare`: three tools; a user who wants Write, Agent or
+an MCP server gets them with `--mcp-config` (works under `--bare`) or by leaving `--bare` off, at 10,000 more
+prompt tokens per conversation. Task quality with the full set is not measured by any row.

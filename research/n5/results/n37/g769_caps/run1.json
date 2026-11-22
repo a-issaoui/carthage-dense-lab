@@ -1,0 +1,686 @@
+{
+ "engine": "kat",
+ "variant": "run,short,terse,validator,selfcheck,lessons,free",
+ "server_cmd": [
+  "setpriv",
+  "--pdeathsig",
+  "TERM",
+  "/var/tmp/carthage-bin/carthage-server-ae6678cd",
+  "--model-dir",
+  "/models/carthage-archive/models/KAT-Coder-V2.5-Dev",
+  "--api-key-file",
+  "<work>/key",
+  "--port",
+  "43355",
+  "--model-id",
+  "kat-coder-v2.5-dev",
+  "--model-alias",
+  "carthage",
+  "--rate-per-minute",
+  "0",
+  "--max-tokens-cap",
+  "4096",
+  "--cbin",
+  "/models/carthage-archive/cbin-kat-dev/kat-dev-g64s.cbin",
+  "--max-len",
+  "32768",
+  "--reuse",
+  "512",
+  "--no-warm",
+  "--messages-greedy",
+  "--thinking",
+  "off",
+  "--stagnation-note",
+  "on"
+ ],
+ "peak_vram_mib": 3588,
+ "server_rc": null,
+ "proxy_failures": [],
+ "counters_end": {
+  "carthage_requests_total{endpoint=\"/healthz\",status=\"200\"}": 1,
+  "carthage_requests_total{endpoint=\"/metrics\",status=\"200\"}": 87,
+  "carthage_requests_total{endpoint=\"/v1/messages\",status=\"200\"}": 44,
+  "carthage_generated_tokens_total": 3966,
+  "carthage_prompt_tokens_total": 328521,
+  "carthage_prompt_reused_tokens_total": 201728,
+  "carthage_control_text_total{result=\"protected\"}": 0,
+  "carthage_control_text_total{result=\"unprotected\"}": 0,
+  "carthage_sampling_pinned_total": 0,
+  "carthage_snapshot_taken_total": 228,
+  "carthage_snapshot_restores_total": 36,
+  "carthage_reuse_miss_total": 8,
+  "carthage_snapshot_refused_total": 0,
+  "carthage_snapshot_evicted_total": 0,
+  "carthage_repeat_turn_total": 8,
+  "carthage_repeat_turn_ended_total": 2,
+  "carthage_repeat_nudge_total": 0,
+  "carthage_repeat_turn_spared_total": 6,
+  "carthage_repeat_turn_reminded_total": 6,
+  "carthage_repeat_turn_reminded_later_total": 4,
+  "carthage_repeat_turn_ended_unedited_total": 2,
+  "carthage_repeat_turn_reminded_edited_total": 0,
+  "carthage_dup_calls_dropped_total": 30,
+  "carthage_tool_results_reordered_total": 0,
+  "carthage_truncated_calls_total": 0,
+  "carthage_stagnation_notes_total{level=\"1\"}": 0,
+  "carthage_stagnation_notes_total{level=\"2\"}": 0,
+  "carthage_stagnation_notes_total{level=\"3\"}": 0,
+  "carthage_stagnation_cycle_notes_total": 0,
+  "carthage_pre_stop_reviews_total{then=\"any\"}": 0,
+  "carthage_pre_stop_reviews_total{then=\"call\"}": 0,
+  "carthage_pre_stop_reviews_total{then=\"stop\"}": 0,
+  "carthage_reply_repeat_stopped_total": 10
+ },
+ "sessions": [
+  {
+   "session": "default1",
+   "flags": [
+    "--tools",
+    "default"
+   ],
+   "pass": true,
+   "checks": {
+    "fixed": true,
+    "note": true,
+    "called_Write": true
+   },
+   "timeout": false,
+   "wall_s": 83.2,
+   "rc": 0,
+   "requests": 5,
+   "system_prompts": 1,
+   "tools_offered": [
+    "Agent",
+    "Bash",
+    "DeferredToolPlaceholder",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "Skill",
+    "ToolSearch",
+    "Workflow",
+    "Write"
+   ],
+   "tools_used": {
+    "Bash": 4,
+    "Edit": 1,
+    "Read": 2,
+    "Write": 1
+   },
+   "first_prompt_tokens": 11634,
+   "max_prompt_tokens": 12368,
+   "output_tokens": 436,
+   "http_non_200": 0,
+   "rejected": 0,
+   "stop_reasons": [
+    "end_turn",
+    "tool_use"
+   ],
+   "outside_connects": [],
+   "claude": {
+    "result": "The bug was in `/tmp/w/pkg/geometry.py`: `rect_area` was returning `width + height` instead of `width * height`. Fixed and verified the test passes. Created `NOTES.md` naming the changed file.",
+    "num_turns": 9,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 82809,
+    "duration_api_ms": 82246,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 13418,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 46592,
+     "output_tokens": 436,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n"
+  },
+  {
+   "session": "mcp1",
+   "flags": [
+    "--bare",
+    "--tools",
+    "Bash,Read,Edit",
+    "--mcp-config",
+    "<MCP>",
+    "--strict-mcp-config"
+   ],
+   "pass": true,
+   "checks": {
+    "mcp_call": true,
+    "answer": true
+   },
+   "timeout": false,
+   "wall_s": 17.8,
+   "rc": 0,
+   "requests": 3,
+   "system_prompts": 1,
+   "tools_offered": [
+    "Bash",
+    "Edit",
+    "Read",
+    "mcp__caps__lookup"
+   ],
+   "tools_used": {
+    "Bash": 1,
+    "mcp__caps__lookup": 1
+   },
+   "first_prompt_tokens": 1670,
+   "max_prompt_tokens": 1819,
+   "output_tokens": 127,
+   "http_non_200": 0,
+   "rejected": 0,
+   "stop_reasons": [
+    "end_turn",
+    "tool_use"
+   ],
+   "outside_connects": [],
+   "claude": {
+    "result": "Done. The lookup returned `value 86ea6a361672` and I wrote that exact text to `/tmp/w/answer.txt`.",
+    "num_turns": 3,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 17318,
+    "duration_api_ms": 17037,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 2146,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 3072,
+     "output_tokens": 127,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n"
+  },
+  {
+   "session": "agent1",
+   "flags": [
+    "--tools",
+    "default"
+   ],
+   "pass": true,
+   "checks": {
+    "agent_call": true,
+    "counts": true,
+    "nested_request": true
+   },
+   "timeout": false,
+   "wall_s": 214.8,
+   "rc": 0,
+   "requests": 7,
+   "system_prompts": 2,
+   "tools_offered": [
+    "Agent",
+    "Bash",
+    "DeferredToolPlaceholder",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "Skill",
+    "ToolSearch",
+    "Workflow",
+    "Write"
+   ],
+   "tools_used": {
+    "Agent": 1,
+    "Bash": 2,
+    "Read": 1,
+    "Write": 1
+   },
+   "first_prompt_tokens": 11637,
+   "max_prompt_tokens": 12779,
+   "output_tokens": 402,
+   "http_non_200": 0,
+   "rejected": 0,
+   "stop_reasons": [
+    "end_turn",
+    "tool_use"
+   ],
+   "outside_connects": [],
+   "claude": {
+    "result": "The agent confirmed the counts match. `counts.txt` has been written with:\n\n```\na=7 b=13 c=4\n</parameter>\n</function>\n</tool_call>",
+    "num_turns": 5,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 214479,
+    "duration_api_ms": 318667,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 33340,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 27648,
+     "output_tokens": 339,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n"
+  },
+  {
+   "session": "cycles1",
+   "flags": [
+    "--bare",
+    "--tools",
+    "Bash,Read,Edit"
+   ],
+   "pass": false,
+   "checks": {
+    "bash_calls_100": false,
+    "final_code": false
+   },
+   "timeout": false,
+   "wall_s": 48.1,
+   "rc": 0,
+   "requests": 6,
+   "system_prompts": 1,
+   "tools_offered": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tools_used": {
+    "Bash": 5
+   },
+   "first_prompt_tokens": 1618,
+   "max_prompt_tokens": 2105,
+   "output_tokens": 967,
+   "http_non_200": 0,
+   "rejected": 0,
+   "stop_reasons": [
+    "end_turn",
+    "tool_use"
+   ],
+   "outside_connects": [],
+   "claude": {
+    "result": "The server ended this turn: the same answer was given 5 times in a row and no file was changed.",
+    "num_turns": 6,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 47788,
+    "duration_api_ms": 47235,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 3511,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 7680,
+     "output_tokens": 967,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n"
+  },
+  {
+   "session": "default2",
+   "flags": [
+    "--tools",
+    "default"
+   ],
+   "pass": true,
+   "checks": {
+    "fixed": true,
+    "note": true,
+    "called_Write": true
+   },
+   "timeout": false,
+   "wall_s": 82.8,
+   "rc": 0,
+   "requests": 5,
+   "system_prompts": 1,
+   "tools_offered": [
+    "Agent",
+    "Bash",
+    "DeferredToolPlaceholder",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "Skill",
+    "ToolSearch",
+    "Workflow",
+    "Write"
+   ],
+   "tools_used": {
+    "Bash": 4,
+    "Edit": 1,
+    "Read": 2,
+    "Write": 1
+   },
+   "first_prompt_tokens": 11634,
+   "max_prompt_tokens": 12371,
+   "output_tokens": 450,
+   "http_non_200": 0,
+   "rejected": 0,
+   "stop_reasons": [
+    "end_turn",
+    "tool_use"
+   ],
+   "outside_connects": [],
+   "claude": {
+    "result": "Fixed. The bug was in `/tmp/w/pkg/geometry.py:6` \u2014 `rect_area` was returning `width + height` instead of `width * height`. The test now passes.\n\nCreated `NOTES.md` with the changed file name: `pkg/geometry.py`.",
+    "num_turns": 9,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 82450,
+    "duration_api_ms": 81911,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 13424,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 46592,
+     "output_tokens": 450,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n"
+  },
+  {
+   "session": "mcp2",
+   "flags": [
+    "--bare",
+    "--tools",
+    "Bash,Read,Edit",
+    "--mcp-config",
+    "<MCP>",
+    "--strict-mcp-config"
+   ],
+   "pass": true,
+   "checks": {
+    "mcp_call": true,
+    "answer": true
+   },
+   "timeout": false,
+   "wall_s": 17.2,
+   "rc": 0,
+   "requests": 3,
+   "system_prompts": 1,
+   "tools_offered": [
+    "Bash",
+    "Edit",
+    "Read",
+    "mcp__caps__lookup"
+   ],
+   "tools_used": {
+    "Bash": 1,
+    "mcp__caps__lookup": 1
+   },
+   "first_prompt_tokens": 1670,
+   "max_prompt_tokens": 1819,
+   "output_tokens": 127,
+   "http_non_200": 0,
+   "rejected": 0,
+   "stop_reasons": [
+    "end_turn",
+    "tool_use"
+   ],
+   "outside_connects": [],
+   "claude": {
+    "result": "Done. The lookup returned `value 86ea6a361672` and I wrote that exact text to `/tmp/w/answer.txt`.",
+    "num_turns": 3,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 16744,
+    "duration_api_ms": 16463,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 2146,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 3072,
+     "output_tokens": 127,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n"
+  },
+  {
+   "session": "agent2",
+   "flags": [
+    "--tools",
+    "default"
+   ],
+   "pass": true,
+   "checks": {
+    "agent_call": true,
+    "counts": true,
+    "nested_request": true
+   },
+   "timeout": false,
+   "wall_s": 236.6,
+   "rc": 0,
+   "requests": 9,
+   "system_prompts": 3,
+   "tools_offered": [
+    "Agent",
+    "Bash",
+    "DeferredToolPlaceholder",
+    "Edit",
+    "ListAgents",
+    "Read",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "Skill",
+    "ToolSearch",
+    "Workflow",
+    "Write"
+   ],
+   "tools_used": {
+    "Agent": 1,
+    "Bash": 1,
+    "ScheduleWakeup": 2,
+    "Write": 1
+   },
+   "first_prompt_tokens": 11637,
+   "max_prompt_tokens": 12930,
+   "output_tokens": 490,
+   "http_non_200": 0,
+   "rejected": 0,
+   "stop_reasons": [
+    "end_turn",
+    "tool_use"
+   ],
+   "outside_connects": [],
+   "claude": {
+    "result": "The subagent has already completed and I've written the results to counts.txt. The file contains:\n\n```\na=7 b=13 c=4\n```",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 5489,
+    "duration_api_ms": 335573,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 642,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 12288,
+     "output_tokens": 35,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n"
+  },
+  {
+   "session": "cycles2",
+   "flags": [
+    "--bare",
+    "--tools",
+    "Bash,Read,Edit"
+   ],
+   "pass": false,
+   "checks": {
+    "bash_calls_100": false,
+    "final_code": false
+   },
+   "timeout": false,
+   "wall_s": 48.3,
+   "rc": 0,
+   "requests": 6,
+   "system_prompts": 1,
+   "tools_offered": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tools_used": {
+    "Bash": 5
+   },
+   "first_prompt_tokens": 1618,
+   "max_prompt_tokens": 2105,
+   "output_tokens": 967,
+   "http_non_200": 0,
+   "rejected": 0,
+   "stop_reasons": [
+    "end_turn",
+    "tool_use"
+   ],
+   "outside_connects": [],
+   "claude": {
+    "result": "The server ended this turn: the same answer was given 5 times in a row and no file was changed.",
+    "num_turns": 6,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 47986,
+    "duration_api_ms": 47434,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 3511,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 7680,
+     "output_tokens": 967,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n"
+  }
+ ]
+}
