@@ -1,0 +1,9 @@
+1. RingBuffer: stores the last capacity items appended.
+2. In the source's words: The last `capacity` items appended.
+3. RingBuffer: once full, each append drops the oldest item.
+4. RingBuffer.__init__: raises ValueError when capacity is less than 1.
+5. RingBuffer.__len__: returns the number of items held, at most capacity.
+6. RingBuffer.__getitem__: item 0 is oldest; negative indices count from newest.
+7. In the source's words: Item i counted from the oldest (0 is the oldest); a negative i counts from the newest (-1 is the newest).
+8. RingBuffer.__getitem__: raises IndexError when there is no such item.
+9. RingBuffer.to_list: returns a new list of items in oldest-first order.

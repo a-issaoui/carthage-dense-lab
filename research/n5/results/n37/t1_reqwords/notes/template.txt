@@ -1,0 +1,7 @@
+1. render: replace every {name} with str(values[name]), where name is one or more ASCII letters, digits, or underscores.
+2. render: '{{' produces literal '{' and '}}' produces literal '}'.
+3. render: render("{n} of {{{total}}}", {"n": 1, "total": 3}) returns "1 of {3}".
+4. render: inserted text is not scanned again.
+5. render: raise KeyError for a name not in values.
+6. render: raise ValueError for any '{' or '}' that is not part of a valid placeholder or literal escape.
+7. In the source's words: Raises KeyError for a name that is not in values, and ValueError for any other '{' or '}' ("{", "a}", "{}", "{a b}", "{a.b}", "{a").

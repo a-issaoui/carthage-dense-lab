@@ -1,0 +1,7 @@
+1. flatten: flatten nested dicts by joining nested keys with separator.
+2. In the source's words: Flatten nested dicts: flatten({"a": {"b": 1, "c": {"d": 2}}, "e": 3}) == {"a.b": 1, "a.c.d": 2, "e": 3}.
+3. flatten: only descend into dicts, keep lists and other values unchanged.
+4. flatten: keep empty nested dicts as empty dict values.
+5. flatten: raise ValueError when a key contains the separator.
+6. flatten: do not modify the input dictionary.
+7. unflatten: be the inverse of flatten, unflatten(flatten(x)) == x.

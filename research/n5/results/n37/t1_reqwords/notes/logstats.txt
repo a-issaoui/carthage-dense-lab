@@ -1,0 +1,9 @@
+1. summarize: count log lines by level.
+2. summarize: a log line has at least three whitespace-separated fields: date, time, and level exactly DEBUG, INFO, WARNING, or ERROR; the rest is the message.
+3. In the source's words: A log line has at least three whitespace-separated fields, a date, a time and then a level that is exactly DEBUG, INFO, WARNING or ERROR; the rest of the line is its message: "2026-11-14 09:30:01 ERROR disk full".
+4. summarize: return a dict.
+5. summarize: dict has one key per occurring level with value equal to the count of such lines; levels that never occur have no key.
+6. summarize: dict has "malformed" key with value equal to the number of non-blank lines that do not match the log line format.
+7. summarize: dict has "first_error" key with value equal to the message of the first ERROR line with surrounding whitespace stripped, or empty string if the first ERROR line has no message, or None if there is no ERROR line.
+8. In the source's words: "first_error": the message of the first ERROR line without its surrounding whitespace ("" when that line has no message), or None when there is no ERROR line (always present).
+9. summarize: handle lines that may end with a newline.
