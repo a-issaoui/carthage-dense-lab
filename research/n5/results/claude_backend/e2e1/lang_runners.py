@@ -236,8 +236,11 @@ DEPS = sorted({d for r in RUNNERS.values() for d in r.deps})  # the pinned parts
 # What the agent's own box sets so that the same tools never look for the network (its HOME is writable, so the
 # caches stay at their defaults there) and find the offline dependencies: jest and gradle on its PATH, the packages
 # for `require`, Gradle's read-only module cache. Cargo reads its registry from HOME/.cargo/config.toml (AGENT_CARGO,
-# bound there by the box).
+# bound there by the box). npm_config_offline (N5 G775): without it `npm install` and `npx` retry the registry in a box
+# that has no network until the client's 2-minute tool limit (measured: 150 s and 71 s; with it under 1 s, an error
+# that names the registry).
 AGENT_ENV = {"GOFLAGS": "-mod=mod", "GOPROXY": "off", "GOTOOLCHAIN": "local", "CARGO_NET_OFFLINE": "true",
+             "npm_config_offline": "true",
              "PATH": f"{DEPS_AT}/js/node_modules/.bin:{DEPS_AT}/gradle-8.7/bin:/usr/local/bin:/usr/bin:/bin",
              "NODE_PATH": f"{DEPS_AT}/js/node_modules", "GRADLE_RO_DEP_CACHE": f"{DEPS_AT}/gradle-ro"}
 AGENT_CARGO = ("cargo/config.toml", ".cargo/config.toml")  # (in the dependency directory, in the agent's HOME)

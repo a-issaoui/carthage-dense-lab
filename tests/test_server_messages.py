@@ -3101,7 +3101,7 @@ def test_g695a_values_refused_by_name():
     base = ("--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
     for bad in ("first", "DROP", ""):
         r = _run_server("--dup-calls", bad, *base)
-        assert r.returncode == 2 and "--dup-calls" in r.stderr and "drop or keep" in r.stderr, (bad, r.stderr)
+        assert r.returncode == 2 and "--dup-calls" in r.stderr and "drop, keep or required" in r.stderr, (bad, r.stderr)
     out = _run_server("--help").stdout
     assert re.search(HELP_LINE.format(re.escape("--dup-calls")), out, re.MULTILINE), out
 
@@ -4277,3 +4277,95 @@ def test_g771_the_count_is_never_more_than_the_identical_answers(tmp_path):
     with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], *SAME_FLAGS, "--repeat-turn-unedited-limit", "3", unedited="hold") as s:
         assert s.ask(b)["stop_reason"] == "tool_use"
         assert s.ask(loop_body(2))["stop_reason"] == "end_turn"
+
+
+# ---------------------------------------------------------------- N5 G773: --dup-calls required (a copy whose
+# free-text field differs). research/n5/results/n37/t0_dupcall: 200 recorded pairs in one answer differ in Bash's
+# `description` alone, none meant to differ; in the chained 100-step session the copy ran and failed 194 times. Under
+# `required` a call is a copy of the call right before it when the tool and the values of the properties the tool's
+# schema requires are the same; a tool that requires nothing keeps the whole-input comparison.
+G773_TOOLS = [{"name": "Bash", "description": "run a command",
+               "input_schema": {"type": "object", "properties": {"command": {"type": "string"}, "description": {"type": "string"},
+                                                                 "timeout": {"type": "integer"}}, "required": ["command"]}},
+              {"name": "Edit", "description": "replace text",
+               "input_schema": {"type": "object", "properties": {"file_path": {"type": "string"}, "old": {"type": "object"},
+                                                                 "note": {"type": "string"}}, "required": ["file_path", "old"]}},
+              {"name": "Seek", "description": "move", "input_schema": {"type": "object", "properties": {
+                  "at": {"type": "integer"}, "why": {"type": "string"}}, "required": ["at"]}},
+              {"name": "Note", "description": "write a note",
+               "input_schema": {"type": "object", "properties": {"text": {"type": "string"}, "tag": {"type": "string"}}}}]
+AGAIN_CMD = {**LOOP_CMD, "description": "Test RingBuffer again"}
+
+
+def _g773_reply(s: "_Breaker", streamed: bool) -> list[dict[str, Any]]:
+    b = loop_body(0)
+    b["tools"] = G773_TOOLS
+    if streamed:
+        return _plain(s.stream(b)[0])
+    j = s.ask(b)
+    assert j["stop_reason"] == "tool_use", j
+    return _plain(j["content"])
+
+
+def _g773(tmp_path: Path, name: str, mode: str, reply: str, streamed: bool = False) -> tuple[list[dict[str, Any]], float]:
+    d = tmp_path / name
+    d.mkdir()
+    with _Breaker(d, [ids(QWEN25, reply)], "--dup-calls", mode) as s:
+        return _g773_reply(s, streamed), s.metric(DUP_METRIC)
+
+
+def _use(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "tool_use", "name": name, "input": args}
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+def test_g773_a_copy_with_another_description_is_one_call(tmp_path, streamed):
+    """The recorded shape: the command again with "... again" as its description. required: the first call is served,
+    the copy is no block, one counter step. drop (the default) compares whole inputs and serves both."""
+    reply = "Checking.\n" + DUP_A + "\n" + call("Bash", AGAIN_CMD)
+    text = {"type": "text", "text": "Checking.\n"}
+    assert _g773(tmp_path, "r", "required", reply, streamed) == ([text, _bash(LOOP_CMD)], 1)
+    assert _g773(tmp_path, "d", "drop", reply, streamed) == ([text, _bash(LOOP_CMD), _bash(AGAIN_CMD)], 0)
+    assert _g773(tmp_path, "k", "keep", reply, streamed) == ([text, _bash(LOOP_CMD), _bash(AGAIN_CMD)], 0)
+
+
+def test_g773_any_other_property_differing_is_still_a_copy_and_whole_copies_too(tmp_path):
+    """Every property the schema does not require is outside the comparison (here two at once, and one only the copy
+    has); a whole copy is dropped as under drop; three in a row are one call."""
+    timed = {**AGAIN_CMD, "timeout": 5}
+    reply = "\n".join([DUP_A, call("Bash", timed), DUP_A])
+    assert _g773(tmp_path, "a", "required", reply) == ([_bash(LOOP_CMD)], 2)
+
+
+def test_g773_a_required_property_that_differs_is_another_call(tmp_path):
+    """The correctness bound: two calls whose required values differ are both served, whatever else is equal; with two
+    required properties one differing is enough, and a nested value is compared by value, not by its key order."""
+    assert _g773(tmp_path, "a", "required", DUP_A + "\n" + DUP_B) == ([_bash(LOOP_CMD), _bash(DUP_OTHER_CMD)], 0)
+    e1 = {"file_path": "a.py", "old": {"x": 1, "y": [1, 2]}, "note": "first"}
+    e2 = {"file_path": "a.py", "old": {"y": [1, 2], "x": 1}, "note": "second"}
+    e3 = {"file_path": "a.py", "old": {"x": 1, "y": [2, 1]}, "note": "first"}
+    e4 = {"file_path": "b.py", "old": {"x": 1, "y": [2, 1]}, "note": "first"}
+    reply = "\n".join(call("Edit", e) for e in (e1, e2, e3, e4))
+    assert _g773(tmp_path, "b", "required", reply) == ([_use("Edit", e1), _use("Edit", e3), _use("Edit", e4)], 1)
+    big = [{"at": 2**53 + 1, "why": "a"}, {"at": 2**53, "why": "b"}, {"at": 2**53, "why": "c"}]  # one double, two integers
+    reply = "\n".join(call("Seek", b) for b in big)
+    assert _g773(tmp_path, "c", "required", reply) == ([_use("Seek", big[0]), _use("Seek", big[1])], 1)
+
+
+def test_g773_a_tool_that_requires_nothing_keeps_the_whole_input(tmp_path):
+    """No required property: nothing says which values identify the call, so only a whole copy is dropped."""
+    n1, n2 = {"text": "a", "tag": "x"}, {"text": "a", "tag": "y"}
+    reply = "\n".join([call("Note", n1), call("Note", n2), call("Note", n2)])
+    assert _g773(tmp_path, "a", "required", reply) == ([_use("Note", n1), _use("Note", n2)], 1)
+
+
+def test_g773_a_copy_after_a_different_call_is_kept(tmp_path):
+    """As under drop: the call between them may have changed what the second run sees."""
+    reply = "\n".join([DUP_A, DUP_B, call("Bash", AGAIN_CMD)])
+    assert _g773(tmp_path, "a", "required", reply) == ([_bash(LOOP_CMD), _bash(DUP_OTHER_CMD), _bash(AGAIN_CMD)], 0)
+
+
+def test_g773_the_value_is_in_the_help_and_other_values_are_refused():
+    r = _run_server("--dup-calls", "Required", "--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
+    assert r.returncode == 2 and "must be drop, keep or required" in r.stderr, r.stderr
+    assert "drop|keep|required" in _run_server("--help").stdout

@@ -80,9 +80,11 @@
 //   --tool-result-order call|client (N5 G629; default client, N5 G700 a): the tool results of one /v1/messages user
 //   message as the client sent them, or in the order of the calls they answer (carthage_tool_results_reordered_total).
 //   The startup line names it ("tool_result_order").
-//   --dup-calls drop|keep (N5 G695 a; default drop): a /v1/messages reply's tool call that is the call right before
-//   it again (same tool, same input) is no block, the first one is served (carthage_dup_calls_dropped_total, one
-//   stderr line per answer); a copy after a different call is kept. The startup line names it ("dup_calls").
+//   --dup-calls drop|keep|required (N5 G695 a; default drop): a /v1/messages reply's tool call that is the call right
+//   before it again (same tool, same input) is no block, the first one is served (carthage_dup_calls_dropped_total,
+//   one stderr line per answer); a copy after a different call is kept. required (N5 G773): as drop, and a call whose
+//   schema-required properties have the same values is a copy too, whatever its other properties (a tool that
+//   requires nothing keeps the whole input). The startup line names it ("dup_calls").
 //   --truncated-call note|raw (default note): a /v1/messages reply the length limit ends inside a tool call
 //   (max_tokens, or the N5 G640 stop) never serves that call, as a call or as text. Alone, the reply's text ends with
 //   one mark in place of the call (stop_reason max_tokens). After complete calls, those are served (stop_reason
@@ -608,6 +610,11 @@ struct Config {
     // after their first occurrence (research/n5/results/n37/g695a_t0). A copy after a different call is kept (a
     // correctness bound: that call may change what the second run sees). keep: the server without the rule.
     bool dup_drop = true;
+    // --dup-calls required (N5 G773): the copy test compares the tool and the values of the schema's required
+    // properties (am::Dups::required). 200 recorded pairs differ in Bash's `description` alone, none meant to differ
+    // (research/n5/results/n37/t0_dupcall). Off by default: a tool whose optional property changes what it does
+    // (Read's offset) would lose its second call.
+    bool dup_required = false;
     // --truncated-call note|raw, --truncated-call-notes N (research/n5/plans/2026-11-20_truncated_call_recovery.md):
     // note (default), a tool call the reply's length limit cut is never served and the model is told it did not run
     // (am::Cut). truncated_notes bounds the rule: after that many marked replies in a row (am::cut_run over the
@@ -777,7 +784,7 @@ struct Metrics {
              "# TYPE carthage_repeat_turn_reminded_edited_total counter\n"
              "carthage_repeat_turn_reminded_edited_total " << repeat_reminded_edited << ".0\n";
         o << "# HELP carthage_dup_calls_dropped_total /v1/messages tool calls dropped as a copy of the call before them "
-             "in the same reply (--dup-calls drop, N5 G695 a)\n# TYPE carthage_dup_calls_dropped_total counter\n"
+             "in the same reply (--dup-calls drop or required, N5 G695 a, G773)\n# TYPE carthage_dup_calls_dropped_total counter\n"
              "carthage_dup_calls_dropped_total " << dup_calls << ".0\n";
         o << "# HELP carthage_tool_results_reordered_total user messages of /v1/messages and count_tokens requests "
              "whose tool results were put in call order (--tool-result-order call, N5 G629; a history sent again is "
@@ -1067,7 +1074,7 @@ Request parse_request(const std::string& body, bool chat) {
 // and the repeat check. TEST ONLY (CARTHAGE_TEST_FAULT): dup_calls_anywhere, a copy is dropped wherever it stands.
 inline am::Dups dup_mode(const Config& cfg) {
     static const bool anywhere = test_fault("dup_calls_anywhere");
-    return !cfg.dup_drop ? am::Dups::keep : anywhere ? am::Dups::drop_anywhere : am::Dups::drop;
+    return !cfg.dup_drop ? am::Dups::keep : anywhere ? am::Dups::drop_anywhere : cfg.dup_required ? am::Dups::required : am::Dups::drop;
 }
 
 // --truncated-call: the reply mode of one /v1/messages request, the same for the writer, the warm and the repeat
@@ -2344,7 +2351,8 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
         const int n = parser.dup_dropped();
         if (!n) return;
         std::fprintf(stderr, "carthage-server: duplicate tool calls dropped: %d of the answer's calls repeated the call "
-                     "before them, the first one is served (N5 G695 a, --dup-calls drop)\n", n);
+                     "before them, the first one is served (N5 G695 a, --dup-calls %s)\n", n,
+                     srv.cfg.dup_required ? "required" : "drop");
         std::lock_guard<std::mutex> g(srv.metrics.mu);
         srv.metrics.dup_calls += n;
     };
@@ -3023,9 +3031,11 @@ constexpr Option OPTIONS[] = {
                                     "documented behaviour; off (default), the answer ends "
                                     "there"},
     {"--readonly-tools", "A,B,..", "the tools whose calls try nothing new for --stagnation-note (default Glob,Grep,Read)"},
-    {"--dup-calls", "drop|keep", "a /v1/messages reply's tool call that is the call right before it again, same tool "
-                                 "and same input (N5 G695 a): drop it, the first one is served (default), or keep "
-                                 "(the server without the rule)"},
+    {"--dup-calls", "drop|keep|required", "a /v1/messages reply's tool call that is the call right before it again, "
+                                          "same tool and same input (N5 G695 a): drop it, the first one is served "
+                                          "(default), or keep (the server without the rule); required (N5 G773): as "
+                                          "drop, and the same values for the schema's required properties are a copy "
+                                          "too, whatever the other properties"},
     {"--truncated-call", "note|raw", "a /v1/messages reply the length limit ends inside a tool call: note (default), "
                                      "the call is not served, complete calls before it are, and the next request "
                                      "tells the model it did not run; raw, the call is served as text (the server "
@@ -3167,8 +3177,10 @@ int main(int argc, char** argv) {
         }
         else if (a == "--dup-calls") {
             const std::string v = str(i);
-            if (v != "drop" && v != "keep") usage(("--dup-calls " + v + ": must be drop or keep").c_str());
-            cfg.dup_drop = v == "drop";
+            if (v != "drop" && v != "keep" && v != "required")
+                usage(("--dup-calls " + v + ": must be drop, keep or required").c_str());
+            cfg.dup_drop = v != "keep";
+            cfg.dup_required = v == "required";
         }
         else if (a == "--truncated-call") {
             const std::string v = str(i);
@@ -3332,7 +3344,7 @@ int main(int argc, char** argv) {
     su.repeat_edited = cfg.edited_remind ? "remind" : "end";
     su.repeat_results = cfg.results_same ? "same" : "ignore";
     su.edit_evidence = cfg.edit_followup ? "followup" : "tool";
-    su.dup_calls = cfg.dup_drop ? "drop" : "keep";
+    su.dup_calls = !cfg.dup_drop ? "keep" : cfg.dup_required ? "required" : "drop";
     if (cfg.truncated_note) su.truncated = "note:" + std::to_string(cfg.truncated_notes);
     su.result_order = cfg.result_call_order ? "call" : "client";
     for (const std::string& t : cfg.edit_tools) su.edit_tools += (su.edit_tools.empty() ? "" : ",") + t;

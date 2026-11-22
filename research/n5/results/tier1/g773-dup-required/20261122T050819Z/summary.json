@@ -1,0 +1,128 @@
+{
+ "name": "g773-dup-required",
+ "status": "pass",
+ "stages": [
+  {
+   "stage": "build",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "-j12"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 1.08984375,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "-j12"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "s/carthage_norm.cu kernels/carthage_decode_tiled.cu kernels/carthage_moe.cu kernels/carthage_mla.cu kernels/carthage_deltanet.cu build/cpu_residual_pic.o -lgomp\n/usr/local/cuda-13.2/bin/nvcc -O3 -lineinfo -std=c++17 -Xcompiler -Wall,-Wextra,-Wshadow=local,-Werror --Werror all-warnings -gencode arch=compute_75,code=sm_75 -Xcompiler -fopenmp -o build/carthage-native native/carthage_native.cpp native/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu \\\n\tkernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu kernels/carthage_decode_tiled.cu kernels/carthage_moe.cu kernels/carthage_mla.cu kernels/carthage_deltanet.cu kernels/carthage_ne1.cu build/cpu_moe_pic.o -lgomp -L/usr/local/cuda-13.2/lib64/stubs -lcuda\n/usr/local/cuda-13.2/bin/nvcc -O3 -lineinfo -std=c++17 -Xcompiler -Wall,-Wextra,-Wshadow=local,-Werror --Werror all-warnings -gencode arch=compute_75,code=sm_75 -Xcompiler -fopenmp -o build/carthage-server native/server_main.cpp native/capi_dense.cpp native/capi_tokenizer.cpp native/snapshot_store.cpp \\\n\tnative/engine_load.cu native/engine_forward.cu native/engine_moe.cu native/ops.cu kernels/carthage_qlinear.cu kernels/carthage_qlinear_hb.cu kernels/carthage_attention.cu kernels/carthage_prefill_flash.cu kernels/carthage_kv8.cu kernels/carthage_norm.cu kernels/carthage_decode_tiled.cu kernels/carthage_moe.cu kernels/carthage_mla.cu kernels/carthage_deltanet.cu kernels/carthage_ne1.cu native/capi_bpts.cpp native/engine_bpts.cu native/bpts.cu \\\n\tbuild/cpu_moe_pic.o build/cpu_residual_pic.o -lgomp -lpthread -L/usr/local/cuda-13.2/lib64/stubs -lcuda\npython3 tools/src_stamp.py commit build/libcarthage_bpts.so\npython3 tools/src_stamp.py commit build/carthage-bpts\npython3 tools/src_stamp.py commit build/carthage-native\npython3 tools/src_stamp.py commit build/libcarthage_dense.so\npython3 tools/src_stamp.py commit build/carthage-server\n"
+    }
+   ],
+   "load_after": 3.0302734375
+  },
+  {
+   "stage": "lint",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 3.0302734375,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "_store.cpp native/test_tokenizer.cpp native/tokenize_main.cpp tools/hwprofile/cpp_check.cpp tools/hwprofile/host_buffer_probe.cpp tools/hwprofile/residual_bench.cpp | xargs -P 4 -n 1 clang-tidy -p . --quiet --extra-arg=-Wno-unknown-warning-option\ncppcheck --project=compile_commands.json --enable=warning,portability --inline-suppr -j4 --quiet --error-exitcode=1 -D__GNUC__=14 -D__x86_64__ --suppress=missingIncludeSystem '--suppress=*:/usr/local/cuda-13.2/*' '--suppress=*:<home>/.local/lib/python3.12/site-packages/torch/*' '--suppress=*:/usr/include/python3.12/*' '--suppress=*:/usr/include/*' --suppress=normalCheckLevelMaxBranches --suppress=dangerousTypeCast --suppress=invalidPointerCast\nfor t in build/asan/test_sampling build/asan/test_json build/asan/test_tokenizer build/asan/test_cbin_header build/asan/test_snapshot_store; do ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $t > $t.log 2>&1 \\\n\t|| { cat $t.log; echo \"FAIL $t under ASan/UBSan\"; exit 1; }; echo \"ok $t under ASan/UBSan\"; done\nok build/asan/test_sampling under ASan/UBSan\nok build/asan/test_json under ASan/UBSan\nok build/asan/test_tokenizer under ASan/UBSan\nok build/asan/test_cbin_header under ASan/UBSan\nok build/asan/test_snapshot_store under ASan/UBSan\n37393 warnings generated.\n32836 warnings generated.\n29895 warnings generated.\n59498 warnings generated.\n30079 warnings generated.\n29676 warnings generated.\n30494 warnings generated.\n23191 warnings generated.\n59977 warnings generated.\n26978 warnings generated.\n30479 warnings generated.\n60000 warnings generated.\n22055 warnings generated.\n15191 warnings generated.\n14018 warnings generated.\n14081 warnings generated.\n14980 warnings generated.\n30752 warnings generated.\n14070 warnings generated.\n17777 warnings generated.\n11092 warnings generated.\n19821 warnings generated.\n22982 warnings generated.\n23079 warnings generated.\n18028 warnings generated.\n13767 warnings generated.\n23202 warnings generated.\n38528 warnings generated.\n"
+    }
+   ],
+   "load_after": 2.42724609375
+  },
+  {
+   "stage": "tests",
+   "commands": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_server_reply_repeat.py",
+      "tests/test_server_repeat_turn.py",
+      "tests/test_server_messages.py",
+      "tests/test_e2e1_harness.py",
+      "tests/test_messages_loop.py",
+      "tests/test_server_native.py",
+      "tests/test_breaker_analyse.py",
+      "tests/test_server_recurrent_reuse.py",
+      "tests/test_knobs.py",
+      "tests/test_fixes_register.py",
+      "tests/test_tier1.py",
+      "tests/test_server_stagnation.py",
+      "tests/test_server_pre_stop.py",
+      "tests/test_fixes_index.py",
+      "tests/test_server_stagnation_cycle.py",
+      "tests/test_devset2.py"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 2.42724609375,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_server_reply_repeat.py",
+      "tests/test_server_repeat_turn.py",
+      "tests/test_server_messages.py",
+      "tests/test_e2e1_harness.py",
+      "tests/test_messages_loop.py",
+      "tests/test_server_native.py",
+      "tests/test_breaker_analyse.py",
+      "tests/test_server_recurrent_reuse.py",
+      "tests/test_knobs.py",
+      "tests/test_fixes_register.py",
+      "tests/test_tier1.py",
+      "tests/test_server_stagnation.py",
+      "tests/test_server_pre_stop.py",
+      "tests/test_fixes_index.py",
+      "tests/test_server_stagnation_cycle.py",
+      "tests/test_devset2.py"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "........................................................................ [  6%]\n........................................................................ [ 13%]\n........................................................................ [ 20%]\n...................................s.................................... [ 26%]\n........................................................................ [ 33%]\n........................................................................ [ 40%]\n........................................................................ [ 47%]\n........................................................................ [ 53%]\n........................................................................ [ 60%]\n........................................................................ [ 67%]\n........................................................................ [ 73%]\n........................................................................ [ 80%]\n........................................................................ [ 87%]\n........................................................................ [ 94%]\n...ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss.         [100%]\n1011 passed, 61 skipped in 638.14s (0:10:38)\n"
+    }
+   ],
+   "load_after": 4.28759765625
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/g773-dup-required.json",
+  "spec_sha256": "15ac72779e1100c3175452e76d741c45ffd2ae83fec6c42d36368c6c54d879d5",
+  "head": "2e8ee179a6904ee7b377977406d554fa8a0ab0e4",
+  "dirty": true,
+  "untracked": 13,
+  "gpu_before": "NVIDIA GeForce GTX 1650, 44, 300 MHz, 405 MHz, 0 %"
+ }
+}

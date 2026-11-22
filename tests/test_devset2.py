@@ -367,6 +367,22 @@ def test_the_agents_box_runs_the_tool_offline_on_the_visible_files(task, tmp_pat
         assert w.returncode != 0
 
 
+def test_g775_npm_in_the_agents_box_fails_at_once_instead_of_waiting_for_a_network(tmp_path):
+    """The box has no network: `npm install` of a package that is not there ends in seconds with an error (it waited
+    150 s for the registry, past the client's 2-minute tool limit, in 6 of 7 tasks of the first JavaScript batch)."""
+    work = tmp_path / "w"
+    repo, home = work / "pkg", work / "home"
+    e2e1.make_repo(repo, {"package.json": '{"name": "p", "private": true, "devDependencies": {"left-pad": "1.3.0"}}\n'})
+    env = {**e2e1.claude_env(home, 1), **e2e1.variant_env(e2e1.parse_variant("build,run"))}
+    assert env["npm_config_offline"] == "true"
+    (work / "sock").mkdir()
+    (work / "net_relay.py").touch()
+    boxed = e2e1.sandbox_cmd(repo, home, work / "s.log", "/usr/bin/true", 1, work / "sock", build=True)
+    for cmd in (["npm", "install"], ["npx", "left-pad"]):
+        r = subprocess.run([*boxed[:-5], *cmd], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+        assert r.returncode != 0 and "registry" in r.stdout + r.stderr, (cmd, r.stdout + r.stderr)
+
+
 VISIBLE = {"go": ("double_test.go", "package double\n\nimport \"testing\"\n\nfunc TestV(t *testing.T) {\n"
                                     "\tif Double(2) != 4 {\n\t\tt.Fatal()\n\t}\n}\n"),
            "rust": ("tests/v.rs", "#[test]\nfn v() {\n    assert_eq!(triple::triple(1), 3);\n}\n"),

@@ -816,8 +816,11 @@ inline int result_aware_run(int tail, int results) { return results > 0 ? std::m
 // tool, the same input as the compact JSON the block carries). keep: every call is a block. drop: the copy is no
 // block (the first one wins), counted in Parser::dup_dropped. A copy with another call between it and its first
 // occurrence is kept: that call may have changed what the second run sees (a test, an edit, the test again).
+// required (N5 G773): as drop, and a call is also a copy when the tool and the values of every property the tool's
+// schema requires are the same (compared as JSON values, whatever the key order); the other properties (Bash's
+// `description`) are outside the comparison. A tool whose schema requires nothing keeps the whole-input comparison.
 // drop_anywhere is TEST ONLY (CARTHAGE_TEST_FAULT dup_calls_anywhere): the mutant that drops those too.
-enum class Dups { keep, drop, drop_anywhere };
+enum class Dups { keep, drop, required, drop_anywhere };
 
 class Parser {
   public:
@@ -971,9 +974,12 @@ class Parser {
         // called_ and stop_reason tool_use hold.
         const size_t first = ev.size();
         for (Event& u : uses) {
-            const auto same = [&](const Event& k) { return k.name == u.name && k.input == u.input; };
+            const auto same = [&](const Event& k) {
+                return k.name == u.name && (k.input == u.input || (dups_ == Dups::required && same_required(k, u)));
+            };
             if (dups_ == Dups::drop_anywhere ? std::any_of(ev.begin() + first, ev.end(), same)
-                                             : dups_ == Dups::drop && ev.size() > first && same(ev.back())) {
+                                             : (dups_ == Dups::drop || dups_ == Dups::required) && ev.size() > first &&
+                                                   same(ev.back())) {
                 ++dup_dropped_;
                 continue;
             }
@@ -1136,6 +1142,42 @@ class Parser {
         if (t.kind == cj::Value::Str) return is_type(v, t.str);
         if (t.kind != cj::Value::Arr) return true;
         return std::any_of(t.arr.begin(), t.arr.end(), [&](const cj::Value& x) { return x.kind == cj::Value::Str && is_type(v, x.str); });
+    }
+    static bool same_value(const cj::Value& a, const cj::Value& b) {  // two JSON values, objects whatever their key order
+        if (a.kind != b.kind) return false;
+        switch (a.kind) {
+            case cj::Value::Null: return true;
+            case cj::Value::Bool: return a.b == b.b;
+            // integers past 2^53 are told apart by their exact value; 1 and 1.0 are one value
+            case cj::Value::Num: return a.int_exact && b.int_exact ? a.ival == b.ival : a.num == b.num;
+            case cj::Value::Str: return a.str == b.str;
+            case cj::Value::Arr:
+                return a.arr.size() == b.arr.size() && std::equal(a.arr.begin(), a.arr.end(), b.arr.begin(), same_value);
+            case cj::Value::Obj:
+                return a.obj.size() == b.obj.size() &&
+                       std::equal(a.obj.begin(), a.obj.end(), b.obj.begin(), [](const auto& x, const auto& y) {
+                           return x.first == y.first && same_value(x.second, y.second);
+                       });
+        }
+        return false;
+    }
+    // N5 G773 (Dups::required): two validated calls of one tool with the same value for every property the tool's
+    // schema requires. false when the schema names no required property (the caller's whole-input comparison stands).
+    bool same_required(const Event& a, const Event& b) const {
+        const auto tool = std::find_if(tools_.begin(), tools_.end(), [&](const Tool& t) { return t.name == a.name; });
+        if (tool == tools_.end() || !tool->schema.has("required") || tool->schema["required"].kind != cj::Value::Arr) return false;
+        try {
+            const cj::Value x = cj::parse(a.input), y = cj::parse(b.input);
+            bool any = false;
+            for (const cj::Value& r : tool->schema["required"].arr) {
+                if (r.kind != cj::Value::Str) continue;
+                if (!x.has(r.str) || !y.has(r.str) || !same_value(x[r.str], y[r.str])) return false;
+                any = true;
+            }
+            return any;
+        } catch (const std::exception&) {
+            return false;
+        }
     }
     // one call's inner text: exactly one {"name", "arguments"} object, a rendered tool, every required property, the
     // top-level types of the schema. "" = valid (u filled), else the reason.
