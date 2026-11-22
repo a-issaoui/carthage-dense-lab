@@ -367,6 +367,16 @@ def test_the_agents_box_runs_the_tool_offline_on_the_visible_files(task, tmp_pat
         assert w.returncode != 0
 
 
+def test_g774_a_hidden_run_that_does_not_compile_leaves_its_output_in_the_work_directory(tmp_path):
+    """No hidden test ran: the reason (here the compiler's) is kept beside the copy, outside every result file."""
+    repo = tmp_path / "repo"
+    e2e1.make_repo(repo, GO_TASK["files"])
+    (repo / "double.go").write_text("package double\n\nfunc Twice(n int) int {\n\treturn 2 * n\n}\n")
+    assert e2e1.check_hidden(GO_TASK, repo) == (False, "hidden tests: 0 of 2 ran, 0 not passed")
+    out = (tmp_path / "repo.hidden.out").read_text()
+    assert "undefined: Double" in out and len(out) <= e2e1.HIDDEN_OUT_CHARS, out
+
+
 def test_g775_npm_in_the_agents_box_fails_at_once_instead_of_waiting_for_a_network(tmp_path):
     """The box has no network: `npm install` of a package that is not there ends in seconds with an error (it waited
     150 s for the registry, past the client's 2-minute tool limit, in 6 of 7 tasks of the first JavaScript batch)."""
@@ -507,3 +517,33 @@ def test_the_cli_offers_the_suite_and_the_committed_files_name_no_local_path():
         if p.is_file() and "__pycache__" not in p.parts:
             text = p.read_text()
             assert str(Path.home()) not in text and "/var" + "/tmp/" not in text, p.name
+
+
+def test_g775_the_readout_names_a_batch_whose_timeouts_waited_on_a_tool(tmp_path, capsys):
+    """Three of three timeouts carry a tool result the client's limit ended: an instrument failure; two are not."""
+    spec = importlib.util.spec_from_file_location("d2_readout", Path(__file__).parent.parent
+                                                  / "research/n5/results/n37/devset2_ref/readout.py")
+    assert spec and spec.loader
+    readout = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(readout)
+    task = lambda name, ok, late, why: {"name": name, "success": ok, "timeout": late, "why": why}
+    (tmp_path / "b.json").write_text(json.dumps({"peak_vram_mib": 1, "score": {"passed": 1, "tasks": 4, "wall_s": 9.0,
+                                                                              "turns": 7}, "tasks": [
+        task("a", True, False, "hidden tests: 2 of 2 ran, 0 not passed"), task("b", False, True, "timeout"),
+        task("c", False, True, "timeout"), task("d", False, False, "hidden tests: 0 of 3 ran, 0 not passed"),
+        task("e", False, True, "timeout"), {"name": "f", "skipped": "the run was stopped"}]}))
+    result = lambda text: {"role": "user", "content": [{"type": "tool_result", "content": text}]}
+    (tmp_path / "work" / "b").mkdir(parents=True)
+    with (tmp_path / "work" / "b" / "raw_turns.jsonl").open("w") as f:
+        for name, text in [("b", "ok"), ("b", "Command timed out after 2m 0s"), ("c", "Command timed out after 2m"),
+                           ("e", "Command timed out after 2m")]:
+            messages = [{"role": "user", "content": "do it"}, result(text)]
+            f.write(json.dumps({"task": name, "request": {"messages": messages}}) + "\n")
+    assert readout.main(["readout.py", str(tmp_path / "work"), str(tmp_path / "b.json")]) == 0
+    out = capsys.readouterr().out
+    assert "passed 1 of 4, timeouts 3, tests failed 0, no test ran 1" in out and "no test ran: d" in out, out
+    assert "b(1 waits) c(1 waits) e(1 waits)" in out and "INSTRUMENT: 3 of 3" in out and "skipped 1" in out, out
+    with (tmp_path / "work" / "b" / "raw_turns.jsonl").open("a") as f:  # two waits can be the model's own commands
+        f.write(json.dumps({"task": "e", "request": {"messages": [{"role": "user", "content": "do it"}]}}) + "\n")
+    assert readout.main(["readout.py", str(tmp_path / "work"), str(tmp_path / "b.json")]) == 0
+    assert "INSTRUMENT" not in capsys.readouterr().out

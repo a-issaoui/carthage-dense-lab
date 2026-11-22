@@ -16,5 +16,11 @@ for b in "$@"; do
     fi
     echo "$(date '+%F %T') start $n load $(cut -d' ' -f1-3 /proc/loadavg)" >> "$ROW_DIR/queue.log"
     "$R" $n devset2 $V || echo "$(date '+%F %T') $n rc=$?" >> "$ROW_DIR/queue.log"
+    # the batch's line; a batch whose timeouts are mostly a tool waiting is an instrument failure and ends the queue
+    # (N5 G775: 13 JavaScript tasks ran before anyone read the first)
+    out=$([ -f "$ROW_DIR/$n.json" ] && python3 "$ROW_DIR/readout.py" "/var/tmp/carthage-e2e/$(basename "$ROW_DIR")" "$ROW_DIR/$n.json" 2>&1 | tee -a "$ROW_DIR/queue.log")
+    if grep -q "^  INSTRUMENT" <<<"$out"; then
+        echo "$(date '+%F %T') stopped after $n: instrument failure" >> "$ROW_DIR/queue.log"; exit 3
+    fi
 done
 echo "$(date '+%F %T') done load $(cut -d' ' -f1-3 /proc/loadavg)" >> "$ROW_DIR/queue.log"

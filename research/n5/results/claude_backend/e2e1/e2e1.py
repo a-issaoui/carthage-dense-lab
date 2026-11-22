@@ -941,6 +941,9 @@ def warm_cache(check: str) -> Path:
     return final
 
 
+HIDDEN_OUT_CHARS = 8000  # the kept tail of a runner's output: a compiler's first errors and a test summary fit
+
+
 def check_runner(task: dict, repo: Path) -> tuple[bool, str]:
     """Success of a task that names a runner (`check`, a key of RUNNERS; anything else is refused): the runner's test
     command on the task's hidden test files, in the box (no network, the host read-only, its caches under the box's
@@ -959,7 +962,8 @@ def check_runner(task: dict, repo: Path) -> tuple[bool, str]:
     if bad:
         raise SystemExit("box: refused, it would show what the agent must not see: " + "; ".join(bad))
     run_dir, cache = repo.with_name(repo.name + ".hidden"), repo.with_name(repo.name + ".hidden.cache")
-    fresh(run_dir, cache)
+    out = run_dir.with_name(run_dir.name + ".out")
+    fresh(run_dir, cache, out)
     regular_copy(repo, run_dir, drop=runner.drop)
     for name in restored(task):
         place(run_dir, name, task["files"][name].encode())
@@ -979,6 +983,9 @@ def check_runner(task: dict, repo: Path) -> tuple[bool, str]:
         return False, f"{HIDDEN_TIMED_OUT} {HIDDEN_TIMEOUT_S} s"
     finally:
         fresh(cache)
+    # N5 G774 a: what the runner printed, beside the copy in the work directory (never in a result file: it quotes the
+    # hidden tests). A run where no test ran (a compile error) is read from it instead of being rebuilt by hand.
+    out.write_text((r.stdout + r.stderr)[-HIDDEN_OUT_CHARS:], errors="replace")
     want, (ran, bad_n) = runner.want(task["hidden"], r.stdout), runner.counts(r.stdout)
     if r.returncode != 0 and (ran, bad_n) == (want, 0):
         return False, f"hidden tests: the run did not finish (rc {r.returncode})"
