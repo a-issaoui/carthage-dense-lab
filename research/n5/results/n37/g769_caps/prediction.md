@@ -84,3 +84,27 @@ nothing is tuned and rerun here. The run-1 failure stays recorded as it is.
 Known limit of the flag, stated before the run: a model stuck on one command whose output differs every time for
 no reason of progress (a timestamp, a duration) is no longer ended by this breaker under same; the stagnation
 note and the client's own limits are what remain. T0 saw none in 31 recorded ends.
+
+## Addendum read-out 2026-11-22 02:55 [measured] (run2n.json, run2s.json, run2.log; 24 min under the lock; server e4ad99a4)
+| session | 1 | 2 | requests | Bash calls | largest prompt | wall s |
+|---|---|---|---|---|---|---|
+| cyclesn, default flags | pass | pass | 5, 5 | 101, 101 | 10,728 | 217, 209 |
+| cycles, `--repeat-turn-results same` | pass | pass | 103, 103 | 102, 102 | 11,059 | 459, 453 |
+
+All 216 answers HTTP 200, no proxy failure, peak 3,586 MiB in both.
+- cycles under same: 100 request and tool cycles in a row in each session, the final code written, 0 turns ended,
+  0 reminders (2 answers counted and served: the first repetition of each session). The run-1 failure is the
+  breaker's and the flag removes it: G771's T1 passes, 2 of 2. This is also the measurement of "100 consecutive
+  tool cycles with no protocol fault": 206 requests, no rejected call.
+- cyclesn passes its check, but it is not 100 cycles: the model wrote the commands `step.py 1` to `step.py N` as
+  many calls in one answer, so the 101 calls took 5 requests. One answer in each session reached the reply's
+  token limit inside a call (1 call rejected as unterminated, served by the truncated-call rule; the session went
+  on). What it measures: 101 tool calls and their results in batches of about 25 are carried correctly. The
+  session's instruction "one run per command" does not stop a model from sending many commands in one answer.
+Predictions: both 2 of 2 as predicted; ends and reminders 0 as predicted. Missed: cyclesn requests (predicted 101
+or more, measured 5: batching was not thought of), "no rejected call" (1 per cyclesn session), and the time of
+both (predicted 800 to 1,500 s; measured 209 to 217 s and 453 to 459 s: 4.5 s per cycle, not run 1's 8 s, whose
+answers carried the same call several times over). The largest prompt, 10,728 and 11,059, is at the low edge of
+11,000 to 16,000.
+By the rule: the flag stays off by default and is now the KAT launcher's candidate; it enters the launcher only
+after the targeted tasks and guards with it on (results/n37/t1_results).
