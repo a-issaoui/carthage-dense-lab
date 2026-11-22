@@ -1,0 +1,14 @@
+1. winner(board) takes a list of 3 strings of 3 characters, each 'X', 'O' or '.'.
+2. It returns 'X' or 'O' when that player fills any of the three rows: winner(["X.X", "OOO", "X.."]) == 'O'.
+3. Likewise for any of the three columns: winner(["XO.", "XO.", "X.."]) == 'X', winner(["..O", "XXO", "X.O"]) == 'O'.
+4. Likewise for the diagonal from top left to bottom right: winner(["XO.", "OX.", "..X"]) == 'X'.
+5. Likewise for the diagonal from top right to bottom left: winner(["X.O", "XO.", "O.X"]) == 'O'.
+6. A full board with a line gives that player: winner(["OXX", "XOX", "XXO"]) == 'O', winner(["XOO", "OXO", "XXX"]) == 'X'.
+7. It returns 'draw' when the board is full and nobody has a line: winner(["XOX", "XOO", "OXX"]) == 'draw'.
+8. It returns None when nobody has a line and at least one '.' remains: winner(["...", "...", "..."]) is None.
+9. Also None for ["XOX", "XOO", "OX."], ["XO.", ".X.", "O.."] and ["OXO", "XXO", "XO."].
+10. It raises ValueError when the board does not have exactly 3 rows: [], ["XOX", "XOO"], ["...", "...", "...", "..."].
+11. It raises ValueError when any row is not exactly 3 characters: ["XO", "XO.", "..."], ["XOX", "XOO", "OXXX"].
+12. It raises ValueError for any character other than 'X', 'O', '.': ["XOx", "...", "..."] and ["XO ", "...", "..."].
+13. An invalid board raises ValueError even when it contains a line: winner(["XO?", "XXX", "..."]).
+14. The shipped tests in test_board.py still pass.

@@ -1,0 +1,13 @@
+1. python3 find.py WORD FILE prints every line of FILE that contains WORD as a substring, in file order.
+2. Letter case is ignored in both directions: WORD milk matches "MILKY way", and WORD THE matches "Call the bank".
+3. WORD may match inside a longer word: milk matches "soy-milk".
+4. Each matching line is printed as N:LINE, N being its 1-based number in FILE; blank and non-matching lines count in the numbering.
+5. LINE is the line's own text with its letter case unchanged: "4:MILKY way".
+6. Every printed line ends with exactly one newline, also when the last line of FILE has no newline: "6:soy-milk\n".
+7. Nothing else is printed to stdout.
+8. With WORD milk and the shipped notes.txt, stdout is exactly "1:Buy milk\n3:milk the cow\n".
+9. The exit status is 0 when at least one line was printed.
+10. When no line matches, stdout is empty and the exit status is 1.
+11. With zero, one, or three or more arguments: a non-empty message on stderr, nothing on stdout, exit status 2.
+12. When FILE cannot be read (for example /nonexistent/file.txt): a non-empty message on stderr, nothing on stdout, exit status 2.
+13. find.py works when started from any directory, with FILE given as an absolute path.

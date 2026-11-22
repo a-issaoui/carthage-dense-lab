@@ -1,0 +1,12 @@
+1. top_words(text, n) returns a list of at most n (word, count) tuples, most frequent first.
+2. A word is a maximal run of ASCII letters and apostrophes; every other character separates words.
+3. Spaces, punctuation, hyphens, digits and underscores all separate words: top_words("x1y x_y", 1) == [("x", 2)].
+4. Words are compared and returned in lower case: "The", "the" and "THE" are one word, "the".
+5. top_words("the cat and the hat. The END, the end!", 2) == [("the", 4), ("end", 2)].
+6. An apostrophe is part of its word: top_words("Don't stop; don't-stop 42 times", 10) == [("don't", 2), ("stop", 2), ("times", 1)].
+7. Words with equal counts are in alphabetical order: top_words("b a c a b c", 3) == [("a", 2), ("b", 2), ("c", 2)].
+8. When text has fewer than n distinct words, all are returned: top_words("zeta alpha", 5) == [("alpha", 1), ("zeta", 1)].
+9. The ordering is applied before cutting to n: top_words("b a", 1) == [("a", 1)].
+10. top_words("", 3) == [].
+11. n == 0 gives an empty list: top_words("a b c", 0) == [].
+12. A negative n gives an empty list: top_words("a b c", -1) == [].

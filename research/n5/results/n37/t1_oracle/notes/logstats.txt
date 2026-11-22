@@ -1,0 +1,14 @@
+1. summarize(lines) returns a dict; lines is any iterable of strings (a list or a one-pass iterator), each possibly ending with a newline.
+2. A log line has at least three whitespace-separated fields: a date, a time, then a level that is exactly DEBUG, INFO, WARNING or ERROR.
+3. Each level that occurs is a key whose value is the number of its lines; a level that never occurs has no key.
+4. Fields may be separated by any run of whitespace, tabs included: "2026-11-14\t09:30:04   WARNING   spaced out\n" counts as WARNING.
+5. A log line needs no message: "2026-11-14 09:30:06 INFO" counts as INFO.
+6. "malformed" is always present: the number of lines that are not log lines, blank lines excluded.
+7. Blank lines ("", "\n", "   ") are counted nowhere.
+8. The level must match exactly: lines whose third field is "error", "ERRORS" or "INFO:" are malformed.
+9. "garbage", "ERROR", "2026-11-14 ERROR x" and "ERROR 2026-11-14 09:30:00" are malformed.
+10. "first_error" is always present: the message of the first ERROR line, or None when there is no ERROR line.
+11. The message is the rest of the line after the level, minus surrounding whitespace only: "2026-11-14 09:30:01 ERROR disk  full \n" gives "disk  full".
+12. When the first ERROR line has no message, "first_error" is "", even if a later ERROR line has one.
+13. summarize([]) == {"malformed": 0, "first_error": None}.
+14. summarize(["2026-11-14 09:30:00 DEBUG x", "", "2026-11-14 09:30:00 DEBUG"]) == {"DEBUG": 2, "malformed": 0, "first_error": None}; no other keys ever appear.

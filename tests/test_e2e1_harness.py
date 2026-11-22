@@ -4,6 +4,7 @@ import json
 import hashlib
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -336,7 +337,7 @@ def test_variants_change_only_their_flags(tmp_path):
     nodesc = e2e1.claude_cmd("claude", "p", tmp_path / "s.log", e2e1.parse_variant("nodesc,terse"))
     assert nodesc[-1] == " ".join([e2e1.NODESC, e2e1.TERSE])
     with pytest.raises(SystemExit, match="short"):  # a repository the host bind would still show under its long path
-        e2e1.sandbox_cmd(Path("/opt/x/repo"), tmp_path, tmp_path / "s.log", "claude", 1, tmp_path, True)
+        e2e1.sandbox_cmd(Path("/usr/x/repo"), tmp_path, tmp_path / "s.log", "claude", 1, tmp_path, True)
     with pytest.raises(SystemExit, match="short"):  # Codex r2 #1: the home bind would show it too
         e2e1.sandbox_cmd(tmp_path / "repo", tmp_path, tmp_path / "s.log", "claude", 1, tmp_path, True)
     with pytest.raises(SystemExit, match="short"):  # Codex r3 #2: SHORT would cover the work directory
@@ -1846,3 +1847,97 @@ def test_g700_a_task_repository_is_the_same_in_every_run(tmp_path):
         assert all(os.lstat(repo / n).st_mtime == e2e1.REPO_TIME for n in times if n != ".git")
         seen.append(head)
     assert seen[0] == seen[1] and len(seen[0].strip()) == 40, seen
+
+
+def test_g778_a_session_ends_with_its_command_whatever_it_left_running(tmp_path):
+    """A daemon the agent's tools started (Gradle's) is traced by strace -f, which waits for it: the relay's --last
+    kills what the command left, so the box ends when the client does."""
+    relay = ROOT / "research/n5/results/claude_backend/e2e1/net_relay.py"
+    left = "import subprocess, sys; subprocess.Popen(['setsid', 'tail', '-f', '/dev/null']); sys.exit(7)"
+    box = ["bwrap", "--ro-bind", "/", "/", "--proc", "/proc", "--dev", "/dev", "--bind", str(tmp_path), str(tmp_path), "--unshare-pid", "--die-with-parent"]
+    cmd = [*box, "strace", "-f", "-qq", "-e", "trace=connect", "-o", str(tmp_path / "s.log"),
+           "python3", "-I", str(relay), "--last", "python3", "-c", left]
+    t0 = time.monotonic()
+    assert subprocess.run(cmd, timeout=60).returncode == 7 and time.monotonic() - t0 < 30
+    without = [*cmd[:cmd.index(str(relay)) - 2], "python3", "-c", left]  # the same without --last: it never ends
+    with pytest.raises(subprocess.TimeoutExpired):
+        subprocess.run(without, timeout=5)
+
+
+def _upstream():
+    spec = importlib.util.spec_from_file_location("claude_upstream", ROOT / "research/n5/results/claude_backend/e2e1/claude_upstream.py")
+    assert spec and spec.loader
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_g779_the_reference_engine_spends_the_login_only_on_keyed_model_requests(tmp_path, monkeypatch):
+    """Anything in the box and any local process can reach the port: without the row's key nothing is passed on, and
+    with it only POST /v1/messages and its token count; the refusals are answered here and open no connection."""
+    import http.client
+    import threading
+    from http.server import ThreadingHTTPServer
+    m = _upstream()
+
+    def no_upstream(*a, **k):
+        raise AssertionError("a refused request reached the upstream")
+    monkeypatch.setattr(m.http.client, "HTTPSConnection", no_upstream)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), m.handler("carthage", "ref-model", "row-key"))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        def ask(method, path, key):
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10)
+            c.request(method, path, body=b"{}" if method == "POST" else None, headers={"x-api-key": key} if key else {})
+            return c.getresponse().status
+        assert ask("GET", "/healthz", None) == 200
+        assert ask("POST", "/v1/messages", None) == 401 and ask("POST", "/v1/messages", "other") == 401
+        assert ask("GET", "/v1/messages", "row-key") == 404
+        # ("//v1/messages" is not in the list: the standard library's handler reduces it to the allowed path itself)
+        for other in ("/v1/messages/", "/v1/messages/../files", "http://h/v1/messages", "/v1/%6dessages"):
+            assert ask("POST", other, "row-key") == 404, other
+        assert ask("POST", "/api/oauth/profile", "row-key") == 404 and ask("POST", "/v1/files", "row-key") == 404
+        with pytest.raises(AssertionError, match="reached the upstream"):  # the one request that is passed on
+            m.handler("carthage", "ref-model", "row-key")._pass(type("R", (), {
+                "path": "/v1/messages?beta=true", "command": "POST", "headers": {"x-api-key": "row-key"},
+                "rfile": None, "_local": None})())
+    finally:
+        srv.shutdown()
+
+
+def test_g779_the_login_replaces_the_loopback_key_and_a_bad_login_fails_at_the_start(tmp_path, monkeypatch):
+    m = _upstream()
+    login = tmp_path / "c.json"
+    monkeypatch.setattr(m, "LOGIN", login)
+    assert m.login_error() == "FileNotFoundError"
+    login.write_text(json.dumps({"claudeAiOauth": {"accessToken": "tok-A", "expiresAt": (time.time() - 5) * 1000}}))
+    assert "expired" in m.login_error()
+    login.write_text(json.dumps({"claudeAiOauth": {"accessToken": "tok-A", "expiresAt": (time.time() + 3600) * 1000}}))
+    assert m.login_error() is None
+    h = m.upstream_headers([("X-Api-Key", "row-key"), ("Authorization", "Bearer row-key"), ("Anthropic-Beta", "a,b"),
+                            ("Host", "127.0.0.1:1"), ("user-agent", "x")], 7)
+    assert h["authorization"] == "Bearer tok-A" and h["host"] == m.API_HOST and h["content-length"] == "7"
+    assert h["anthropic-beta"] == "a,b," + m.OAUTH_BETA and "row-key" not in json.dumps(h)
+    assert [k for k in h if k.lower() in ("x-api-key", "authorization")] == ["authorization"]
+    assert json.loads(m.with_model(b'{"model": "carthage", "x": 1}', "carthage", "ref"))["model"] == "ref"
+    assert m.with_model(b'{"model": "other"}', "carthage", "ref") == b'{"model": "other"}'
+
+
+def test_g778_last_refuses_outside_a_box():
+    """--last kills every process but its ancestors: outside a box's pid namespace that would be the host's."""
+    relay = ROOT / "research/n5/results/claude_backend/e2e1/net_relay.py"
+    r = subprocess.run(["python3", "-I", str(relay), "--last", "true"], capture_output=True, text=True, timeout=30)
+    assert r.returncode != 0 and "refused" in r.stderr
+
+
+def test_g789_task_notes_join_the_prompt_of_their_task_only_and_never_on_held_out(tmp_path):
+    (tmp_path / "a.txt").write_text("1. x\n")
+    plan = [("a", "fix a", tmp_path, None), ("b", "fix b", tmp_path, None)]
+    out, noted = e2e1.task_notes(plan, tmp_path, "e2e2")
+    assert out[0][1] == f"fix a\n\n{e2e1.NOTES_HEAD}\n1. x" and out[0][2:] == plan[0][2:]
+    assert out[1] == plan[1] and list(noted) == ["a"] and len(noted["a"]) == 64
+    assert e2e1.task_notes(plan, None, "e2e2") == (plan, {})
+    with pytest.raises(SystemExit, match="held-out"):
+        e2e1.task_notes(plan, tmp_path, "heldout")
+    with pytest.raises(SystemExit, match="no NAME.txt"):
+        e2e1.task_notes([plan[1]], tmp_path, "e2e2")

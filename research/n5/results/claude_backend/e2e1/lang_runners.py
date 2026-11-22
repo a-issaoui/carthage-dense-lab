@@ -243,5 +243,6 @@ AGENT_ENV = {"GOFLAGS": "-mod=mod", "GOPROXY": "off", "GOTOOLCHAIN": "local", "C
              "npm_config_offline": "true",
              "PATH": f"{DEPS_AT}/js/node_modules/.bin:{DEPS_AT}/gradle-8.7/bin:/usr/local/bin:/usr/bin:/bin",
              "NODE_PATH": f"{DEPS_AT}/js/node_modules", "GRADLE_RO_DEP_CACHE": f"{DEPS_AT}/gradle-ro"}
+NODE_MODULES = "js/node_modules"  # in the dependency directory: bound into a repository that has a package.json
 AGENT_CARGO = ("cargo/config.toml", ".cargo/config.toml")  # (in the dependency directory, in the agent's HOME)
 AGENT_ALLOWED = sorted({f"Bash({tool}:*)" for r in RUNNERS.values() for tool in r.tools})

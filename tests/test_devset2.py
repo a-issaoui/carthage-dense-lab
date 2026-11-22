@@ -393,6 +393,53 @@ def test_g775_npm_in_the_agents_box_fails_at_once_instead_of_waiting_for_a_netwo
         assert r.returncode != 0 and "registry" in r.stdout + r.stderr, (cmd, r.stdout + r.stderr)
 
 
+@needs("node", deps=True)
+def test_g775_a_repository_with_a_package_json_has_the_pinned_packages_in_place(tmp_path):
+    """What an agent types in an installed checkout works in its box, and the tree it leaves is still scored."""
+    work = tmp_path / "w"
+    repo, home = work / "quad", work / "home"
+    e2e1.make_repo(repo, {**JS_TASK["files"], **JS_TASK["solution"]})
+    name, text = VISIBLE["javascript"]
+    (repo / name).write_text(text)
+    subprocess.run("git add -A && git -c user.name=t -c user.email=t@t commit -qm visible", shell=True, cwd=repo,
+                   check=True)
+    env = {**e2e1.claude_env(home, 1), **e2e1.variant_env(e2e1.parse_variant("build,run"))}
+    (work / "sock").mkdir()
+    (work / "net_relay.py").touch()
+    boxed = e2e1.sandbox_cmd(repo, home, work / "s.log", "/usr/bin/true", 1, work / "sock", build=True)
+    for cmd in ("npx jest", "node_modules/.bin/jest", "ls node_modules/.bin/jest",
+                "test -z \"$(git status --short)\""):
+        r = subprocess.run([*boxed[:-5], "sh", "-c", cmd], cwd=repo, env=env, capture_output=True, text=True,
+                           timeout=120)
+        assert r.returncode == 0, (cmd, r.stdout + r.stderr)
+    w = subprocess.run([*boxed[:-5], "touch", "node_modules/x"], cwd=repo, env=env)
+    assert w.returncode != 0 and not any((repo / "node_modules").iterdir())  # read-only; nothing of it on the host
+    (repo / name).unlink()
+    assert e2e1.check_hidden(JS_TASK, repo) == (True, "hidden tests: 2 of 2 ran, 0 not passed")
+    plain = e2e1.sandbox_cmd(repo, home, work / "s.log", "/usr/bin/true", 1, work / "sock")
+    assert not any("node_modules" in part for part in plain)  # the `build` variant only
+
+
+def test_g777_the_agents_box_shows_no_data_mount(tmp_path):
+    """/models held a copy of the task set in clear: the box shows the tools' pinned packages and nothing else of it."""
+    work = tmp_path / "w"
+    repo, home = work / "double", work / "home"
+    e2e1.make_repo(repo, GO_TASK["files"])
+    env = {**e2e1.claude_env(home, 1), **e2e1.variant_env(e2e1.parse_variant("build,run"))}
+    (work / "sock").mkdir()
+    (work / "net_relay.py").touch()
+    boxed = e2e1.sandbox_cmd(repo, home, work / "s.log", "/usr/bin/true", 1, work / "sock", build=True)
+    seen = subprocess.run([*boxed[:-5], "sh", "-c", "ls -A /models /mnt /srv /media /opt 2>/dev/null | grep -v ':$'"],
+                          cwd=repo, env=env, capture_output=True, text=True, timeout=60).stdout.split()
+    assert seen == []
+    # The list is of what stays, not of what is hidden: a data directory added to the host tomorrow is hidden too.
+    roots = {p.name for p in Path("/").iterdir() if p.is_dir() and not p.is_symlink()}
+    assert roots - {h.name for h in e2e1.HIDDEN} <= set(e2e1.SYSTEM_ROOTS)
+    if e2e1.DEVSET2_DEPS.is_dir():
+        deps = subprocess.run([*boxed[:-5], "ls", e2e1.LANG.DEPS_AT], cwd=repo, env=env, capture_output=True, text=True)
+        assert deps.returncode == 0 and deps.stdout.split()
+
+
 VISIBLE = {"go": ("double_test.go", "package double\n\nimport \"testing\"\n\nfunc TestV(t *testing.T) {\n"
                                     "\tif Double(2) != 4 {\n\t\tt.Fatal()\n\t}\n}\n"),
            "rust": ("tests/v.rs", "#[test]\nfn v() {\n    assert_eq!(triple::triple(1), 3);\n}\n"),

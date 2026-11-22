@@ -1,0 +1,13 @@
+1. A new Inventory() lists nothing: names() == [] and count(name) == 0 for any name.
+2. add(name, qty=1) raises the item's count by qty, and raises ValueError when qty <= 0.
+3. count(name) returns the item's count, 0 for an unknown item; names() returns the listed item names sorted.
+4. remove(name, qty) lowers the count by qty: after add("bolt", 5), remove("bolt", 2) leaves count("bolt") == 3.
+5. qty defaults to 1 in remove: after add("nut", 1), remove("nut") leaves count("nut") == 0.
+6. An item whose count reaches zero is no longer listed: names() omits it, and other items stay listed.
+7. Removing the whole stock is allowed: after add("bolt", 5), remove("bolt", 5) gives names() == [].
+8. remove raises KeyError for an unknown item: remove("washer") when no washer was added.
+9. remove raises ValueError when qty is not positive: remove("bolt", 0) and remove("bolt", -1).
+10. remove raises ValueError when qty is more than the stock: remove("bolt", 6) with 5 bolts.
+11. After any remove that raises, every count and names() are exactly as before the call.
+12. An item can be added again after it was unlisted: add("nut", 1), remove("nut"), add("nut", 2) gives count("nut") == 2.
+13. The shipped tests in test_inventory.py all pass, and test_inventory.py is not edited.

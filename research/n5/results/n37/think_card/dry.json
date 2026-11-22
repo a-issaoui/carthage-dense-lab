@@ -1,0 +1,307 @@
+{
+ "format": "carthage-e2e1/1",
+ "engine": "fake",
+ "claude_version": "2.1.322 (Claude Code)",
+ "suite": "e2e2",
+ "suite_sha256": "7fdcc9deb60f53c41020826c460510a524f1d867194f3003ddcae06c6d30e857",
+ "variant": [
+  "run",
+  "short",
+  "terse"
+ ],
+ "sandbox": "bwrap, own network namespace",
+ "score": {
+  "tasks": 1,
+  "passed": 0,
+  "completion_rate": 0.0,
+  "completion_ci95": [
+   0.0,
+   0.793
+  ],
+  "timeouts": 0,
+  "skipped": 0,
+  "wall_s": 0.6,
+  "successful_tasks_per_hour": 0.0,
+  "turns": 1,
+  "output_tokens": 2,
+  "prompt_tokens": 1146
+ },
+ "peak_vram_mib": null,
+ "task_timeout_s": 300,
+ "model_file": null,
+ "model_bytes": null,
+ "model_sha256": null,
+ "model_digest": null,
+ "thinking": null,
+ "system_prompt_sha256": "ee45b73b17466fa33b77da56f55405ff54d3fbffcca5a0e6848a0923e4e73ed4",
+ "pinned_date": "2026-11-14",
+ "server_cmd": [
+  "<repo-root>/build/carthage-server",
+  "--model-dir",
+  "<repo-root>/models/hf/Qwen2.5-1.5B-Instruct",
+  "--api-key-file",
+  "<work>/key",
+  "--port",
+  "50137",
+  "--model-id",
+  "qwen2.5-7b-bpts",
+  "--model-alias",
+  "carthage",
+  "--rate-per-minute",
+  "0",
+  "--max-tokens-cap",
+  "4096",
+  "--fake-engine",
+  "Done.",
+  "--fake-delay-ms",
+  "5",
+  "--max-len",
+  "10240",
+  "--reuse",
+  "512",
+  "--warm"
+ ],
+ "server_binary": "carthage-server",
+ "server_sha256": "bf07a88fd29faa96f1f9f78f01994b1e97745887175b24cff7eb98bee3c56300",
+ "server_startup": null,
+ "server_load_s": 0.5,
+ "server_shutdown": null,
+ "server_rejection_lines": [],
+ "server_stderr_tail": [
+  "carthage-server: reuse {\"reuse\": \"align512\", \"warm\": true, \"warm_delay_ms\": 200}",
+  "carthage-server: serving qwen2.5-7b-bpts on 127.0.0.1:50137 (fake engine)"
+ ],
+ "claude_flags": [
+  "claude",
+  "-p",
+  "<prompt>",
+  "--bare",
+  "--tools",
+  "Bash,Read,Edit",
+  "--output-format",
+  "json",
+  "--permission-mode",
+  "acceptEdits",
+  "--allowedTools",
+  "Read",
+  "Edit",
+  "Bash(ls:*)",
+  "Bash(cat:*)",
+  "Bash(head:*)",
+  "Bash(find:*)",
+  "Bash(grep:*)",
+  "Bash(tree:*)",
+  "Bash(git status:*)",
+  "Bash(git diff:*)",
+  "Bash(git ls-files:*)",
+  "Bash(python3 -m unittest:*)",
+  "Bash(python -m unittest:*)",
+  "Bash(pytest:*)",
+  "Bash(python3 -m pytest:*)",
+  "Bash(python -m pytest:*)",
+  "Bash(git -C . log:*)",
+  "Bash(git -C . show:*)",
+  "Bash(git -C . diff:*)",
+  "Bash(git -C . status:*)",
+  "Bash(git -C . blame:*)",
+  "Bash(git -C . rev-parse:*)",
+  "Bash(git -C /tmp/w log:*)",
+  "Bash(git -C /tmp/w show:*)",
+  "Bash(git -C /tmp/w diff:*)",
+  "Bash(git -C /tmp/w status:*)",
+  "Bash(git -C /tmp/w blame:*)",
+  "Bash(git -C /tmp/w rev-parse:*)",
+  "Bash(python3:*)",
+  "Bash(python:*)",
+  "--disallowedTools",
+  "Bash(git *--output*)",
+  "Bash(git *--ext-diff*)",
+  "Bash(git *--textconv*)",
+  "Bash(git -c *)",
+  "--system-prompt-snapshot",
+  "on",
+  "--no-session-persistence",
+  "--append-system-prompt",
+  "Do not trace code by hand or narrate your reasoning in prose: act with tools. Keep text between tool calls to one short sentence and the final answer to two sentences."
+ ],
+ "claude_env": {
+  "HOME": "<work>/home",
+  "CLAUDE_CONFIG_DIR": "<work>/home/.claude",
+  "TMPDIR": "<work>/home/tmp",
+  "ANTHROPIC_BASE_URL": "http://127.0.0.1:35797",
+  "ANTHROPIC_AUTH_TOKEN": "e2e1-dummy-loopback-key",
+  "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+  "DISABLE_TELEMETRY": "1",
+  "DISABLE_ERROR_REPORTING": "1",
+  "DISABLE_AUTOUPDATER": "1",
+  "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4096",
+  "ANTHROPIC_MODEL": "carthage",
+  "ANTHROPIC_SMALL_FAST_MODEL": "carthage"
+ },
+ "server_counters_end": {
+  "carthage_requests_total{endpoint=\"/healthz\",status=\"200\"}": 1,
+  "carthage_requests_total{endpoint=\"/metrics\",status=\"200\"}": 1,
+  "carthage_requests_total{endpoint=\"/v1/messages\",status=\"200\"}": 1,
+  "carthage_generated_tokens_total": 2,
+  "carthage_prompt_tokens_total": 1146,
+  "carthage_prompt_reused_tokens_total": 0,
+  "carthage_warm_total{result=\"run\"}": 0,
+  "carthage_warm_total{result=\"skipped\"}": 0,
+  "carthage_control_text_total{result=\"protected\"}": 0,
+  "carthage_control_text_total{result=\"unprotected\"}": 0,
+  "carthage_sampling_pinned_total": 0,
+  "carthage_repeat_turn_total": 0,
+  "carthage_repeat_turn_ended_total": 0,
+  "carthage_repeat_nudge_total": 0,
+  "carthage_repeat_turn_spared_total": 0,
+  "carthage_repeat_turn_reminded_total": 0,
+  "carthage_repeat_turn_reminded_later_total": 0,
+  "carthage_repeat_turn_ended_unedited_total": 0,
+  "carthage_repeat_turn_reminded_edited_total": 0,
+  "carthage_dup_calls_dropped_total": 0,
+  "carthage_tool_results_reordered_total": 0,
+  "carthage_truncated_calls_total": 0,
+  "carthage_stagnation_notes_total{level=\"1\"}": 0,
+  "carthage_stagnation_notes_total{level=\"2\"}": 0,
+  "carthage_stagnation_notes_total{level=\"3\"}": 0,
+  "carthage_stagnation_cycle_notes_total": 0,
+  "carthage_pre_stop_reviews_total{then=\"any\"}": 0,
+  "carthage_pre_stop_reviews_total{then=\"call\"}": 0,
+  "carthage_pre_stop_reviews_total{then=\"stop\"}": 0,
+  "carthage_reply_repeat_stopped_total": 0
+ },
+ "proxy_requests": [
+  {
+   "task": "roman",
+   "method": "POST",
+   "path": "/v1/messages?beta=true",
+   "status": 200
+  }
+ ],
+ "proxy_failures": [],
+ "tasks": [
+  {
+   "name": "roman",
+   "prompt": "Add a function from_roman(s) to roman.py: the inverse of to_roman. It must raise ValueError for any string that to_roman never produces (for example '', 'IIII', 'VX', 'iv').",
+   "success": false,
+   "why": "hidden tests: 3 of 3 ran, 2 not passed",
+   "timeout": false,
+   "wall_s": 0.6,
+   "rc": 0,
+   "claude": {
+    "result": "Done.",
+    "num_turns": 1,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 111,
+    "duration_api_ms": 32,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 1146,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "output_tokens": 2,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n",
+   "outside_connects": [],
+   "strace_present": true,
+   "turns": [
+    {
+     "http_status": 200,
+     "request": {
+      "messages": 1,
+      "max_tokens": 4096,
+      "model": "carthage",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read"
+      ],
+      "tool_results": [],
+      "sha256": "a39c86a4fdf689a8dca4e7dc4529142b70e52a1b0c522e3dc4b9102e7683ca41"
+     },
+     "tool_uses": [],
+     "text": "Done.",
+     "text_sha256": "ed251864987c367e9641fbdc89c1d83e9bf0fa2e3eecef8f301c79f619bfac81",
+     "errors": [],
+     "prompt_tokens": 1146,
+     "reused_metric_delta": 0,
+     "rejected": {},
+     "ttft_server_s": 0.005,
+     "usage_start": {
+      "input_tokens": 1146,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0,
+      "output_tokens": 0
+     },
+     "ttft_client_s": 0.008,
+     "getter_ok": true,
+     "output_tokens": 2,
+     "stop_reason": "end_turn",
+     "message_delta_usage_keys": [
+      "output_tokens"
+     ],
+     "decode_tok_s": 190.41,
+     "wall_s": 0.013,
+     "task": "roman"
+    }
+   ]
+  }
+ ],
+ "summary": [
+  {
+   "task": "roman",
+   "success": false,
+   "why": "hidden tests: 3 of 3 ran, 2 not passed",
+   "timeout": false,
+   "wall_s": 0.6,
+   "turns": 1,
+   "claude_num_turns": 1,
+   "tool_calls": 0,
+   "tool_names": [],
+   "rejected": {},
+   "tool_results_is_error": 0,
+   "permission_denials": 0,
+   "ttft_client_s": [
+    0.008
+   ],
+   "ttft_server_s": [
+    0.005
+   ],
+   "decode_tok_s": [
+    190.41
+   ],
+   "prompt_tokens": [
+    1146
+   ],
+   "cache_read": [
+    0
+   ],
+   "output_tokens": [
+    2
+   ],
+   "stop_reasons": [
+    "end_turn"
+   ],
+   "getter_ok": true
+  }
+ ]
+}

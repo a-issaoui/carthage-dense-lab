@@ -1,0 +1,14 @@
+1. get_path(data, path, default=None) looks a value up in nested dicts and lists: get_path({"a": {"b": [10, {"c": 5}]}}, "a.b[1].c") == 5.
+2. path is one or more steps separated by '.'; a step is a key followed by any number of indexes [N], N decimal digits.
+3. A key is one or more characters except '.', '[', ']'; spaces and hyphens are allowed: get_path({"k y": {"z-1": 0}}, "k y.z-1", "d") == 0.
+4. Below, D = {"a": {"b": [10, {"c": 5}], "none": None}, "m": [[1, 2], [3, [4, 5]]]}.
+5. get_path(D, "a.b[0]") == 10, get_path(D, "m[0]") == [1, 2], get_path(D, "m[1][1][0]") == 4.
+6. An index is read as a decimal number: get_path({"a": [7]}, "a[00]") == 7.
+7. The empty path gives data itself, the same object, whatever data is: get_path(D, "") is D, get_path([1], "", "d") == [1].
+8. A value that is found is returned even when it is None or 0: get_path(D, "a.none", "d") is None.
+9. default (None when not given) is returned when a key is missing: get_path(D, "x") is None; "x" and "a.x" give "d".
+10. default is returned when an index is past the end of its list: get_path(D, "a.b[2]", "d") == "d", also "m[0][5]".
+11. default is returned for a key on a non-dict: "m.x", "a.b[0].c", "a.b[1].c.d", "a.none.x" on D; get_path([1, 2], "a", "d") == "d".
+12. default is returned for an index on a non-list: "a[0]" and "a.b[1].c[0]" on D; get_path("text", "a[0]", "d") == "d".
+13. Every other path raises ValueError: "a..b", ".a", "a.", "a[", "a[x]", "a[-1]", "a[1]b", "[0]", "a]", "a[]", "a.[0]", ".".
+14. That ValueError is raised whatever data is, and also when a default is given: get_path({}, "a[", "d") raises ValueError.

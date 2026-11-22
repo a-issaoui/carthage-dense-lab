@@ -799,7 +799,13 @@ def strict_results(stdout: str, nonce: str) -> dict[str, list[str]] | None:
     return out if isinstance(out, dict) else None
 
 
-HIDDEN = (Path("/home"), Path("/run"), Path("/tmp"), Path("/var"))  # replaced by empty mounts in every box
+# Replaced by empty mounts in every box: every top-level directory but the system's own (N5 G777: a build's leftover
+# copy of the second development set, hidden tests and solutions in clear, lay under /models, and three tasks read
+# it; a list of names to hide would miss the next such directory, so the list is of what stays).
+SYSTEM_ROOTS = ("bin", "boot", "dev", "etc", "lib", "lib64", "proc", "sbin", "sys", "usr")
+HIDDEN = (Path("/home"), Path("/run"), Path("/tmp"), Path("/var"),
+          *sorted(p for p in Path("/").iterdir() if p.is_dir() and not p.is_symlink()
+                  and p.name not in (*SYSTEM_ROOTS, "home", "run", "tmp", "var")))
 # N5 G563: what no box may show, checked on every box's mount list: the task set (hidden tests and solutions in clear);
 # a caller adds its own (the records, the scoring set). MOUNT_LOG: the mount list of every box built, for the record.
 PROTECTED: list[Path] = [Path(__file__).resolve().with_name("e2e2_tasks.py"), HELDOUT_TASKS.resolve(),
@@ -1180,6 +1186,14 @@ def model_digest(path: Path, cache: Path | None = None) -> dict[str, Any]:
     return {"sha256": digest, "of": of, "source": "hashed now, then cached", "cache_key": CACHE_KEY}
 
 
+# The reference row (user 2026-11-22: Claude on the same tasks shows what a solved task looks like): the same client,
+# box, flags and scorer; claude_upstream.py passes the requests on under the user's own login. The tasks leave the
+# machine, so the suites it may run are named here: public exercises, never the held-out set.
+CLAUDE_UPSTREAM = Path(__file__).resolve().with_name("claude_upstream.py")
+CLAUDE_MODEL = os.environ.get("E2E1_CLAUDE_MODEL", "claude-opus-5-5")
+CLAUDE_SUITES = ("e2e2", "devset2")
+
+
 def model_file(engine: str) -> Path | None:
     """The model file an engine loads (None: the fake engine loads none)."""
     return {"30b": CBIN_30B, "7b": CBIN, "llama30b": GGUF_30B, "kat": CBIN_KAT}.get(engine)
@@ -1335,7 +1349,7 @@ def free_port() -> int:
 
 
 def max_len(engine: str) -> int:
-    return {"30b": MAX_LEN_30B, "llama30b": MAX_LEN_LLAMA30B, "kat": MAX_LEN_KAT}.get(engine, MAX_LEN_7B)
+    return {"30b": MAX_LEN_30B, "llama30b": MAX_LEN_LLAMA30B, "kat": MAX_LEN_KAT, "claude": MAX_LEN_KAT}.get(engine, MAX_LEN_7B)
 
 
 def serve_30b(keyfile: Path, port: int, window: int) -> tuple[list[str], dict[str, str]]:
@@ -1478,7 +1492,7 @@ def start_server(engine: str, work: Path, port: int, fake_text: str,
     """thinking: the KAT server's setting (THINKING); the other engines take none. A real engine (anything but the
     fake one) starts only under the GPU measuring lock, checked before any process is spawned (2026-11-19: a dry
     script started KAT on the GPU outside the lock once the build gained --thinking)."""
-    if engine != "fake" and not gpu_lock_held():
+    if engine not in ("fake", "claude") and not gpu_lock_held():
         raise SystemExit(f"--engine {engine}: refused, the GPU measuring lock is not held by this process tree: run "
                          "it under `python3 tools/measuring_lock.py run -- ...` (GPU work is serialized through it)")
     if engine == "kat":  # refused before anything starts: a configuration error, not an infrastructure failure
@@ -1496,7 +1510,11 @@ def start_server(engine: str, work: Path, port: int, fake_text: str,
     common = ["--model-dir", str(TOKDIR), "--api-key-file", str(keyfile), "--port", str(port), "--model-id", MODEL_ID,
               "--model-alias", ALIAS, "--rate-per-minute", "0", "--max-tokens-cap", str(MAX_TOKENS_CAP)]
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CARTHAGE_", "ANTHROPIC_"))}
-    if engine == "fake":
+    if engine == "claude":  # the reference row: no local model, the requests go to Anthropic's API
+        cmd = ["setpriv", "--pdeathsig", "TERM", sys.executable, str(CLAUDE_UPSTREAM), "--port", str(port), "--model",
+               CLAUDE_MODEL, "--alias", ALIAS, "--api-key-file", str(keyfile)]
+        env = dict(os.environ)
+    elif engine == "fake":
         cmd = [str(SERVER), *common, "--fake-engine", fake_text, "--fake-delay-ms", "5", "--max-len", str(MAX_LEN_7B),
                "--reuse", "512", "--warm"]
     elif engine == "30b":
@@ -1629,6 +1647,9 @@ CHECK = ("Before the final answer, run code that checks every requirement stated
 # 'free' is the permission bypass alone, 'verify' one bounded check.
 VERIFY = ("After the last edit, run exactly one python3 command that asserts each requirement and example stated in the "
           "task and the docstrings; after a rename, grep for the old name. If it passes, answer. Do not write test files.")
+# G781 (the reference comparison): the reference read 5.6 files before its first edit, this model 1.6 [measured].
+# 'read' is a word of a task set (the hygiene rule below), hence 'open'.
+READALL = "Before the first edit, open every file of the repository in full, the tests included, in one message."
 # G390 (the failing-task review of queues n32t / n32u): two turns lost to the tools, stated as facts, no instruction.
 HINT = "A python3 -c command must be a single line with no # comments. pytest is not installed."
 # G461 (the transcript study of queue n34a's kat_off): 'nohdr' removes the client's per-conversation first system
@@ -1665,7 +1686,7 @@ LESSONS = LESSONS_FILE.read_text().strip()
 VARIANT_ENV = {"nohdr": {"CLAUDE_CODE_ATTRIBUTION_HEADER": "0"}, "build": LANG.AGENT_ENV}
 VARIANTS = {"run": ["Bash(python3:*)", "Bash(python:*)"], "build": LANG.AGENT_ALLOWED, "terse": TERSE, "short": None,
             "open": OPEN, "edits": EDITS, "check": CHECK, "free": None, "verify": VERIFY, "hint": HINT,
-            "nohdr": None, "nodesc": NODESC, "validator": VALIDATOR, "selfcheck": SELFCHECK, "lessons": LESSONS,
+            "readall": READALL, "nohdr": None, "nodesc": NODESC, "validator": VALIDATOR, "selfcheck": SELFCHECK, "lessons": LESSONS,
             "clauses": CLAUSES}
 
 
@@ -1727,7 +1748,7 @@ def text_hygiene(texts: Mapping[str, str], tasks: list[dict], groups: tuple[str,
 #   A run refuses a selected variant whose text names something of any task set: every variant with a text, the ones
 # older than the rule too (Codex round 4, #3; several name a common word that is also a task word, such as HINT's
 # 'line': they are refused, not exempt). TASK_BLIND: the variants written under the rule (no hit at all).
-TASK_BLIND = ("validator", "selfcheck", "lessons", "clauses")
+TASK_BLIND = ("validator", "selfcheck", "lessons", "clauses", "readall")
 #   The exemptions, each for one word of one text: (variant, sha256 of its text, word) -> why. A changed text has
 # another digest, so its exemption is gone; any other word of the same text is still refused.
 HYGIENE_EXEMPT = {
@@ -1795,8 +1816,9 @@ def claude_cmd(claude: str, prompt: str, strace_log: Path, variant: tuple[str, .
     text = " ".join(v for v in (VARIANTS[n] for n in variant) if isinstance(v, str))
     permissions = PLAN_PERMISSIONS if read_only else \
         ["--permission-mode", "bypassPermissions"] if {"open", "free"} & set(variant) else allowed
-    return ["strace", "-f", "-qq", "-e", "trace=connect", "-e", "signal=none", "-o", str(strace_log), claude, "-p",
-            prompt, *CLIENT_FLAGS, "--output-format", "json", *permissions,
+    # N5 G778: `--last` ends the session with the client; without it strace waits for a daemon the tools left behind.
+    return ["strace", "-f", "-qq", "-e", "trace=connect", "-e", "signal=none", "-o", str(strace_log),
+            "python3", "-I", str(strace_log.with_name("net_relay.py")), "--last", claude, "-p", prompt, *CLIENT_FLAGS, "--output-format", "json", *permissions,
             "--system-prompt-snapshot", "on", "--no-session-persistence",
             *(["--append-system-prompt", text] if text else [])]
 
@@ -1823,6 +1845,18 @@ def sandbox_cmd(repo: Path, home: Path, strace_log: Path, claude: str, port: int
     if build and DEVSET2_DEPS.is_dir():
         deps = devset2_deps()  # the agent's tools run only the pinned packages, as the scorer does
         at.append(("ro", deps, LANG.DEPS_AT))
+        # N5 G775: a repository with a package.json gets the pinned packages where its tools look first, as an
+        # installed checkout has them (`ls node_modules`, `npx jest`, `node_modules/.bin/jest`); without them the
+        # agent spent the task on `npm install` (43 registry errors in one task, d2_js1b). Read-only; the scorer's
+        # copy takes regular files only, so the mount point it leaves in the tree is an empty directory there, and
+        # git is told to ignore it.
+        modules = deps / LANG.NODE_MODULES
+        if (repo / "package.json").is_file() and modules.is_dir() and not read_only:
+            at.append(("ro", modules, f"{SHORT if short else repo}/node_modules"))
+            exclude = repo / ".git/info/exclude"  # as a checkout's .gitignore has it: not an untracked change
+            if exclude.parent.is_dir() and "node_modules/" not in (exclude.read_text() if exclude.is_file() else ""):
+                with exclude.open("a") as f:
+                    f.write("node_modules/\n")
         src, dest = deps / LANG.AGENT_CARGO[0], home / LANG.AGENT_CARGO[1]
         if src.is_file() and not dest.exists():
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -1950,7 +1984,7 @@ def stack(engine: str, work: Path, fake_text: str, claude: str, thinking: str = 
         shutil.copy(Path(__file__).with_name("net_relay.py"), work / "net_relay.py")  # the repo is under /home: hidden in the sandbox
         sock = Path(tempfile.mkdtemp(prefix="e2e1-"))
         unix = beside("net_relay").serve_unix(str(sock / "proxy.sock"), proxy.port)
-        vram = VramSampler() if engine != "fake" else None
+        vram = VramSampler() if engine not in ("fake", "claude") else None
         st = Stack(engine, work, claude, server, cmd, slog, load_s, proxy, sock)
         st.vram, st.image = vram, image
         yield st
@@ -1977,11 +2011,27 @@ def stack(engine: str, work: Path, fake_text: str, claude: str, thinking: str = 
         raise SystemExit(f"the running server is no longer the image checked at start ({changed}): the row is refused")
 
 
+NOTES_HEAD = "The behaviours required, all of them:"
+
+
+def task_notes(plan: list, notes: Path | None, suite: str) -> tuple[list, dict[str, str]]:
+    """The plan with each task's notes file added to its prompt, and the sha256 of each file used (G789)."""
+    if notes is None:
+        return plan, {}
+    if suite == "heldout":
+        raise SystemExit("--task-notes is a diagnostic of the development sets: refused on the held-out suite")
+    texts = {n: (notes / f"{n}.txt").read_text() for n, *_ in plan if (notes / f"{n}.txt").is_file()}
+    if not texts:
+        raise SystemExit(f"--task-notes: no NAME.txt of a planned task in {notes}")
+    return ([(n, f"{p}\n\n{NOTES_HEAD}\n{texts[n].strip()}" if n in texts else p, *rest) for n, p, *rest in plan],
+            {n: hashlib.sha256(x.encode()).hexdigest() for n, x in texts.items()})
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
-    r.add_argument("--engine", choices=["fake", "7b", "30b", "llama30b", "kat"], required=True)
+    r.add_argument("--engine", choices=["fake", "7b", "30b", "llama30b", "kat", "claude"], required=True)
     r.add_argument("--thinking", choices=THINKING, default="off",
                    help="kat only: 'off' passes the server's --thinking off (the reference rows' setting; refused by "
                         "name if the server lacks the flag), 'client' leaves it to the request (N5 G621 c)")
@@ -1995,10 +2045,14 @@ def main() -> None:
     r.add_argument("--tasks", default="", help="comma-separated task names (default: the whole suite)")
     r.add_argument("--task-timeout", type=float, default=0, help="seconds per task (default: 600 e2e1, 300 e2e2)")
     r.add_argument("--variant", default="", help=f"comma-separated, of {sorted(VARIANTS)} (G372; default: none)")
+    r.add_argument("--task-notes", type=Path, help="a directory of NAME.txt: a task's file is added to its prompt "
+                   "(G789: a diagnostic ceiling, never a product prompt; refused on the held-out suite)")
     a = ap.parse_args()
     variant = parse_variant(a.variant)
     refuse_task_names(variant)
     claude = find_claude()
+    if a.engine == "claude" and a.suite not in CLAUDE_SUITES:
+        raise SystemExit(f"--engine claude sends the tasks to Anthropic's API: only the suites {CLAUDE_SUITES}")
     if a.work.exists():
         raise SystemExit(f"{a.work} exists: give a fresh throwaway directory")
     a.work.mkdir(parents=True)
@@ -2017,6 +2071,7 @@ def main() -> None:
         if unknown:
             raise SystemExit(f"unknown tasks: {sorted(unknown)}")
         plan = [x for x in plan if x[0] in a.tasks.split(",")]
+    plan, noted = task_notes(plan, a.task_notes, a.suite)
     default_timeout = E2E2_TASK_TIMEOUT_S if suite else TASK_TIMEOUT_S
     timeout = a.task_timeout or default_timeout
     # a scaled task limit scales the run's (G377 b); every planned task can use its own limit and its hidden
@@ -2061,7 +2116,7 @@ def main() -> None:
     system = scrub(json.dumps((first.get("request") or {}).get("system"), sort_keys=True), SUBS)
     record = {
         "format": "carthage-e2e1/1", "engine": a.engine, "claude_version": version,
-        "suite": a.suite, "suite_sha256": suite.SUITE_SHA256 if suite else None, "variant": list(variant), "sandbox": "bwrap, own network namespace",
+        "suite": a.suite, "suite_sha256": suite.SUITE_SHA256 if suite else None, "variant": list(variant), "task_notes": noted, "sandbox": "bwrap, own network namespace",
         "score": score(tasks, continuity_of(suite, [n for n, *_ in plan])),
         "peak_vram_mib": peak, "task_timeout_s": timeout,
         # reproducibility (G371): the weights' bytes and the first request's system prompt (local paths scrubbed)
@@ -2075,7 +2130,7 @@ def main() -> None:
         "server_shutdown": json.loads(shutdown) if shutdown else None,  # G398: the KV's growths over the row
         "server_rejection_lines": [ln for ln in stderr.splitlines() if "tool call rejected" in ln],
         "server_stderr_tail": stderr.splitlines()[-40:],
-        "claude_flags": claude_cmd("claude", "<prompt>", Path("<strace.log>"), variant)[9:],
+        "claude_flags": (lambda c: c[c.index("claude"):])(claude_cmd("claude", "<prompt>", Path("<strace.log>"), variant)),
         "claude_env": {k: v for k, v in env.items() if k not in ("PATH", "LANG", "TERM")},
         "server_counters_end": end_counters(proxy.metrics_end),  # G763: what a decision rule may name
         "proxy_requests": proxy.requests, "proxy_failures": proxy.failures,

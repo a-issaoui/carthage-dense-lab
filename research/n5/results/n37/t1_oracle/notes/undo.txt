@@ -1,0 +1,14 @@
+1. Editor() starts with the attribute text == "".
+2. insert(s) appends s to text: insert("hello") then insert(" world") gives "hello world".
+3. delete(n) removes the last n characters: delete(6) on "hello world" gives "hello"; delete(0) leaves text as it is.
+4. delete(n) with n above the length empties text: delete(99) on "hello" gives "".
+5. delete(n) raises ValueError when n < 0; text and everything that undo and redo can do stay unchanged.
+6. undo() reverts the latest insert or delete not yet undone and returns True; undoing a delete brings the removed characters back.
+7. undo() returns False and changes nothing when there is nothing to undo, as on a new Editor.
+8. After insert("ab"), insert("cd"), delete(3) text is "a"; successive undo() calls give "abcd", "ab", "", each True, then False.
+9. redo() reapplies the change reverted by the latest undo not yet redone and returns True; a redone delete removes its characters again.
+10. From "ab" after two undos above: redo() gives "abcd", redo() gives "a", a third redo() returns False with text "a".
+11. redo() returns False on a new Editor, and redone changes can be undone again.
+12. Any insert discards the redoable changes: insert("a"), insert("b"), undo(), insert("c") gives redo() False, text "ac"; then undo() gives "a".
+13. Any delete discards them too, even on empty text: insert("a"), undo(), delete(1) gives redo() False, text "".
+14. A delete that raises keeps them: insert("abc"), undo(), delete(-1) raises; then redo() is True with text "abc", undo() True, undo() False.

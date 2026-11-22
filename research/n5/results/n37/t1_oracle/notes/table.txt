@@ -1,0 +1,14 @@
+1. format_table(rows) returns a list of text lines; rows is a list of rows of strings, and rows[0] is the header.
+2. format_table([]) == [].
+3. The output is the header line, then a rule line, then one line per remaining row, in order.
+4. Every cell, header included, is padded with spaces to the width of the widest cell of its column; cells are joined by ' | '.
+5. The rule has, for each column, as many '-' as the column width, joined by '-+-'.
+6. A column is right-aligned when every cell below its header is an integer: one or more digits with an optional leading '-'.
+7. Every other column is left-aligned; "1.5", "x9", "-" and the empty cell "" are not integers.
+8. Each column is decided on its own, whatever its position, and its header is aligned like the column.
+9. Padding is kept at the end of a line: format_table([["a"], ["1.5"], ["22"]]) == ["a  ", "---", "1.5", "22 "].
+10. format_table([["name", "qty"], ["bolt", "5"], ["washer", "120"]]) == ["name   | qty", "-------+----", "bolt   |   5", "washer | 120"].
+11. T = [["n","item","delta","code"],["1","a","-12","7"],["10","bcd","3","x9"],["100","","0",""]]: format_table(T)[0] == "  n | item | delta | code", [2] == "  1 | a    |   -12 | 7   ".
+12. format_table(T)[1] == "----+------+-------+-----"; its last two lines are " 10 | bcd  |     3 | x9  " and "100 |      |     0 |     ".
+13. format_table([["id", "name"]]) == ["id | name", "---+-----"]; format_table([["wide header", "x"], ["1", "-"]]) == ["wide header | x", "------------+--", "          1 | -"].
+14. Rows of different lengths raise ValueError, shorter or longer, in any row: [["a", "b"], ["1"]], [["a"], ["1", "2"]], [["a", "b"], ["1", "2"], ["1", "2", "3"]].

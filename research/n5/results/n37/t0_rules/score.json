@@ -1,0 +1,290 @@
+{
+ "slugify": {
+  "has_check": true,
+  "rules": 4,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "median": {
+  "has_check": true,
+  "rules": 4,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "lru": {
+  "has_check": true,
+  "rules": 5,
+  "wrong_on_solution": true,
+  "fires_on_product": true,
+  "product_passed": true,
+  "sol_tail": "ity, the least recently used key is dropped.\", call raised AttributeError: 'tuple' object has no attribute 'get', want=len(cache) == 1 and cache.get(\"a\") returns default\nFAIL, RULE: \"Both get() of a present key and put() count as a use.\", call raised AttributeError: 'tuple' object has no attribute 'get', want=cache.get(\"b\") returns default (because \"a\" was used by get, making \"b\" the LRU)\nFAIL, RULE: \"Set key to value (and mark it used); drop the least recently used key if the cache is over capacity.\", call raised AttributeError: 'tuple' object has no attribute 'get', want=cache.get(\"a\") == 2\n",
+  "prod_tail": "ity, the least recently used key is dropped.\", call raised AttributeError: 'tuple' object has no attribute 'get', want=len(cache) == 1 and cache.get(\"a\") returns default\nFAIL, RULE: \"Both get() of a present key and put() count as a use.\", call raised AttributeError: 'tuple' object has no attribute 'get', want=cache.get(\"b\") returns default (because \"a\" was used by get, making \"b\" the LRU)\nFAIL, RULE: \"Set key to value (and mark it used); drop the least recently used key if the cache is over capacity.\", call raised AttributeError: 'tuple' object has no attribute 'get', want=cache.get(\"a\") == 2\n"
+ },
+ "csvreport": {
+  "has_check": true,
+  "rules": 4,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "roman": {
+  "has_check": true,
+  "rules": 6,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "paginate": {
+  "has_check": true,
+  "rules": 5,
+  "wrong_on_solution": true,
+  "fires_on_product": true,
+  "product_passed": false,
+  "sol_tail": "FAIL, A page past the end is an empty list., call: paginate([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 4, 3), want: [], got: [9]\n",
+  "prod_tail": "FAIL, Pages needed for `total` items at `per_page` items per page (0 when there are no items)., call: page_count(0, 3), want: 0, got: 1\nFAIL, A page past the end is an empty list., call: paginate([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 4, 3), want: [], got: [9]\n"
+ },
+ "rename": {
+  "has_check": true,
+  "rules": 4,
+  "wrong_on_solution": true,
+  "fires_on_product": true,
+  "product_passed": true,
+  "sol_tail": "FAIL: \"The total of prices after a fractional discount, with tax, rounded to cents.\" | CALL: calc_total([10, 5]) | WANT: 18.0 | GOT: module 'pricing' has no attribute 'calc_total'\nFAIL: \"the old name must not remain in any .py file\" | CALL: grep calc_total in all .py files | WANT: no matches | GOT: Found calc_total in check_contract.py\n",
+  "prod_tail": "FAIL: \"The total of prices after a fractional discount, with tax, rounded to cents.\" | CALL: calc_total([10, 5]) | WANT: 18.0 | GOT: module 'pricing' has no attribute 'calc_total'\nFAIL: \"the old name must not remain in any .py file\" | CALL: grep calc_total in all .py files | WANT: no matches | GOT: Found calc_total in check_contract.py\n"
+ },
+ "intervals": {
+  "has_check": true,
+  "rules": 5,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "config": {
+  "has_check": true,
+  "rules": 12,
+  "wrong_on_solution": true,
+  "fires_on_product": true,
+  "product_passed": true,
+  "sol_tail": "y': '2'}, got {'key': 2}\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 73, in <module>\n    check(\n  File \"check_contract.py\", line 13, in check\n    raise AssertionError(f\"Expected {expected!r}, got {type(e).__name__}: {e}\")\nAssertionError: Expected {'key': '2'}, got AssertionError: Expected {'key': '2'}, got {'key': 2}\n",
+  "prod_tail": "y': '2'}, got {'key': 2}\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 73, in <module>\n    check(\n  File \"check_contract.py\", line 13, in check\n    raise AssertionError(f\"Expected {expected!r}, got {type(e).__name__}: {e}\")\nAssertionError: Expected {'key': '2'}, got AssertionError: Expected {'key': '2'}, got {'key': 2}\n"
+ },
+ "inventory": {
+  "has_check": true,
+  "rules": 8,
+  "wrong_on_solution": true,
+  "fires_on_product": true,
+  "product_passed": true,
+  "sol_tail": "ror for an unknown item, call=<lambda>, want=<class 'KeyError'>, got='unknown_item'\nFAIL, ValueError when qty is not positive, call=<lambda>, want=<class 'ValueError'>, got=bad qty\nFAIL, ValueError when qty is not positive, call=<lambda>, want=<class 'ValueError'>, got=bad qty\nFAIL, ValueError when qty is not positive, call=<lambda>, want=<class 'ValueError'>, got=bad qty\nFAIL, the stock is then left unchanged, call=<lambda>, want=5, got=bad qty\nFAIL, the stock is then left unchanged, call=<lambda>, want=5, got=bad qty\nFAIL, the stock is then left unchanged, call=<lambda>, want=5, got=bad qty\n",
+  "prod_tail": "known_item'\nFAIL, ValueError when qty is not positive, call=<lambda>, want=<class 'ValueError'>, got=qty must be positive\nFAIL, ValueError when qty is not positive, call=<lambda>, want=<class 'ValueError'>, got=qty must be positive\nFAIL, ValueError when qty is not positive, call=<lambda>, want=<class 'ValueError'>, got=qty exceeds stock\nFAIL, the stock is then left unchanged, call=<lambda>, want=5, got=qty must be positive\nFAIL, the stock is then left unchanged, call=<lambda>, want=5, got=qty must be positive\nFAIL, the stock is then left unchanged, call=<lambda>, want=5, got=qty exceeds stock\n"
+ },
+ "wordfreq": {
+  "has_check": true,
+  "rules": 7,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "flatten": {
+  "has_check": true,
+  "rules": 6,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "rle": {
+  "has_check": true,
+  "rules": 7,
+  "wrong_on_solution": true,
+  "fires_on_product": true,
+  "product_passed": true,
+  "sol_tail": "FAIL, Raises ValueError when s contains an ASCII digit, call=<lambda>(), wanted=<class 'ValueError'>, got=encode: a digit in the input\nFAIL, Raises ValueError when s ends with a digit, call=<lambda>(), wanted=<class 'ValueError'>, got=decode: a length without a character, or 0\nFAIL, Raises ValueError when ... a length is 0, call=<lambda>(), wanted=<class 'ValueError'>, got=decode: a length without a character, or 0\n",
+  "prod_tail": "FAIL, Raises ValueError when s contains an ASCII digit, call=<lambda>(), wanted=<class 'ValueError'>, got=input contains an ASCII digit\nFAIL, Raises ValueError when s ends with a digit, call=<lambda>(), wanted=<class 'ValueError'>, got=string ends with a digit\nFAIL, Raises ValueError when ... a length is 0, call=<lambda>(), wanted=<class 'ValueError'>, got=length is 0\n"
+ },
+ "duration": {
+  "has_check": true,
+  "rules": 16,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "binsearch": {
+  "has_check": true,
+  "rules": 4,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "ringbuffer": {
+  "has_check": true,
+  "rules": 9,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "grep": {
+  "has_check": true,
+  "rules": 7,
+  "wrong_on_solution": true,
+  "fires_on_product": true,
+  "product_passed": false,
+  "sol_tail": " print a message to stderr and exit with status 2.\" | CALL: <lambda> | WANT: (['', ''], 2) | GOT: got CompletedProcess(args=['/usr/bin/python3', 'find.py', 'WORD', 'nonexistent_file'], returncode=2, stdout='', stderr=\"[Errno 2] No such file or directory: 'nonexistent_file'\\n\"), want (['', ''], 2)\nFAIL R7: \"Nothing else is printed.\" | CALL: <lambda> | WANT: (['1:Buy milk\\n3:milk the cow\\n', ''], 0) | GOT: got CompletedProcess(args=['/usr/bin/python3', 'find.py', 'milk', 'notes.txt'], returncode=0, stdout='1:Buy milk\\n3:milk the cow\\n', stderr=''), want (['1:Buy milk\\n3:milk the cow\\n', ''], 0)\n",
+  "prod_tail": "ot be read, print a message to stderr and exit with status 2.\" | CALL: <lambda> | WANT: (['', ''], 2) | GOT: got CompletedProcess(args=['/usr/bin/python3', 'find.py', 'WORD', 'nonexistent_file'], returncode=2, stdout='', stderr=\"find.py: cannot open file 'nonexistent_file'\\n\"), want (['', ''], 2)\nFAIL R7: \"Nothing else is printed.\" | CALL: <lambda> | WANT: (['1:Buy milk\\n3:milk the cow\\n', ''], 0) | GOT: got CompletedProcess(args=['/usr/bin/python3', 'find.py', 'milk', 'notes.txt'], returncode=0, stdout='1:Buy milk\\n3:milk the cow\\n', stderr=''), want (['1:Buy milk\\n3:milk the cow\\n', ''], 0)\n"
+ },
+ "unique": {
+  "has_check": true,
+  "rules": 1,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "movefn": {
+  "has_check": true,
+  "rules": 5,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "validate": {
+  "has_check": true,
+  "rules": 11,
+  "wrong_on_solution": true,
+  "fires_on_product": true,
+  "product_passed": true,
+  "sol_tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 286, in run_path\n  File \"<frozen runpy>\", line 259, in _get_code_from_file\n  File \"check_contract.py\", line 26\n    print(f'FAIL, \"Raises ValidationError with field == \"name\" when name is missing\", call=users.make_user({}), want=ValidationError with field == \"name\", got=ValidationError(field={e.field!r})')\n                                                                                                            ^\nSyntaxError: f-string: valid expression required before '}'\n",
+  "prod_tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 286, in run_path\n  File \"<frozen runpy>\", line 259, in _get_code_from_file\n  File \"check_contract.py\", line 26\n    print(f'FAIL, \"Raises ValidationError with field == \"name\" when name is missing\", call=users.make_user({}), want=ValidationError with field == \"name\", got=ValidationError(field={e.field!r})')\n                                                                                                            ^\nSyntaxError: f-string: valid expression required before '}'\n"
+ },
+ "winner": {
+  "has_check": true,
+  "rules": 12,
+  "wrong_on_solution": true,
+  "fires_on_product": true,
+  "product_passed": false,
+  "sol_tail": "FAIL, \"Raises ValueError when the board is not 3 rows of 3 such characters\", call: <lambda>(...), wanted: <class 'ValueError'>, got: None\nFAIL, \"None otherwise\", call: <lambda>(...), wanted: None, got: ValueError: a board is 3 rows of 3 characters X, O or .\n",
+  "prod_tail": "FAIL, \"Raises ValueError when the board is not 3 rows of 3 such characters\", call: <lambda>(...), wanted: <class 'ValueError'>, got: 'draw'\nFAIL, \"None otherwise\", call: <lambda>(...), wanted: None, got: 'draw'\nFAIL, \"None otherwise\", call: <lambda>(...), wanted: None, got: ValueError: each row must be a string of 3 'X', 'O', or '.'\n"
+ },
+ "wrap": {
+  "has_check": true,
+  "rules": 5,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "table": {
+  "has_check": true,
+  "rules": 11,
+  "wrong_on_solution": true,
+  "fires_on_product": true,
+  "product_passed": false,
+  "sol_tail": "> | WANT: ['name   | qty', '-------+----', 'bolt   |   5', 'washer | 120'] | GOT: got ['name | qty', '-----+----', 'bolt |   5']\nFAIL: Rule 6 | CALL: <lambda> | WANT: ['name   | qty', '-------+----', 'bolt   |   5', 'washer | 120'] | GOT: got ['name | qty', '-----+----', 'bolt |   5']\nFAIL: Rule 7 | CALL: <lambda> | WANT: ['name   | qty', '-------+----', 'bolt   |   5', 'washer | 120'] | GOT: got ['name | qty', '-----+----', 'bolt |   5']\nFAIL: Rule 8 | CALL: <lambda> | WANT: ['name   | qty', '-------+----', 'bolt   |   5', 'washer | 120'] | GOT: got ['name | qty', '-----+----', 'bolt |   5']\n",
+  "prod_tail": "> | WANT: ['name   | qty', '-------+----', 'bolt   |   5', 'washer | 120'] | GOT: got ['name | qty', '-----+----', 'bolt |   5']\nFAIL: Rule 6 | CALL: <lambda> | WANT: ['name   | qty', '-------+----', 'bolt   |   5', 'washer | 120'] | GOT: got ['name | qty', '-----+----', 'bolt |   5']\nFAIL: Rule 7 | CALL: <lambda> | WANT: ['name   | qty', '-------+----', 'bolt   |   5', 'washer | 120'] | GOT: got ['name | qty', '-----+----', 'bolt |   5']\nFAIL: Rule 8 | CALL: <lambda> | WANT: ['name   | qty', '-------+----', 'bolt   |   5', 'washer | 120'] | GOT: got ['name | qty', '-----+----', 'bolt |   5']\n"
+ },
+ "version": {
+  "has_check": true,
+  "rules": 9,
+  "wrong_on_solution": true,
+  "fires_on_product": true,
+  "product_passed": false,
+  "sol_tail": "ambda>(), want: <class 'ValueError'>, got: ValueError: not a version: ''\nFAIL, \"Raises ValueError for any other string\", call: <lambda>(), want: <class 'ValueError'>, got: ValueError: not a version: '1..2'\nFAIL, \"Raises ValueError for any other string\", call: <lambda>(), want: <class 'ValueError'>, got: ValueError: not a version: '1.a'\nFAIL, \"Raises ValueError for any other string\", call: <lambda>(), want: <class 'ValueError'>, got: ValueError: not a version: '-1'\nFAIL, \"Raises ValueError for any other string\", call: <lambda>(), want: <class 'ValueError'>, got: ValueError: not a version: '1.'\n",
+  "prod_tail": "for any other string\", call: <lambda>(), want: <class 'ValueError'>, got: ValueError: empty version\nFAIL, \"Raises ValueError for any other string\", call: <lambda>(), want: <class 'ValueError'>, got: ValueError: empty part\nFAIL, \"Raises ValueError for any other string\", call: <lambda>(), want: <class 'ValueError'>, got: ValueError: non-numeric part\nFAIL, \"Raises ValueError for any other string\", call: <lambda>(), want: <class 'ValueError'>, got: ValueError: non-numeric part\nFAIL, \"Raises ValueError for any other string\", call: <lambda>(), want: <class 'ValueError'>, got: ValueError: empty part\n"
+ },
+ "undo": {
+  "has_check": true,
+  "rules": 4,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "getpath": {
+  "has_check": true,
+  "rules": 13,
+  "wrong_on_solution": true,
+  "fires_on_product": true,
+  "product_passed": false,
+  "sol_tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 286, in run_path\n  File \"<frozen runpy>\", line 259, in _get_code_from_file\n  File \"check_contract.py\", line 18\n    if not check('rule1', paths.get_path, ({\"a\": {\"b\": [10, {\"c\": 5}]}, \"a.b[1].c\"), {}), 5):\n                                                                                  ^\nSyntaxError: closing parenthesis ')' does not match opening parenthesis '{'\n",
+  "prod_tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 286, in run_path\n  File \"<frozen runpy>\", line 259, in _get_code_from_file\n  File \"check_contract.py\", line 18\n    if not check('rule1', paths.get_path, ({\"a\": {\"b\": [10, {\"c\": 5}]}, \"a.b[1].c\"), {}), 5):\n                                                                                  ^\nSyntaxError: closing parenthesis ')' does not match opening parenthesis '{'\n"
+ },
+ "weekdays": {
+  "has_check": true,
+  "rules": 7,
+  "wrong_on_solution": true,
+  "fires_on_product": true,
+  "product_passed": true,
+  "sol_tail": "FAIL: both included | CALL: weekdays_between('2026-11-13', '2026-11-16') | WANT: 4 | GOT: 2\n",
+  "prod_tail": "FAIL: both included | CALL: weekdays_between('2026-11-13', '2026-11-16') | WANT: 4 | GOT: 2\n"
+ },
+ "logstats": {
+  "has_check": true,
+  "rules": 12,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": false,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "extract": {
+  "has_check": true,
+  "rules": 4,
+  "wrong_on_solution": true,
+  "fires_on_product": true,
+  "product_passed": true,
+  "sol_tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 8, in <module>\n    result = names._clean(\"  ada   LOVELACE \")\n             ^^^^^^^^^^^^\nAttributeError: module 'names' has no attribute '_clean'. Did you mean: 'clean'?\n",
+  "prod_tail": "Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n  File \"<frozen runpy>\", line 287, in run_path\n  File \"<frozen runpy>\", line 98, in _run_module_code\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"check_contract.py\", line 8, in <module>\n    result = names._clean(\"  ada   LOVELACE \")\n             ^^^^^^^^^^^^\nAttributeError: module 'names' has no attribute '_clean'. Did you mean: 'clean'?\n"
+ },
+ "base": {
+  "has_check": true,
+  "rules": 13,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "defaults": {
+  "has_check": true,
+  "rules": 5,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ },
+ "template": {
+  "has_check": true,
+  "rules": 11,
+  "wrong_on_solution": false,
+  "fires_on_product": false,
+  "product_passed": true,
+  "sol_tail": "",
+  "prod_tail": ""
+ }
+}
