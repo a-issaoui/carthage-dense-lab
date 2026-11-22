@@ -2031,178 +2031,42 @@ def task_notes(plan: list, notes: Path | None, suite: str) -> tuple[list, dict[s
 
 # G790: the same list written by the model itself before the task's session, to the engine the session uses, in a
 # fresh context (no tools, no system text). The writer is the measured one, n37/t0_units/gen5.py (29 and 28 of 32
-# against 25, 26, 25), kept byte for byte so the rows compare: the rig numbers the source's units (the request's
-# sentences, then those of the files' comments and docstrings: Pygments tokens, never code), the model answers every
-# unit with REQ / NONE / UNCLEAR records in one greedy generation, the unanswered units are asked once more, and a
-# record with a number or an error name the source does not hold is set aside.
-SELF_LIST_ASK = """Extract required behavior from the source units.
+# against 25, 26, 25), now tools/ledger_units.py: the one implementation, which carthage-server's `--ledger server`
+# runs too (end-gate spec stage 1b). The rig numbers a task's units with it and asks as the measured form asks.
+def _ledger_units() -> Any:
+    """tools/ledger_units.py, loaded by path (this script is not in a package)."""
+    spec = importlib.util.spec_from_file_location("ledger_units", ROOT / "tools/ledger_units.py")
+    assert spec and spec.loader
+    lu = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lu)
+    return lu
 
-The code is buggy. Describe intended behavior, not current behavior.
 
-Rules:
-1. Read every unit.
-2. Handle units in order.
-3. Output one REQ for each distinct required behavior.
-4. Use multiple REQ lines when one unit requires several behaviors.
-5. Include behaviors that may already work.
-6. Preserve conditions, values, exceptions, order, and tie rules.
-7. Use only facts supported by the unit and its context line.
-8. Do not invent edge cases or expected results.
-9. For a description of the present bug, output NONE unless it explicitly states the intended result.
-10. For context or titles, output NONE.
-11. For ambiguous intended behavior, output UNCLEAR.
-12. Keep each REQ short. Maximum 24 words. Name the function it is about.
-13. Do not suggest fixes, algorithms, or code changes.
+ledger_units = _ledger_units()
+SELF_LIST_ASK = ledger_units.SELF_LIST_ASK
+SELF_LIST_MAX_TOKENS = ledger_units.SELF_LIST_MAX_TOKENS
+MAX_UNITS = ledger_units.MAX_UNITS
+LEAD = ledger_units.LEAD
+TAIL = ledger_units.TAIL
+END = ledger_units.END
+ITEM = ledger_units.ITEM
+REC = ledger_units.REC
+FAULT = ledger_units.FAULT
+LITERAL = ledger_units.LITERAL
+FACT = ledger_units.FACT
+sentences = ledger_units.sentences
+passages = ledger_units.passages
+shown = ledger_units.shown
+records = ledger_units.records
+listed = ledger_units.listed
 
-Output exactly one record per line:
-
-UNIT ID TYPE TEXT
-
-TYPE is REQ, NONE, or UNCLEAR. For NONE, leave TEXT empty. Use the given unit ID.
-Do not output headings, explanations, or markdown.
-
-Example:
-
-Source:
-U1: Empty input returns zero.
-U2: Currently negative numbers return zero, which is wrong.
-U3: Negative numbers must raise ValueError.
-U4: This module processes user input.
-U5: Results are sorted ascending; ties retain input order.
-
-Output:
-UNIT U1 REQ total: empty input returns zero.
-UNIT U2 NONE
-UNIT U3 REQ total: negative numbers raise ValueError.
-UNIT U4 NONE
-UNIT U5 REQ total: results are sorted ascending.
-UNIT U5 REQ total: equal values retain their input order.
-
-SOURCE UNITS:
-%s"""
-SELF_LIST_MAX_TOKENS = 2500  # the measured form's, per request
 SELF_LIST_MAX_CHARS = 60_000  # a stated bound on the joined files: a larger task is refused at the start
 SELF_LIST_TIMEOUT_S = 900  # the measured form's, per request; outside the task's own limit
-MAX_UNITS = 32  # the measured form's: the units after it are not asked (the record's `cut` counts them)
-LEAD = re.compile(r"""^\s*(?:[rRuUbBfF]{0,2}(?:\"\"\"|''')|/\*+!?|\*+/|//+!?|#+!?|\*+|--)\s?""")
-TAIL = re.compile(r"""\s*(?:\"\"\"|'''|\*+/)\s*$""")
-END = re.compile(r"""(?<=[.!?])\s+(?=[A-Z`"'(\[])""")
-ITEM = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
-REC = re.compile(r"^\W*UNIT\W+(U\d+)\W+(REQ|NONE|UNCLEAR)\b[\s:|-]*(.*)$")
-FAULT = re.compile(r"\bis (?:incorrect|wrong|broken)\b|\b(?:according to|described in|as) (?:its |the )?(?:module )?docstring", re.I)
-LITERAL = re.compile(r"""-?\d+|"[^"]*"|'[^']*'|`[^`]*`|\w+\([^)]*\)""")
-FACT = re.compile(r"-?\d+(?:\.\d+)?|\b[A-Z][A-Za-z]*(?:Error|Exception)\b")
-
-
-def sentences(text: str) -> list[str]:
-    """Sentences of a passage; a break inside brackets or backticks is not one (a conservative splitter)."""
-    out: list[str] = []
-    cur = ""
-    parts = END.split(" ".join(text.split()))
-    for i, piece in enumerate(parts):
-        cur = f"{cur} {piece}".strip()
-        depth = sum(cur.count(a) - cur.count(b) for a, b in ("()", "[]", "{}"))
-        if i == len(parts) - 1 or (depth <= 0 and cur.count("`") % 2 == 0):
-            out.append(cur)
-            cur = ""
-    return [s for s in out if len(s) > 3]
-
-
-def passages(name: str, text: str) -> list[tuple[str, str]]:
-    """(context line, prose) for each run of comment or docstring tokens; the whole text when no lexer knows the file."""
-    from pygments.lexers import get_lexer_for_filename  # the only use: refuse_self_list refuses a run without it
-    from pygments.token import Comment, String
-    from pygments.util import ClassNotFound
-    try:
-        lexer = get_lexer_for_filename(name)
-    except ClassNotFound:
-        return [("", text)]
-    segs: list[list] = []  # [is prose, text], alternating
-    for kind, val in lexer.get_tokens(text):
-        prose = kind in Comment or kind in String.Doc
-        if segs and (segs[-1][0] == prose or (segs[-1][0] and not val.strip())):
-            segs[-1][1] += val
-        else:
-            segs.append([prose, val])
-    out = []
-    for i, (prose, val) in enumerate(segs):
-        if not prose:
-            continue
-        before = [ln for ln in (segs[i - 1][1] if i else "").splitlines() if ln.strip()]
-        after = [ln for ln in (segs[i + 1][1] if i + 1 < len(segs) else "").splitlines() if ln.strip()]
-        ctx = before[-1] if before and before[-1].rstrip().endswith(":") else (after[0] if after else "")
-        block: list[str] = []  # a blank line or a list item starts a new block
-        for ln in [*(TAIL.sub("", LEAD.sub("", x)).strip() for x in val.splitlines()), ""]:
-            if (not ln or ITEM.match(ln)) and block:
-                out.append((ctx.strip()[:120], " ".join(block)))
-                block = []
-            if ln:
-                block.append(ITEM.sub("", ln))
-    return out
 
 
 def units(t: Mapping[str, Any]) -> list[dict]:
     """A task's numbered units: the request's sentences, then those of each file's passages, in the files' order."""
-    us = [{"kind": "request", "ctx": "", "text": s} for s in sentences(t["prompt"])]
-    for name, text in t["files"].items():
-        for ctx, body in passages(name, text):
-            us += [{"kind": name, "ctx": ctx, "text": s} for s in sentences(body)]
-    for i, u in enumerate(us, 1):
-        u["id"] = f"U{i}"
-    return us
-
-
-def shown(us: list[dict]) -> str:
-    """The units as the model reads them: a `[source] context line` head where either changes, then `ID: text`."""
-    out: list[str] = []
-    last = None
-    for u in us:
-        if (u["kind"], u["ctx"]) != last:
-            last = (u["kind"], u["ctx"])
-            out.append(f"[{u['kind']}] {u['ctx']}".rstrip())
-        out.append(f"{u['id']}: {u['text']}")
-    return "\n".join(out)
-
-
-def records(text: str, us: list[dict], request: str) -> tuple[list[tuple[str, str]], list[str], set[str]]:
-    """(unit, behaviour) kept; lines set aside; the units answered."""
-    by = {u["id"]: u for u in us}
-    whole = " ".join(f"{u['text']} {u['ctx']}" for u in us) + " " + request
-    kept: list[tuple[str, str]] = []
-    aside: list[str] = []
-    seen: set[str] = set()
-    for ln in text.splitlines():
-        r = REC.match(ln)
-        if not r:
-            if ln.strip():
-                aside.append(ln)
-            continue
-        uid = r[1] if r[1] in by else ""  # a drifted unit number: the line is checked against every unit
-        seen.add(uid)
-        if r[2] != "REQ" or not r[3].strip():
-            continue
-        if FAULT.search(r[3]):
-            aside.append(ln)
-            continue
-        if uid and any(f not in f"{by[uid]['text']} {by[uid]['ctx']} {request}" for f in FACT.findall(r[3])):
-            uid = ""  # the number is of another unit (the model's count slipped)
-        if any(f not in whole for f in FACT.findall(r[3])):
-            aside.append(ln)
-            continue
-        kept.append((uid, r[3].strip()))
-    return kept, aside, seen
-
-
-def listed(us: list[dict], kept: list[tuple[str, str]]) -> list[str]:
-    """The lines for the coder, in source order; a unit whose values its lines dropped follows them word for word."""
-    out: list[str] = []
-    said = " ".join(x for _, x in kept)
-    for u in us:
-        out += [x for i, x in kept if i == u["id"]]
-        if u["kind"] != "request" and any(v not in said for v in LITERAL.findall(u["text"])):  # unit numbers slip
-            out.append("In the source's words: " + u["text"])
-    out += [x for i, x in kept if not i]
-    return list(dict.fromkeys(out))
+    return ledger_units.units(t["prompt"], t["files"].items())
 
 
 def shipped(task: Mapping[str, Any]) -> str:

@@ -247,6 +247,14 @@ struct Mapped {
     int reordered = 0;  // N5 G629: user messages whose tool results were put in call order (result_order)
     int cut_notes = 0;  // --truncated-call note: the notes this mapping wrote (one per answered cut reply)
     Cut cut = Cut::raw;  // --truncated-call: this request's reply mode (set by the server: the flag and its bound)
+    // --end-gate on (native/end_gate.h; set by the server, a function of the history): the blocks this request may
+    // feed, without the call opening ("" none), and their picks (the metric's label). gate_prefix: the request after a
+    // spare, whose answer starts with gate_repeat; otherwise gate_repeat arms the spare of an answer the guard would end
+    std::string gate_stop, gate_repeat;
+    const char* gate_stop_pick = "";
+    const char* gate_repeat_pick = "";
+    bool gate_prefix = false;
+    int gate_open_rows = 0;  // the turn's rows open or stale and not named by a block (the open-at-end counter)
 
     std::string messages_json() const {  // the messages array's members (the server's chat context form)
         std::string o;
@@ -737,8 +745,10 @@ inline std::string reply_message_json(const std::vector<Block>& blocks, bool rea
 // N5 G735 (followup, --edit-evidence followup): also when a call of a `tools` tool failed (its one result is an error)
 // and a call of a later assistant message, of a tool outside `tools` and `readonly`, succeeded by the same test: the
 // file was changed another way (T0, results/n37/g735_t0: 25 of 30 such runs pass, against 12 of 58 with neither).
-inline bool edited(const cj::Value& b, const std::set<std::string>& tools, const std::set<std::string>& readonly = {},
-                   bool followup = false) {
+// last_edit (the end gate, native/end_gate.h): the same rule, from message `from` on, as the index of the assistant
+// message that holds the last such call (-1: none); edited() is last_edit() >= 0 over the whole conversation.
+inline long last_edit(const cj::Value& b, const std::set<std::string>& tools, const std::set<std::string>& readonly = {},
+                      bool followup = false, size_t from = 0) {
     const cj::Value& ms = b["messages"];
     // 1: the call (its id unique in its message) has exactly one result before the next assistant message and it is
     // no error; 0: exactly one and it is an error; -1: anything else.
@@ -759,7 +769,8 @@ inline bool edited(const cj::Value& b, const std::set<std::string>& tools, const
         return results == 1 ? ok : -1;
     };
     bool failed = false;  // an edit tool's call failed in an earlier assistant message (followup only)
-    for (size_t i = 0; i < ms.arr.size(); ++i) {
+    long last = -1;
+    for (size_t i = from; i < ms.arr.size(); ++i) {
         const cj::Value& x = ms.arr[i];
         if (x["role"].str != "assistant" || x["content"].kind != cj::Value::Arr) continue;
         bool failed_here = false;
@@ -768,15 +779,19 @@ inline bool edited(const cj::Value& b, const std::set<std::string>& tools, const
             const std::string& name = call["name"].str;
             if (tools.count(name)) {
                 const int r = result(i, call);
-                if (r == 1) return true;
+                if (r == 1) last = (long)i;
                 failed_here |= r == 0;
             } else if (followup && failed && !readonly.count(name) && result(i, call) == 1) {
-                return true;
+                last = (long)i;
             }
         }
         failed |= failed_here;
     }
-    return false;
+    return last;
+}
+inline bool edited(const cj::Value& b, const std::set<std::string>& tools, const std::set<std::string>& readonly = {},
+                   bool followup = false) {
+    return last_edit(b, tools, readonly, followup) >= 0;
 }
 
 // N5 G532 (--repeat-turn, Codex P0 on the breaker): the request's last assistant message as the template context holds

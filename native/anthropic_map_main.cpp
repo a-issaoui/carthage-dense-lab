@@ -28,6 +28,19 @@
 //                                                 drop_tail: the text loses its last bytes, a stream cut mid-character)
 //                                                 -> {"blocks", "stop_reason", "rejected", "invalid_deltas",
 //                                                     "events": [[kind, index, text]]}
+//     render also takes "end_gate": "on" | "off" (the server's --end-gate; optional "run_tools": [name]): on, the N1
+//     fact notes (am::fact_notes) follow the stagnation notes, and the result gains "fact_notes": [[msg, block, text]]
+//     {"op": "end_gate", "body": B, "rows": [[id, text]], and optional "edit_tools", "readonly_tools", "run_tools",
+//      "followup", "budget", "out_max", "universal", "repeats"}   (native/end_gate.h on explicit rows: the tests and
+//                                                 the T0 replay; repeats is {r} of the N block, default 0)
+//                                                 -> {"t0", "rows": [{id, text, universal, error_word, error_name,
+//                                                     literals, status, spent, literal_runs}], "last_edit",
+//                                                     "last_edit_all", "edited", "runs_n", "runs": [{msg, block,
+//                                                     call_msg, cmd, is_error, bound}], "failing", "last_run", "fact",
+//                                                     "markers": [[trigger, n, of, row, msg]], "marker_unanswered",
+//                                                     "quoted", "failing_hash", "choice_stop", "choice_repeat",
+//                                                     "text_stop", "text_repeat", "fact_notes": [[msg, block, text]],
+//                                                     "first_marker_msg", "u_criterion", "exit_status_line"}
 #include <cstdio>
 #include <iostream>
 #include <iterator>
@@ -36,6 +49,7 @@
 #include <vector>
 
 #include "anthropic_map.h"
+#include "end_gate.h"
 #include "stagnation.h"
 
 namespace am = carthage::anthropic;
@@ -56,6 +70,118 @@ am::Cut cut_of(const cj::Value& c) {
     return v == "note" ? am::Cut::note : v == "end" ? am::Cut::end : am::Cut::raw;
 }
 
+std::string fact_list(const std::vector<am::FactNote>& facts) {
+    std::string o;
+    for (const am::FactNote& f : facts)
+        o += (o.empty() ? "[[" : ", [") + std::to_string(f.msg) + ", " + std::to_string(f.block) + ", " + am::quote(f.text) + "]";
+    return o.empty() ? "[]" : o + "]";
+}
+
+std::string strings(const std::vector<std::string>& v) {
+    std::string o;
+    for (const std::string& x : v) o += (o.empty() ? "" : ", ") + am::quote(x);
+    return "[" + o + "]";
+}
+
+std::string choice_json(const am::Choice& ch) {
+    return "{\"kind\": " + am::quote(am::pick_name(ch.kind)) + ", \"row\": " + std::to_string(ch.row) + ", \"run\": " +
+           (ch.run ? std::to_string(*ch.run) : std::string("null")) + "}";
+}
+
+// the end gate on explicit rows (native/end_gate.h): the ledger, both choices and their blocks, the N1 notes
+std::string end_gate(const cj::Value& c) {
+    am::GateCfg g;
+    const auto names = [&](const char* k, std::set<std::string>* d) {
+        if (!c.has(k)) return;
+        if (c[k].kind != cj::Value::Arr) throw std::runtime_error(std::string(k) + " must be a list of strings");
+        d->clear();
+        for (const cj::Value& n : c[k].arr) d->insert(n.s());
+    };
+    names("edit_tools", &g.edit_tools);
+    names("readonly_tools", &g.readonly_tools);
+    names("run_tools", &g.run_tools);
+    if (c.has("followup")) g.followup = c["followup"].tf();
+    if (c.has("budget")) g.budget = c["budget"].i32();
+    if (c.has("out_max")) g.out_max = (size_t)c["out_max"].i32();
+    if (g.budget < 1 || g.out_max < 200) throw std::runtime_error("budget must be at least 1 and out_max at least 200");
+    if (c.has("universal")) {
+        g.universal.clear();
+        for (const cj::Value& w : c["universal"].arr) g.universal.push_back(w.s());
+    }
+    std::vector<std::pair<int, std::string>> rows;
+    if (c.has("rows"))
+        for (const cj::Value& r : c["rows"].arr) {
+            if (r[0].i32() < 1) throw std::runtime_error("a row's id is at least 1");
+            rows.emplace_back(r[0].i32(), r[1].s());
+        }
+    const int repeats = c.has("repeats") ? c["repeats"].i32() : 0;
+    const cj::Value& b = c["body"];
+    const am::Ledger l = am::ledger(b, rows, g);
+    std::string out = "{\"t0\": " + std::to_string(l.t0) + ", \"rows\": [";
+    for (size_t k = 0; k < l.rows.size(); ++k) {
+        const am::Row& r = l.rows[k];
+        std::string lr;
+        for (size_t x : r.literal_runs) lr += (lr.empty() ? "" : ", ") + std::to_string(x);
+        out += std::string(k ? ", " : "") + "{\"id\": " + std::to_string(r.id) + ", \"text\": " + am::quote(r.text) +
+               ", \"universal\": " + strings(r.universal) + ", \"error_word\": " + (r.error_word ? "true" : "false") +
+               ", \"error_name\": " + am::quote(r.error_name) + ", \"literals\": " + strings(r.literals) +
+               ", \"status\": " + am::quote(am::status_name(r.status)) + ", \"spent\": " + (r.spent ? "true" : "false") +
+               ", \"literal_runs\": [" + lr + "]}";
+    }
+    bool edited = false;
+    long all = -1;
+    try {  // edited() and last_edit() read a body the mapping accepted
+        edited = am::edited(b, g.edit_tools, g.readonly_tools, g.followup);
+        all = am::last_edit(b, g.edit_tools, g.readonly_tools, g.followup);
+    } catch (const std::exception&) {  // a body the mapping refuses: neither is defined, reported as false and -1
+        edited = false;
+        all = -1;
+    }
+    out += "], \"last_edit\": " + std::to_string(l.last_edit) + ", \"last_edit_all\": " + std::to_string(all) +
+           ", \"edited\": " + (edited ? "true" : "false") + ", \"runs_n\": " + std::to_string(l.runs.size()) + ", \"runs\": [";
+    for (size_t k = 0; k < l.runs.size(); ++k) {
+        const am::Run& r = l.runs[k];
+        out += std::string(k ? ", " : "") + "{\"msg\": " + std::to_string(r.msg) + ", \"block\": " + std::to_string(r.block) +
+               ", \"call_msg\": " + std::to_string(r.call_msg) + ", \"cmd\": " + am::quote(r.cmd) + ", \"is_error\": " +
+               (r.is_error ? "true" : "false") + ", \"bound\": " + (r.bound ? "true" : "false") + "}";
+    }
+    out += "], \"failing\": " + (l.failing ? std::to_string(*l.failing) : std::string("null")) + ", \"last_run\": " +
+           (l.last_run ? std::to_string(*l.last_run) : std::string("null")) + ", \"fact\": " +
+           (l.fact ? "{\"token\": " + am::quote(l.fact->token) + ", \"path\": " + am::quote(l.fact->path) + "}"
+                   : std::string("null")) +
+           ", \"markers\": [";
+    for (size_t k = 0; k < l.markers.size(); ++k) {
+        const am::Marker& m = l.markers[k];
+        out += std::string(k ? ", [" : "[") + am::quote(m.t == am::Trigger::stop ? "stop" : "repeat") + ", " +
+               std::to_string(m.n) + ", " + std::to_string(m.of) + ", " + std::to_string(m.row) + ", " +
+               std::to_string(m.msg) + "]";
+    }
+    const std::vector<std::string> quoted(l.quoted.begin(), l.quoted.end());
+    const am::Choice stop = am::choose(l, am::Trigger::stop, g), repeat = am::choose(l, am::Trigger::repeat, g);
+    // u_criterion: the request after a U fire, on the bound run of the turn's last counted stop marker naming a row
+    std::string u = "null";
+    for (const am::Marker& m : l.markers) {
+        if (m.t != am::Trigger::stop || !m.row) continue;
+        for (const am::Run& r : l.runs)
+            for (const am::Row& row : l.rows)
+                if (r.bound && r.call_msg == m.msg && row.id == m.row) {
+                    const int v = am::u_criterion(row, r.cmd);
+                    u = am::quote(v < 0 ? "na" : v ? "yes" : "no");
+                }
+    }
+    am::ResultNotes notes;
+    const std::vector<am::FactNote> facts = am::fact_notes(b, g, notes);
+    return out + "], \"marker_unanswered\": " + (l.marker_unanswered ? "true" : "false") + ", \"quoted\": " +
+           strings(quoted) + ", \"failing_hash\": " +
+           (l.failing ? am::quote(am::gate::sha(am::clip(l.runs[*l.failing].out, g.out_max))) : std::string("null")) +
+           ", \"choice_stop\": " + choice_json(stop) + ", \"choice_repeat\": " + choice_json(repeat) +
+           ", \"text_stop\": " + am::quote(am::gate_text(l, stop, am::Trigger::stop, g, repeats)) +
+           ", \"text_repeat\": " + am::quote(am::gate_text(l, repeat, am::Trigger::repeat, g, repeats)) +
+           ", \"fact_notes\": " + fact_list(facts) + ", \"first_marker_msg\": " +
+           (l.markers.empty() ? std::string("-1") : std::to_string(l.markers[0].msg)) + ", \"u_criterion\": " + u +
+           ", \"exit_status_line\": " + am::quote(am::kExitStatusLine) + "}";
+}
+
 std::string render(const cj::Value& c) {
     const std::string& src = c["template"].s();
     // N5 G707: "stagnation_note" is the server's --stagnation-note, with its --edit-tools and --readonly-tools; an
@@ -67,7 +193,10 @@ std::string render(const cj::Value& c) {
     if (c.has("stagnation_cycle") && (c["stagnation_cycle"].kind != cj::Value::Str ||
                                       (c["stagnation_cycle"].str != "on" && c["stagnation_cycle"].str != "off")))
         return error(400, "invalid_case", "stagnation_cycle must be \"on\" or \"off\"");
-    for (const char* k : {"edit_tools", "readonly_tools"}) {
+    // the end gate's N1 notes (--end-gate on), after the stagnation notes as the server adds them
+    if (c.has("end_gate") && (c["end_gate"].kind != cj::Value::Str || (c["end_gate"].str != "on" && c["end_gate"].str != "off")))
+        return error(400, "invalid_case", "end_gate must be \"on\" or \"off\"");
+    for (const char* k : {"edit_tools", "readonly_tools", "run_tools"}) {
         bool ok = !c.has(k) || c[k].kind == cj::Value::Arr;
         if (ok && c.has(k))
             for (const cj::Value& n : c[k].arr) ok = ok && n.kind == cj::Value::Str;
@@ -91,7 +220,15 @@ std::string render(const cj::Value& c) {
         std::vector<am::Cycle> cyc;
         if (c.has("stagnation_cycle") && c["stagnation_cycle"].s() == "on")
             cyc = am::cycles(c["body"], names("edit_tools", {"Edit", "MultiEdit", "NotebookEdit", "Write"}));
-        const am::ResultNotes notes = am::stagnation_notes(found, cyc);
+        am::ResultNotes notes = am::stagnation_notes(found, cyc);
+        std::vector<am::FactNote> facts;
+        if (c.has("end_gate") && c["end_gate"].s() == "on") {
+            am::GateCfg g;
+            g.edit_tools = names("edit_tools", g.edit_tools);
+            g.readonly_tools = names("readonly_tools", g.readonly_tools);
+            g.run_tools = names("run_tools", g.run_tools);
+            facts = am::fact_notes(c["body"], g, notes);
+        }
         const am::Mapped m = am::map_request(c["body"], am::format_of(src), false,
                                              !c.has("tool_result_order") || c["tool_result_order"].s() == "call",
                                              cut_of(c), &notes);
@@ -112,7 +249,8 @@ std::string render(const cj::Value& c) {
                     ? ", \"stagnant\": [" + stagnant + "], \"compared\": " + std::to_string(compared) +
                           ", \"steps\": " + std::to_string(steps)
                     : "") +
-               (c.has("stagnation_cycle") ? ", \"cycles\": [" + cycles + "]" : "") + "}";
+               (c.has("stagnation_cycle") ? ", \"cycles\": [" + cycles + "]" : "") +
+               (c.has("end_gate") ? ", \"fact_notes\": " + fact_list(facts) : "") + "}";
     } catch (const am::MapError& e) {
         return error(e.status, e.type, e.what());
     } catch (const std::invalid_argument& e) {  // TemplateError: the template refused this context
@@ -238,6 +376,7 @@ int main() {
             else if (op == "parse") out += parse(c);
             else if (op == "think") out += think(c);
             else if (op == "reply") out += reply(c);
+            else if (op == "end_gate") out += end_gate(c);
             else throw std::runtime_error("unknown op " + op);
         }
         out += "]\n";

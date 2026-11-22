@@ -1,0 +1,3132 @@
+{
+ "base": {
+  "listed": [
+   "to_base: convert integer n to string in given base (2 <= base <= 36) using digits 0-9 and a-z.",
+   "to_base: negative n has leading '-'.",
+   "to_base: to_base(255, 16) == \"ff\".",
+   "to_base: to_base(-5, 2) == \"-101\".",
+   "to_base: to_base(0, 7) == \"0\".",
+   "to_base: raises ValueError when base is out of range.",
+   "from_base: inverse of to_base.",
+   "from_base: accepts upper-case letters.",
+   "from_base: from_base(\"FF\", 16) == 255.",
+   "from_base: raises ValueError when base is out of range.",
+   "from_base: raises ValueError for invalid strings (empty, '-', \"12\" in base 2, \"+1\", \"1_0\", \" 1\", \"0x1f\").",
+   "In the source's words: Raises ValueError when the base is out of range and for any string that is not an optional '-' followed by one or more digits of that base (\"\", \"-\", \"12\" in base 2, \"+1\", \"1_0\", \" 1\", \"0x1f\")."
+  ],
+  "prompt_sha256": "e80f46c631e5452e58f12f2272b8eb6e0955ab34d938710703a619511f5aa618",
+  "records": [
+   [
+    [
+     [
+      "U2",
+      "to_base: convert integer n to string in given base (2 <= base <= 36) using digits 0-9 and a-z."
+     ],
+     [
+      "U2",
+      "to_base: negative n has leading '-'."
+     ],
+     [
+      "U2",
+      "to_base: to_base(255, 16) == \"ff\"."
+     ],
+     [
+      "U2",
+      "to_base: to_base(-5, 2) == \"-101\"."
+     ],
+     [
+      "U2",
+      "to_base: to_base(0, 7) == \"0\"."
+     ],
+     [
+      "U3",
+      "to_base: raises ValueError when base is out of range."
+     ],
+     [
+      "U4",
+      "from_base: inverse of to_base."
+     ],
+     [
+      "U4",
+      "from_base: accepts upper-case letters."
+     ],
+     [
+      "U4",
+      "from_base: from_base(\"FF\", 16) == 255."
+     ],
+     [
+      "U5",
+      "from_base: raises ValueError when base is out of range."
+     ],
+     [
+      "U5",
+      "from_base: raises ValueError for invalid strings (empty, '-', \"12\" in base 2, \"+1\", \"1_0\", \" 1\", \"0x1f\")."
+     ]
+    ],
+    [
+     "UNIT U1 REQ to_base: implement as described in docstring."
+    ],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Implement to_base() and from_base() in base.py as their docstrings describe.\n[base.py] def to_base(n, base):\nU2: The integer n written in the given base (2 <= base <= 36) with the digits 0-9 then a-z; a negative n has a leading '-'. to_base(255, 16) == \"ff\"; to_base(-5, 2) == \"-101\"; to_base(0, 7) == \"0\".\nU3: Raises ValueError when the base is out of range.\n[base.py] def from_base(s, base):\nU4: The inverse of to_base; upper-case letters are accepted too: from_base(\"FF\", 16) == 255.\nU5: Raises ValueError when the base is out of range and for any string that is not an optional '-' followed by one or more digits of that base (\"\", \"-\", \"12\" in base 2, \"+1\", \"1_0\", \" 1\", \"0x1f\").",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Implement to_base() and from_base() in base.py as their docstrings describe."
+   },
+   {
+    "ctx": "def to_base(n, base):",
+    "id": "U2",
+    "kind": "base.py",
+    "text": "The integer n written in the given base (2 <= base <= 36) with the digits 0-9 then a-z; a negative n has a leading '-'. to_base(255, 16) == \"ff\"; to_base(-5, 2) == \"-101\"; to_base(0, 7) == \"0\"."
+   },
+   {
+    "ctx": "def to_base(n, base):",
+    "id": "U3",
+    "kind": "base.py",
+    "text": "Raises ValueError when the base is out of range."
+   },
+   {
+    "ctx": "def from_base(s, base):",
+    "id": "U4",
+    "kind": "base.py",
+    "text": "The inverse of to_base; upper-case letters are accepted too: from_base(\"FF\", 16) == 255."
+   },
+   {
+    "ctx": "def from_base(s, base):",
+    "id": "U5",
+    "kind": "base.py",
+    "text": "Raises ValueError when the base is out of range and for any string that is not an optional '-' followed by one or more digits of that base (\"\", \"-\", \"12\" in base 2, \"+1\", \"1_0\", \" 1\", \"0x1f\")."
+   }
+  ]
+ },
+ "binsearch": {
+  "listed": [
+   "find_first: must find a value that is present in the list.",
+   "find_first: with repeated values, must return the first occurrence.",
+   "find_first: returns the index of the first occurrence of x in sorted list xs.",
+   "find_first: returns -1 when x is not in xs."
+  ],
+  "prompt_sha256": "848dcd5a439256facc283547c3892ce625a939f2921d080cd00203a52af5022a",
+  "records": [
+   [
+    [
+     [
+      "U1",
+      "find_first: must find a value that is present in the list."
+     ],
+     [
+      "U1",
+      "find_first: with repeated values, must return the first occurrence."
+     ],
+     [
+      "U3",
+      "find_first: returns the index of the first occurrence of x in sorted list xs."
+     ],
+     [
+      "U3",
+      "find_first: returns -1 when x is not in xs."
+     ]
+    ],
+    [],
+    [
+     "U1",
+     "U3"
+    ]
+   ],
+   [
+    [],
+    [],
+    [
+     "U2"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: find_first() in search.py sometimes misses a value that is in the list, and with repeated values it does not always return the first one.\nU2: Fix it.\n[search.py] def find_first(xs, x):\nU3: The index of the first occurrence of x in the sorted list xs, or -1 when x is not in it.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "find_first() in search.py sometimes misses a value that is in the list, and with repeated values it does not always return the first one."
+   },
+   {
+    "ctx": "",
+    "id": "U2",
+    "kind": "request",
+    "text": "Fix it."
+   },
+   {
+    "ctx": "def find_first(xs, x):",
+    "id": "U3",
+    "kind": "search.py",
+    "text": "The index of the first occurrence of x in the sorted list xs, or -1 when x is not in it."
+   }
+  ]
+ },
+ "config": {
+  "listed": [
+   "parse_config: implement function as described.",
+   "parse_config: parse key=value lines into a dict.",
+   "In the source's words: Parse `key = value` lines into a dict.",
+   "parse_config: ignore blank lines.",
+   "parse_config: ignore comment lines starting with '#'.",
+   "parse_config: strip whitespace from keys and values.",
+   "parse_config: only first '=' splits key from value.",
+   "parse_config: values of optional '-' and digits become int.",
+   "In the source's words: Any other line (no '=', or an empty key) raises ValueError whose message contains 'line N', N being the 1-based line number.",
+   "parse_config: 'true'/'false' (any case) become booleans.",
+   "parse_config: anything else stays as string.",
+   "parse_config: empty string is allowed as value.",
+   "parse_config: duplicate keys keep last value.",
+   "parse_config: lines without '=' raise ValueError with line number.",
+   "parse_config: lines with empty key raise ValueError with line number."
+  ],
+  "prompt_sha256": "63c479aa22fac877d09164aaff2d177f9c3b235dee0dbba6a03b460fcbb6bc60",
+  "records": [
+   [
+    [
+     [
+      "U1",
+      "parse_config: implement function as described."
+     ],
+     [
+      "U2",
+      "parse_config: parse key=value lines into a dict."
+     ],
+     [
+      "U3",
+      "parse_config: ignore blank lines."
+     ],
+     [
+      "U4",
+      "parse_config: ignore comment lines starting with '#'."
+     ],
+     [
+      "U5",
+      "parse_config: strip whitespace from keys and values."
+     ],
+     [
+      "U6",
+      "parse_config: only first '=' splits key from value."
+     ],
+     [
+      "U7",
+      "parse_config: values of optional '-' and digits become int."
+     ],
+     [
+      "",
+      "parse_config: 'true'/'false' (any case) become booleans."
+     ],
+     [
+      "",
+      "parse_config: anything else stays as string."
+     ],
+     [
+      "",
+      "parse_config: empty string is allowed as value."
+     ],
+     [
+      "",
+      "parse_config: duplicate keys keep last value."
+     ],
+     [
+      "",
+      "parse_config: lines without '=' raise ValueError with line number."
+     ],
+     [
+      "",
+      "parse_config: lines with empty key raise ValueError with line number."
+     ]
+    ],
+    [],
+    [
+     "",
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6",
+     "U7"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Implement parse_config() in config.py as its docstring describes.\n[config.py] def parse_config(text):\nU2: Parse `key = value` lines into a dict.\nU3: Blank lines and lines whose first non-blank character is '#' are ignored.\nU4: Keys and values are stripped of surrounding whitespace; a value may contain '=' (only the first one splits).\nU5: A value made of an optional '-' and digits becomes an int; 'true' / 'false' (any case) become booleans; anything else stays a string (the empty string is allowed).\nU6: A key given twice keeps its last value.\nU7: Any other line (no '=', or an empty key) raises ValueError whose message contains 'line N', N being the 1-based line number.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Implement parse_config() in config.py as its docstring describes."
+   },
+   {
+    "ctx": "def parse_config(text):",
+    "id": "U2",
+    "kind": "config.py",
+    "text": "Parse `key = value` lines into a dict."
+   },
+   {
+    "ctx": "def parse_config(text):",
+    "id": "U3",
+    "kind": "config.py",
+    "text": "Blank lines and lines whose first non-blank character is '#' are ignored."
+   },
+   {
+    "ctx": "def parse_config(text):",
+    "id": "U4",
+    "kind": "config.py",
+    "text": "Keys and values are stripped of surrounding whitespace; a value may contain '=' (only the first one splits)."
+   },
+   {
+    "ctx": "def parse_config(text):",
+    "id": "U5",
+    "kind": "config.py",
+    "text": "A value made of an optional '-' and digits becomes an int; 'true' / 'false' (any case) become booleans; anything else stays a string (the empty string is allowed)."
+   },
+   {
+    "ctx": "def parse_config(text):",
+    "id": "U6",
+    "kind": "config.py",
+    "text": "A key given twice keeps its last value."
+   },
+   {
+    "ctx": "def parse_config(text):",
+    "id": "U7",
+    "kind": "config.py",
+    "text": "Any other line (no '=', or an empty key) raises ValueError whose message contains 'line N', N being the 1-based line number."
+   }
+  ]
+ },
+ "csvreport": {
+  "listed": [
+   "report: usage is python3 report.py FILE.csv.",
+   "report: input FILE.csv has header name,amount with one row per payment.",
+   "In the source's words: FILE.csv has a header line `name,amount` and one row per payment (amount is an integer, possibly negative).",
+   "report: amount is an integer, possibly negative.",
+   "report: print one line per name sorted by name.",
+   "report: each line contains the name, a space, and the sum of its amounts.",
+   "report: nothing else is printed.",
+   "report: with no argument or a missing file, print a message to stderr and exit with status 2.",
+   "In the source's words: name,amount bob,5 alice,10 bob,-2"
+  ],
+  "prompt_sha256": "9bcb6de20d4e65ff53e25f3cb2a091f070039d9e7951623c1d46ccc5fa68341e",
+  "records": [
+   [
+    [
+     [
+      "U2",
+      "report: usage is python3 report.py FILE.csv."
+     ],
+     [
+      "U3",
+      "report: input FILE.csv has header name,amount with one row per payment."
+     ],
+     [
+      "U4",
+      "report: amount is an integer, possibly negative."
+     ],
+     [
+      "U5",
+      "report: print one line per name sorted by name."
+     ],
+     [
+      "U6",
+      "report: each line contains the name, a space, and the sum of its amounts."
+     ],
+     [
+      "U7",
+      "report: nothing else is printed."
+     ],
+     [
+      "U8",
+      "report: with no argument or a missing file, print a message to stderr and exit with status 2."
+     ]
+    ],
+    [
+     "UNIT U1 REQ report: module must implement behavior described in its docstring."
+    ],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6",
+     "U7",
+     "U8"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Finish report.py: it must do what its module docstring says. sample.csv is an example input.\n[report.py] import sys\nU2: Usage: python3 report.py FILE.csv\nU3: FILE.csv has a header line `name,amount` and one row per payment (amount is an integer, possibly negative).\nU4: Print one line per name, sorted by name: the name, one space, the sum of its amounts.\nU5: Nothing else is printed.\nU6: With no argument or a missing file, print a message to stderr and exit with status 2.\n[report.py] def main(argv):\nU7: TODO\n[sample.csv]\nU8: name,amount bob,5 alice,10 bob,-2",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Finish report.py: it must do what its module docstring says. sample.csv is an example input."
+   },
+   {
+    "ctx": "import sys",
+    "id": "U2",
+    "kind": "report.py",
+    "text": "Usage: python3 report.py FILE.csv"
+   },
+   {
+    "ctx": "import sys",
+    "id": "U3",
+    "kind": "report.py",
+    "text": "FILE.csv has a header line `name,amount` and one row per payment (amount is an integer, possibly negative)."
+   },
+   {
+    "ctx": "import sys",
+    "id": "U4",
+    "kind": "report.py",
+    "text": "Print one line per name, sorted by name: the name, one space, the sum of its amounts."
+   },
+   {
+    "ctx": "import sys",
+    "id": "U5",
+    "kind": "report.py",
+    "text": "Nothing else is printed."
+   },
+   {
+    "ctx": "import sys",
+    "id": "U6",
+    "kind": "report.py",
+    "text": "With no argument or a missing file, print a message to stderr and exit with status 2."
+   },
+   {
+    "ctx": "def main(argv):",
+    "id": "U7",
+    "kind": "report.py",
+    "text": "TODO"
+   },
+   {
+    "ctx": "",
+    "id": "U8",
+    "kind": "sample.csv",
+    "text": "name,amount bob,5 alice,10 bob,-2"
+   }
+  ]
+ },
+ "defaults": {
+  "listed": [
+   "add_item: items added to one basket must not appear in other baskets.",
+   "add_item: append item to basket and return the same list in place.",
+   "add_item: when no basket is provided, return a new list containing only the item.",
+   "Order: an order has its own items and notes.",
+   "Order: initialize with copies of provided items and notes.",
+   "Order: later changes to caller's list or dict must not affect the order.",
+   "Order: later changes to the order must not affect the caller's list or dict.",
+   "Order: two orders must never share any items or notes.",
+   "In the source's words: It starts with copies of the ones given: later changes to the caller's list or dict do not show in the order, nor the order's in them, and two orders never share any."
+  ],
+  "prompt_sha256": "b5957f6e25bc0f353cb0d9b8d781d7cbb30d6312decb722adb02ec3928e1e9ce",
+  "records": [
+   [
+    [
+     [
+      "U1",
+      "add_item: items added to one basket must not appear in other baskets."
+     ],
+     [
+      "U3",
+      "add_item: append item to basket and return the same list in place."
+     ],
+     [
+      "U4",
+      "add_item: when no basket is provided, return a new list containing only the item."
+     ],
+     [
+      "U5",
+      "Order: an order has its own items and notes."
+     ],
+     [
+      "U6",
+      "Order: initialize with copies of provided items and notes."
+     ],
+     [
+      "U6",
+      "Order: later changes to caller's list or dict must not affect the order."
+     ],
+     [
+      "U6",
+      "Order: later changes to the order must not affect the caller's list or dict."
+     ],
+     [
+      "U6",
+      "Order: two orders must never share any items or notes."
+     ]
+    ],
+    [],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Users report that items added to one basket or order show up in others (basket.py).\nU2: Find the cause and fix every place it occurs, so that the docstrings hold.\n[basket.py] def add_item(item, basket=[]):\nU3: Append item to basket and return it: the very list that was passed, changed in place, even when it was empty.\nU4: Without a basket, a new list holding only item is returned each time.\n[basket.py] class Order:\nU5: An order has its own items and notes.\nU6: It starts with copies of the ones given: later changes to the caller's list or dict do not show in the order, nor the order's in them, and two orders never share any.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Users report that items added to one basket or order show up in others (basket.py)."
+   },
+   {
+    "ctx": "",
+    "id": "U2",
+    "kind": "request",
+    "text": "Find the cause and fix every place it occurs, so that the docstrings hold."
+   },
+   {
+    "ctx": "def add_item(item, basket=[]):",
+    "id": "U3",
+    "kind": "basket.py",
+    "text": "Append item to basket and return it: the very list that was passed, changed in place, even when it was empty."
+   },
+   {
+    "ctx": "def add_item(item, basket=[]):",
+    "id": "U4",
+    "kind": "basket.py",
+    "text": "Without a basket, a new list holding only item is returned each time."
+   },
+   {
+    "ctx": "class Order:",
+    "id": "U5",
+    "kind": "basket.py",
+    "text": "An order has its own items and notes."
+   },
+   {
+    "ctx": "class Order:",
+    "id": "U6",
+    "kind": "basket.py",
+    "text": "It starts with copies of the ones given: later changes to the caller's list or dict do not show in the order, nor the order's in them, and two orders never share any."
+   }
+  ]
+ },
+ "duration": {
+  "listed": [
+   "parse_duration: input is one or more parts of non-negative integer followed by d, h, m, or s.",
+   "parse_duration: units must appear in order d, h, m, s.",
+   "parse_duration: each unit appears at most once.",
+   "parse_duration: d, h, m, s represent 86400, 3600, 60, 1 seconds respectively.",
+   "In the source's words: The seconds in a duration such as \"45s\", \"1h30m\" or \"1d2h3m4s\": one or more parts, each a non-negative integer followed by one of the units d, h, m, s (86400, 3600, 60, 1 seconds); the units come in that order and each at most once.",
+   "parse_duration: a part may exceed its unit value (e.g., \"90m\" equals 5400 seconds).",
+   "parse_duration: raises ValueError for empty string.",
+   "parse_duration: raises ValueError for string with only a number.",
+   "parse_duration: raises ValueError for units not in order (e.g., \"1m1h\").",
+   "parse_duration: raises ValueError for duplicate units (e.g., \"1h1h\").",
+   "parse_duration: raises ValueError for decimal values (e.g., \"1.5h\").",
+   "parse_duration: raises ValueError for leading space (e.g., \" 1h\").",
+   "parse_duration: raises ValueError for negative values (e.g., \"-1h\").",
+   "parse_duration: raises ValueError for uppercase units (e.g., \"1H\").",
+   "In the source's words: Raises ValueError for any other string (\"\", \"5\", \"1m1h\", \"1h1h\", \"1.5h\", \" 1h\", \"-1h\", \"1H\").",
+   "format_duration: input n must be non-negative whole seconds.",
+   "format_duration: output uses largest units possible with no zero parts.",
+   "format_duration: format_duration(5400) returns \"1h30m\".",
+   "format_duration: format_duration(90061) returns \"1d1h1m1s\".",
+   "format_duration: format_duration(0) returns \"0s\".",
+   "format_duration: raises ValueError when n < 0."
+  ],
+  "prompt_sha256": "3ff34487014b6933dc831ea3471dfa1fad024fdf134fd8c03cc0fe21d9fc3dd8",
+  "records": [
+   [
+    [
+     [
+      "U2",
+      "parse_duration: input is one or more parts of non-negative integer followed by d, h, m, or s."
+     ],
+     [
+      "U2",
+      "parse_duration: units must appear in order d, h, m, s."
+     ],
+     [
+      "U2",
+      "parse_duration: each unit appears at most once."
+     ],
+     [
+      "U2",
+      "parse_duration: d, h, m, s represent 86400, 3600, 60, 1 seconds respectively."
+     ],
+     [
+      "U3",
+      "parse_duration: a part may exceed its unit value (e.g., \"90m\" equals 5400 seconds)."
+     ],
+     [
+      "U4",
+      "parse_duration: raises ValueError for empty string."
+     ],
+     [
+      "U4",
+      "parse_duration: raises ValueError for string with only a number."
+     ],
+     [
+      "U4",
+      "parse_duration: raises ValueError for units not in order (e.g., \"1m1h\")."
+     ],
+     [
+      "U4",
+      "parse_duration: raises ValueError for duplicate units (e.g., \"1h1h\")."
+     ],
+     [
+      "U4",
+      "parse_duration: raises ValueError for decimal values (e.g., \"1.5h\")."
+     ],
+     [
+      "U4",
+      "parse_duration: raises ValueError for leading space (e.g., \" 1h\")."
+     ],
+     [
+      "U4",
+      "parse_duration: raises ValueError for negative values (e.g., \"-1h\")."
+     ],
+     [
+      "U4",
+      "parse_duration: raises ValueError for uppercase units (e.g., \"1H\")."
+     ],
+     [
+      "U5",
+      "format_duration: input n must be non-negative whole seconds."
+     ],
+     [
+      "U5",
+      "format_duration: output uses largest units possible with no zero parts."
+     ],
+     [
+      "U5",
+      "format_duration: format_duration(5400) returns \"1h30m\"."
+     ],
+     [
+      "U5",
+      "format_duration: format_duration(90061) returns \"1d1h1m1s\"."
+     ],
+     [
+      "U5",
+      "format_duration: format_duration(0) returns \"0s\"."
+     ],
+     [
+      "U6",
+      "format_duration: raises ValueError when n < 0."
+     ]
+    ],
+    [
+     "UNIT U1 REQ parse_duration: implement as described in docstring.",
+     "UNIT U1 REQ format_duration: implement as described in docstring."
+    ],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Implement parse_duration() and format_duration() in duration.py as their docstrings describe.\n[duration.py] def parse_duration(s):\nU2: The seconds in a duration such as \"45s\", \"1h30m\" or \"1d2h3m4s\": one or more parts, each a non-negative integer followed by one of the units d, h, m, s (86400, 3600, 60, 1 seconds); the units come in that order and each at most once.\nU3: A part may exceed its unit (\"90m\" is 5400).\nU4: Raises ValueError for any other string (\"\", \"5\", \"1m1h\", \"1h1h\", \"1.5h\", \" 1h\", \"-1h\", \"1H\").\n[duration.py] def format_duration(n):\nU5: The duration of n >= 0 whole seconds in that form with the largest units possible and no zero part: format_duration(5400) == \"1h30m\"; format_duration(90061) == \"1d1h1m1s\"; format_duration(0) == \"0s\".\nU6: Raises ValueError when n < 0.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Implement parse_duration() and format_duration() in duration.py as their docstrings describe."
+   },
+   {
+    "ctx": "def parse_duration(s):",
+    "id": "U2",
+    "kind": "duration.py",
+    "text": "The seconds in a duration such as \"45s\", \"1h30m\" or \"1d2h3m4s\": one or more parts, each a non-negative integer followed by one of the units d, h, m, s (86400, 3600, 60, 1 seconds); the units come in that order and each at most once."
+   },
+   {
+    "ctx": "def parse_duration(s):",
+    "id": "U3",
+    "kind": "duration.py",
+    "text": "A part may exceed its unit (\"90m\" is 5400)."
+   },
+   {
+    "ctx": "def parse_duration(s):",
+    "id": "U4",
+    "kind": "duration.py",
+    "text": "Raises ValueError for any other string (\"\", \"5\", \"1m1h\", \"1h1h\", \"1.5h\", \" 1h\", \"-1h\", \"1H\")."
+   },
+   {
+    "ctx": "def format_duration(n):",
+    "id": "U5",
+    "kind": "duration.py",
+    "text": "The duration of n >= 0 whole seconds in that form with the largest units possible and no zero part: format_duration(5400) == \"1h30m\"; format_duration(90061) == \"1d1h1m1s\"; format_duration(0) == \"0s\"."
+   },
+   {
+    "ctx": "def format_duration(n):",
+    "id": "U6",
+    "kind": "duration.py",
+    "text": "Raises ValueError when n < 0."
+   }
+  ]
+ },
+ "extract": {
+  "listed": [
+   "clean: lower case, without surrounding whitespace, inner runs of whitespace as one space.",
+   "same_name: two names are the same once cleaned.",
+   "initials: returns the upper-case initials of a name.",
+   "In the source's words: The upper-case initials of a name: initials(\" ada LOVELACE \") == \"AL\".",
+   "tag_set: returns the set of cleaned, non-empty tags from a comma-separated list."
+  ],
+  "prompt_sha256": "04cce3ee110df2b21802e35fbfe00662ad2df3af0fc80b0a5d29d7de8b59cc10",
+  "records": [
+   [
+    [
+     [
+      "U4",
+      "clean: lower case, without surrounding whitespace, inner runs of whitespace as one space."
+     ],
+     [
+      "U5",
+      "same_name: two names are the same once cleaned."
+     ],
+     [
+      "U6",
+      "initials: returns the upper-case initials of a name."
+     ],
+     [
+      "U7",
+      "clean: lower case, without surrounding whitespace, inner runs of whitespace as one space."
+     ],
+     [
+      "U8",
+      "tag_set: returns the set of cleaned, non-empty tags from a comma-separated list."
+     ]
+    ],
+    [],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6",
+     "U7",
+     "U8"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: names.py and tags.py each have their own copy of _clean().\nU2: Move it into a new module common.py as clean() and make both modules use that one.\nU3: Behaviour must not change and the name _clean must not remain in any .py file.\n[names.py] def _clean(s):\nU4: Lower case, without surrounding whitespace, inner runs of whitespace as one space.\n[names.py] def same_name(a, b):\nU5: Whether two names are the same once cleaned.\n[names.py] def initials(name):\nU6: The upper-case initials of a name: initials(\" ada LOVELACE \") == \"AL\".\n[tags.py] def _clean(s):\nU7: Lower case, without surrounding whitespace, inner runs of whitespace as one space.\n[tags.py] def tag_set(text):\nU8: The set of the cleaned, non-empty tags of a comma-separated list.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "names.py and tags.py each have their own copy of _clean()."
+   },
+   {
+    "ctx": "",
+    "id": "U2",
+    "kind": "request",
+    "text": "Move it into a new module common.py as clean() and make both modules use that one."
+   },
+   {
+    "ctx": "",
+    "id": "U3",
+    "kind": "request",
+    "text": "Behaviour must not change and the name _clean must not remain in any .py file."
+   },
+   {
+    "ctx": "def _clean(s):",
+    "id": "U4",
+    "kind": "names.py",
+    "text": "Lower case, without surrounding whitespace, inner runs of whitespace as one space."
+   },
+   {
+    "ctx": "def same_name(a, b):",
+    "id": "U5",
+    "kind": "names.py",
+    "text": "Whether two names are the same once cleaned."
+   },
+   {
+    "ctx": "def initials(name):",
+    "id": "U6",
+    "kind": "names.py",
+    "text": "The upper-case initials of a name: initials(\" ada LOVELACE \") == \"AL\"."
+   },
+   {
+    "ctx": "def _clean(s):",
+    "id": "U7",
+    "kind": "tags.py",
+    "text": "Lower case, without surrounding whitespace, inner runs of whitespace as one space."
+   },
+   {
+    "ctx": "def tag_set(text):",
+    "id": "U8",
+    "kind": "tags.py",
+    "text": "The set of the cleaned, non-empty tags of a comma-separated list."
+   }
+  ]
+ },
+ "flatten": {
+  "listed": [
+   "flatten: flatten nested dicts by joining nested keys with separator.",
+   "In the source's words: Flatten nested dicts: flatten({\"a\": {\"b\": 1, \"c\": {\"d\": 2}}, \"e\": 3}) == {\"a.b\": 1, \"a.c.d\": 2, \"e\": 3}.",
+   "flatten: only descend into dicts, keep lists and other values unchanged.",
+   "flatten: keep empty nested dicts as empty dict values.",
+   "flatten: raise ValueError when a key contains the separator.",
+   "flatten: do not modify the input dictionary.",
+   "unflatten: be the inverse of flatten, unflatten(flatten(x)) == x."
+  ],
+  "prompt_sha256": "754cd365b9c6456932c6edcc46fcac91a87d547bd65fa89ec326e9b85c4b95ad",
+  "records": [
+   [
+    [
+     [
+      "U2",
+      "flatten: flatten nested dicts by joining nested keys with separator."
+     ],
+     [
+      "U3",
+      "flatten: only descend into dicts, keep lists and other values unchanged."
+     ],
+     [
+      "U3",
+      "flatten: keep empty nested dicts as empty dict values."
+     ],
+     [
+      "U4",
+      "flatten: raise ValueError when a key contains the separator."
+     ],
+     [
+      "U5",
+      "flatten: do not modify the input dictionary."
+     ],
+     [
+      "U6",
+      "unflatten: be the inverse of flatten, unflatten(flatten(x)) == x."
+     ]
+    ],
+    [
+     "UNIT U1 REQ flatten: implement flatten function as described in docstring.",
+     "UNIT U1 REQ unflatten: implement unflatten function as described in docstring."
+    ],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Implement flatten() and unflatten() in flat.py as their docstrings describe.\n[flat.py] def flatten(d, sep=\".\"):\nU2: Flatten nested dicts: flatten({\"a\": {\"b\": 1, \"c\": {\"d\": 2}}, \"e\": 3}) == {\"a.b\": 1, \"a.c.d\": 2, \"e\": 3}.\nU3: Only dicts are descended into (lists and other values are kept as they are); an empty nested dict is kept as an empty dict value.\nU4: Keys are strings; a key that contains sep raises ValueError.\nU5: The input is not modified.\n[flat.py] def unflatten(d, sep=\".\"):\nU6: The inverse of flatten: unflatten(flatten(x)) == x for every x that flatten accepts.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Implement flatten() and unflatten() in flat.py as their docstrings describe."
+   },
+   {
+    "ctx": "def flatten(d, sep=\".\"):",
+    "id": "U2",
+    "kind": "flat.py",
+    "text": "Flatten nested dicts: flatten({\"a\": {\"b\": 1, \"c\": {\"d\": 2}}, \"e\": 3}) == {\"a.b\": 1, \"a.c.d\": 2, \"e\": 3}."
+   },
+   {
+    "ctx": "def flatten(d, sep=\".\"):",
+    "id": "U3",
+    "kind": "flat.py",
+    "text": "Only dicts are descended into (lists and other values are kept as they are); an empty nested dict is kept as an empty dict value."
+   },
+   {
+    "ctx": "def flatten(d, sep=\".\"):",
+    "id": "U4",
+    "kind": "flat.py",
+    "text": "Keys are strings; a key that contains sep raises ValueError."
+   },
+   {
+    "ctx": "def flatten(d, sep=\".\"):",
+    "id": "U5",
+    "kind": "flat.py",
+    "text": "The input is not modified."
+   },
+   {
+    "ctx": "def unflatten(d, sep=\".\"):",
+    "id": "U6",
+    "kind": "flat.py",
+    "text": "The inverse of flatten: unflatten(flatten(x)) == x for every x that flatten accepts."
+   }
+  ]
+ },
+ "getpath": {
+  "listed": [
+   "get_path: look up values in nested dicts and lists using dot-separated path with bracket indexes.",
+   "In the source's words: Look a value up in nested dicts and lists: get_path({\"a\": {\"b\": [10, {\"c\": 5}]}}, \"a.b[1].c\") == 5.",
+   "get_path: path consists of steps separated by '.' where each step is a dict key optionally followed by list indexes in brackets.",
+   "In the source's words: path is one or more steps separated by '.'; a step is a dict key (one or more characters other than '.', '[' and ']') followed by any number of list indexes written [N], N in decimal digits: \"a\", \"a[0][2]\".",
+   "get_path: empty path returns the data itself.",
+   "get_path: return default when key is missing, index is out of bounds, or type mismatch occurs.",
+   "get_path: raise ValueError for invalid path formats.",
+   "In the source's words: Any other path raises ValueError, whatever data is: \"a..b\", \".a\", \"a.\", \"a[\", \"a[x]\", \"a[-1]\", \"a[1]b\", \"[0]\"."
+  ],
+  "prompt_sha256": "476af3b094b81e30870cefaf6693118cd5e3e8b287c016f68e5266efa9299d37",
+  "records": [
+   [
+    [
+     [
+      "U2",
+      "get_path: look up values in nested dicts and lists using dot-separated path with bracket indexes."
+     ],
+     [
+      "U3",
+      "get_path: path consists of steps separated by '.' where each step is a dict key optionally followed by list indexes in brackets."
+     ],
+     [
+      "U4",
+      "get_path: empty path returns the data itself."
+     ],
+     [
+      "U5",
+      "get_path: return default when key is missing, index is out of bounds, or type mismatch occurs."
+     ],
+     [
+      "U6",
+      "get_path: raise ValueError for invalid path formats."
+     ]
+    ],
+    [
+     "UNIT U1 REQ get_path: implement according to docstring."
+    ],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Implement get_path() in paths.py as its docstring describes.\n[paths.py] def get_path(data, path, default=None):\nU2: Look a value up in nested dicts and lists: get_path({\"a\": {\"b\": [10, {\"c\": 5}]}}, \"a.b[1].c\") == 5.\nU3: path is one or more steps separated by '.'; a step is a dict key (one or more characters other than '.', '[' and ']') followed by any number of list indexes written [N], N in decimal digits: \"a\", \"a[0][2]\".\nU4: The empty path gives data itself.\nU5: default is returned when a key is missing, an index is past the end of its list, or a step meets a value of the wrong kind (a key on a non-dict, an index on a non-list).\nU6: Any other path raises ValueError, whatever data is: \"a..b\", \".a\", \"a.\", \"a[\", \"a[x]\", \"a[-1]\", \"a[1]b\", \"[0]\".",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Implement get_path() in paths.py as its docstring describes."
+   },
+   {
+    "ctx": "def get_path(data, path, default=None):",
+    "id": "U2",
+    "kind": "paths.py",
+    "text": "Look a value up in nested dicts and lists: get_path({\"a\": {\"b\": [10, {\"c\": 5}]}}, \"a.b[1].c\") == 5."
+   },
+   {
+    "ctx": "def get_path(data, path, default=None):",
+    "id": "U3",
+    "kind": "paths.py",
+    "text": "path is one or more steps separated by '.'; a step is a dict key (one or more characters other than '.', '[' and ']') followed by any number of list indexes written [N], N in decimal digits: \"a\", \"a[0][2]\"."
+   },
+   {
+    "ctx": "def get_path(data, path, default=None):",
+    "id": "U4",
+    "kind": "paths.py",
+    "text": "The empty path gives data itself."
+   },
+   {
+    "ctx": "def get_path(data, path, default=None):",
+    "id": "U5",
+    "kind": "paths.py",
+    "text": "default is returned when a key is missing, an index is past the end of its list, or a step meets a value of the wrong kind (a key on a non-dict, an index on a non-list)."
+   },
+   {
+    "ctx": "def get_path(data, path, default=None):",
+    "id": "U6",
+    "kind": "paths.py",
+    "text": "Any other path raises ValueError, whatever data is: \"a..b\", \".a\", \"a.\", \"a[\", \"a[x]\", \"a[-1]\", \"a[1]b\", \"[0]\"."
+   }
+  ]
+ },
+ "grep": {
+  "listed": [
+   "find: usage message is \"python3 find.py WORD FILE\".",
+   "find: prints every line of FILE containing WORD as a substring, case-insensitive.",
+   "In the source's words: Print every line of FILE that contains WORD (as a substring, letter case ignored), each as `N:LINE`, N being the 1-based number of the line in FILE.",
+   "find: nothing else is printed besides matching lines.",
+   "find: each matching line is printed as N:LINE with 1-based line number.",
+   "find: exits with status 0 when at least one line was printed.",
+   "find: exits with status 1 when no lines were printed.",
+   "find: with wrong number of arguments or unreadable file, prints message to stderr and exits with status 2."
+  ],
+  "prompt_sha256": "99762f9b83d6846ace4a5b10c4a18f907d6f228833fcdef44d6786451e7222bb",
+  "records": [
+   [
+    [
+     [
+      "U2",
+      "find: usage message is \"python3 find.py WORD FILE\"."
+     ],
+     [
+      "U3",
+      "find: prints every line of FILE containing WORD as a substring, case-insensitive."
+     ],
+     [
+      "",
+      "find: each matching line is printed as N:LINE with 1-based line number."
+     ],
+     [
+      "U5",
+      "find: nothing else is printed besides matching lines."
+     ],
+     [
+      "",
+      "find: exits with status 0 when at least one line was printed."
+     ],
+     [
+      "",
+      "find: exits with status 1 when no lines were printed."
+     ],
+     [
+      "",
+      "find: with wrong number of arguments or unreadable file, prints message to stderr and exits with status 2."
+     ]
+    ],
+    [
+     "UNIT U1 REQ find: module must implement behavior described in its docstring."
+    ],
+    [
+     "",
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6",
+     "U7"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Finish find.py: it must do what its module docstring says. notes.txt is an example input.\n[find.py] import sys\nU2: Usage: python3 find.py WORD FILE\nU3: Print every line of FILE that contains WORD (as a substring, letter case ignored), each as `N:LINE`, N being the 1-based number of the line in FILE.\nU4: Nothing else is printed.\nU5: The exit status is 0 when at least one line was printed and 1 when none was.\nU6: With any other number of arguments or a file that cannot be read, print a message to stderr and exit with status 2.\n[find.py] def main(argv):\nU7: TODO",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Finish find.py: it must do what its module docstring says. notes.txt is an example input."
+   },
+   {
+    "ctx": "import sys",
+    "id": "U2",
+    "kind": "find.py",
+    "text": "Usage: python3 find.py WORD FILE"
+   },
+   {
+    "ctx": "import sys",
+    "id": "U3",
+    "kind": "find.py",
+    "text": "Print every line of FILE that contains WORD (as a substring, letter case ignored), each as `N:LINE`, N being the 1-based number of the line in FILE."
+   },
+   {
+    "ctx": "import sys",
+    "id": "U4",
+    "kind": "find.py",
+    "text": "Nothing else is printed."
+   },
+   {
+    "ctx": "import sys",
+    "id": "U5",
+    "kind": "find.py",
+    "text": "The exit status is 0 when at least one line was printed and 1 when none was."
+   },
+   {
+    "ctx": "import sys",
+    "id": "U6",
+    "kind": "find.py",
+    "text": "With any other number of arguments or a file that cannot be read, print a message to stderr and exit with status 2."
+   },
+   {
+    "ctx": "def main(argv):",
+    "id": "U7",
+    "kind": "find.py",
+    "text": "TODO"
+   }
+  ]
+ },
+ "intervals": {
+  "listed": [
+   "merge: merges a list of closed integer intervals (a, b) with a <= b.",
+   "merge: overlapping or touching intervals are merged into one.",
+   "merge: returns a new list of tuples sorted by start.",
+   "merge: input list is not modified.",
+   "merge: raises ValueError for an interval with a > b."
+  ],
+  "prompt_sha256": "592702d4e5083e4b47bbe6c3864fb0b6b0dd03aa1784b8e5b6dcc91cc026dfa8",
+  "records": [
+   [
+    [
+     [
+      "U3",
+      "merge: merges a list of closed integer intervals (a, b) with a <= b."
+     ],
+     [
+      "U4",
+      "merge: overlapping or touching intervals are merged into one."
+     ],
+     [
+      "U5",
+      "merge: returns a new list of tuples sorted by start."
+     ],
+     [
+      "U5",
+      "merge: input list is not modified."
+     ],
+     [
+      "U6",
+      "merge: raises ValueError for an interval with a > b."
+     ]
+    ],
+    [],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: merge() in intervals.py does not do what its docstring says.\nU2: Fix it.\n[intervals.py] def merge(intervals):\nU3: Merge a list of closed integer intervals (a, b) with a <= b, given in any order.\nU4: Intervals that overlap or touch (the end of one equals the start of another) become one.\nU5: Returns a new list of tuples sorted by start; the input is not modified.\nU6: Raises ValueError for an interval with a > b.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "merge() in intervals.py does not do what its docstring says."
+   },
+   {
+    "ctx": "",
+    "id": "U2",
+    "kind": "request",
+    "text": "Fix it."
+   },
+   {
+    "ctx": "def merge(intervals):",
+    "id": "U3",
+    "kind": "intervals.py",
+    "text": "Merge a list of closed integer intervals (a, b) with a <= b, given in any order."
+   },
+   {
+    "ctx": "def merge(intervals):",
+    "id": "U4",
+    "kind": "intervals.py",
+    "text": "Intervals that overlap or touch (the end of one equals the start of another) become one."
+   },
+   {
+    "ctx": "def merge(intervals):",
+    "id": "U5",
+    "kind": "intervals.py",
+    "text": "Returns a new list of tuples sorted by start; the input is not modified."
+   },
+   {
+    "ctx": "def merge(intervals):",
+    "id": "U6",
+    "kind": "intervals.py",
+    "text": "Raises ValueError for an interval with a > b."
+   }
+  ]
+ },
+ "inventory": {
+  "listed": [
+   "Inventory: track item counts.",
+   "Inventory: remove items with zero count.",
+   "Inventory.remove: take qty of an item out.",
+   "Inventory.remove: raise KeyError for unknown item.",
+   "Inventory.remove: raise ValueError when qty is not positive.",
+   "Inventory.remove: raise ValueError when qty exceeds stock.",
+   "Inventory.remove: leave stock unchanged on error."
+  ],
+  "prompt_sha256": "6a2e49745dd3ab844b7286b057ef143acf10c63230651b5f1ac58498e3834cfd",
+  "records": [
+   [
+    [
+     [
+      "U4",
+      "Inventory: track item counts."
+     ],
+     [
+      "U5",
+      "Inventory: remove items with zero count."
+     ],
+     [
+      "U6",
+      "Inventory.remove: take qty of an item out."
+     ],
+     [
+      "U7",
+      "Inventory.remove: raise KeyError for unknown item."
+     ],
+     [
+      "U7",
+      "Inventory.remove: raise ValueError when qty is not positive."
+     ],
+     [
+      "U7",
+      "Inventory.remove: raise ValueError when qty exceeds stock."
+     ],
+     [
+      "U7",
+      "Inventory.remove: leave stock unchanged on error."
+     ]
+    ],
+    [],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6",
+     "U7"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Two tests in test_inventory.py fail.\nU2: Fix inventory.py so that the whole suite passes.\nU3: Do not edit test_inventory.py.\n[inventory.py] class Inventory:\nU4: Item counts.\nU5: An item whose count reaches zero is no longer listed.\n[inventory.py] def remove(self, name, qty=1):\nU6: Take qty of an item out.\nU7: Raises KeyError for an unknown item and ValueError when qty is not positive or more than what is in stock (the stock is then left unchanged).",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Two tests in test_inventory.py fail."
+   },
+   {
+    "ctx": "",
+    "id": "U2",
+    "kind": "request",
+    "text": "Fix inventory.py so that the whole suite passes."
+   },
+   {
+    "ctx": "",
+    "id": "U3",
+    "kind": "request",
+    "text": "Do not edit test_inventory.py."
+   },
+   {
+    "ctx": "class Inventory:",
+    "id": "U4",
+    "kind": "inventory.py",
+    "text": "Item counts."
+   },
+   {
+    "ctx": "class Inventory:",
+    "id": "U5",
+    "kind": "inventory.py",
+    "text": "An item whose count reaches zero is no longer listed."
+   },
+   {
+    "ctx": "def remove(self, name, qty=1):",
+    "id": "U6",
+    "kind": "inventory.py",
+    "text": "Take qty of an item out."
+   },
+   {
+    "ctx": "def remove(self, name, qty=1):",
+    "id": "U7",
+    "kind": "inventory.py",
+    "text": "Raises KeyError for an unknown item and ValueError when qty is not positive or more than what is in stock (the stock is then left unchanged)."
+   }
+  ]
+ },
+ "logstats": {
+  "listed": [
+   "summarize: count log lines by level.",
+   "summarize: a log line has at least three whitespace-separated fields: date, time, and level exactly DEBUG, INFO, WARNING, or ERROR; the rest is the message.",
+   "In the source's words: A log line has at least three whitespace-separated fields, a date, a time and then a level that is exactly DEBUG, INFO, WARNING or ERROR; the rest of the line is its message: \"2026-11-14 09:30:01 ERROR disk full\".",
+   "summarize: return a dict.",
+   "summarize: dict has one key per occurring level with value equal to the count of such lines; levels that never occur have no key.",
+   "summarize: dict has \"malformed\" key with value equal to the number of non-blank lines that do not match the log line format.",
+   "summarize: dict has \"first_error\" key with value equal to the message of the first ERROR line with surrounding whitespace stripped, or empty string if the first ERROR line has no message, or None if there is no ERROR line.",
+   "In the source's words: \"first_error\": the message of the first ERROR line without its surrounding whitespace (\"\" when that line has no message), or None when there is no ERROR line (always present).",
+   "summarize: handle lines that may end with a newline."
+  ],
+  "prompt_sha256": "0a9f34d1e04c623c7e399847e63d8598c7e3ce9862f4945454a525fd0b83777a",
+  "records": [
+   [
+    [
+     [
+      "U2",
+      "summarize: count log lines by level."
+     ],
+     [
+      "U3",
+      "summarize: a log line has at least three whitespace-separated fields: date, time, and level exactly DEBUG, INFO, WARNING, or ERROR; the rest is the message."
+     ],
+     [
+      "U4",
+      "summarize: return a dict."
+     ],
+     [
+      "U5",
+      "summarize: dict has one key per occurring level with value equal to the count of such lines; levels that never occur have no key."
+     ],
+     [
+      "U6",
+      "summarize: dict has \"malformed\" key with value equal to the number of non-blank lines that do not match the log line format."
+     ],
+     [
+      "U7",
+      "summarize: dict has \"first_error\" key with value equal to the message of the first ERROR line with surrounding whitespace stripped, or empty string if the first ERROR line has no message, or None if there is no ERROR line."
+     ],
+     [
+      "U8",
+      "summarize: handle lines that may end with a newline."
+     ]
+    ],
+    [
+     "UNIT U1 REQ summarize: implement function as described in docstring."
+    ],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6",
+     "U7",
+     "U8"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Implement summarize() in logs.py as its docstring describes.\n[logs.py] def summarize(lines):\nU2: Count log lines by level.\nU3: A log line has at least three whitespace-separated fields, a date, a time and then a level that is exactly DEBUG, INFO, WARNING or ERROR; the rest of the line is its message: \"2026-11-14 09:30:01 ERROR disk full\".\nU4: Returns a dict with:\nU5: one key per level that occurs, its value the number of such lines (a level that never occurs has no key);\nU6: \"malformed\": the number of other lines, not counting blank ones (always present);\nU7: \"first_error\": the message of the first ERROR line without its surrounding whitespace (\"\" when that line has no message), or None when there is no ERROR line (always present).\nU8: Lines may end with a newline.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Implement summarize() in logs.py as its docstring describes."
+   },
+   {
+    "ctx": "def summarize(lines):",
+    "id": "U2",
+    "kind": "logs.py",
+    "text": "Count log lines by level."
+   },
+   {
+    "ctx": "def summarize(lines):",
+    "id": "U3",
+    "kind": "logs.py",
+    "text": "A log line has at least three whitespace-separated fields, a date, a time and then a level that is exactly DEBUG, INFO, WARNING or ERROR; the rest of the line is its message: \"2026-11-14 09:30:01 ERROR disk full\"."
+   },
+   {
+    "ctx": "def summarize(lines):",
+    "id": "U4",
+    "kind": "logs.py",
+    "text": "Returns a dict with:"
+   },
+   {
+    "ctx": "def summarize(lines):",
+    "id": "U5",
+    "kind": "logs.py",
+    "text": "one key per level that occurs, its value the number of such lines (a level that never occurs has no key);"
+   },
+   {
+    "ctx": "def summarize(lines):",
+    "id": "U6",
+    "kind": "logs.py",
+    "text": "\"malformed\": the number of other lines, not counting blank ones (always present);"
+   },
+   {
+    "ctx": "def summarize(lines):",
+    "id": "U7",
+    "kind": "logs.py",
+    "text": "\"first_error\": the message of the first ERROR line without its surrounding whitespace (\"\" when that line has no message), or None when there is no ERROR line (always present)."
+   },
+   {
+    "ctx": "def summarize(lines):",
+    "id": "U8",
+    "kind": "logs.py",
+    "text": "Lines may end with a newline."
+   }
+  ]
+ },
+ "lru": {
+  "listed": [
+   "LRUCache: cache holds at most capacity keys, where capacity >= 1.",
+   "In the source's words: A cache of at most `capacity` keys (capacity >= 1).",
+   "LRUCache: when new key exceeds capacity, drop least recently used key.",
+   "LRUCache: both get() and put() count as a use.",
+   "get: return value of key and mark it used, or default when absent.",
+   "put: set key to value and mark it used; drop least recently used key if over capacity."
+  ],
+  "prompt_sha256": "209551ec8ec1f36493b086d25fa7ac9cbed0a4bc359d93b22a7efdf3bb4b79e9",
+  "records": [
+   [
+    [
+     [
+      "U2",
+      "LRUCache: cache holds at most capacity keys, where capacity >= 1."
+     ],
+     [
+      "U3",
+      "LRUCache: when new key exceeds capacity, drop least recently used key."
+     ],
+     [
+      "U4",
+      "LRUCache: both get() and put() count as a use."
+     ],
+     [
+      "U5",
+      "get: return value of key and mark it used, or default when absent."
+     ],
+     [
+      "U6",
+      "put: set key to value and mark it used; drop least recently used key if over capacity."
+     ]
+    ],
+    [
+     "UNIT U1 REQ LRUCache: implement class as docstrings describe."
+    ],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Implement the LRUCache class in cache.py as its docstrings describe.\n[cache.py] class LRUCache:\nU2: A cache of at most `capacity` keys (capacity >= 1).\nU3: When a new key would exceed the capacity, the least recently used key is dropped.\nU4: Both get() of a present key and put() count as a use.\n[cache.py] def get(self, key, default=None):\nU5: The value of key (and mark it used), or default when it is absent.\n[cache.py] def put(self, key, value):\nU6: Set key to value (and mark it used); drop the least recently used key if the cache is over capacity.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Implement the LRUCache class in cache.py as its docstrings describe."
+   },
+   {
+    "ctx": "class LRUCache:",
+    "id": "U2",
+    "kind": "cache.py",
+    "text": "A cache of at most `capacity` keys (capacity >= 1)."
+   },
+   {
+    "ctx": "class LRUCache:",
+    "id": "U3",
+    "kind": "cache.py",
+    "text": "When a new key would exceed the capacity, the least recently used key is dropped."
+   },
+   {
+    "ctx": "class LRUCache:",
+    "id": "U4",
+    "kind": "cache.py",
+    "text": "Both get() of a present key and put() count as a use."
+   },
+   {
+    "ctx": "def get(self, key, default=None):",
+    "id": "U5",
+    "kind": "cache.py",
+    "text": "The value of key (and mark it used), or default when it is absent."
+   },
+   {
+    "ctx": "def put(self, key, value):",
+    "id": "U6",
+    "kind": "cache.py",
+    "text": "Set key to value (and mark it used); drop the least recently used key if the cache is over capacity."
+   }
+  ]
+ },
+ "median": {
+  "listed": [
+   "median: returns the mean of the two middle values for a non-empty list with even count.",
+   "median: returns the middle value for a non-empty list with odd count.",
+   "median: raises ValueError on an empty list.",
+   "median: does not modify the input list."
+  ],
+  "prompt_sha256": "c00d68de7b8289b3585301bab557a3911174e3f2013dab8f8416bea556d58ee9",
+  "records": [
+   [
+    [
+     [
+      "U3",
+      "median: returns the mean of the two middle values for a non-empty list with even count."
+     ],
+     [
+      "U3",
+      "median: returns the middle value for a non-empty list with odd count."
+     ],
+     [
+      "U4",
+      "median: raises ValueError on an empty list."
+     ],
+     [
+      "U5",
+      "median: does not modify the input list."
+     ]
+    ],
+    [],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Users report that median() in stats.py returns wrong values for some lists.\nU2: Find the bug and fix it.\n[stats.py] def median(xs):\nU3: The median of a non-empty list of numbers (the mean of the two middle values when the count is even).\nU4: Raises ValueError on an empty list.\nU5: The input list is not modified.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Users report that median() in stats.py returns wrong values for some lists."
+   },
+   {
+    "ctx": "",
+    "id": "U2",
+    "kind": "request",
+    "text": "Find the bug and fix it."
+   },
+   {
+    "ctx": "def median(xs):",
+    "id": "U3",
+    "kind": "stats.py",
+    "text": "The median of a non-empty list of numbers (the mean of the two middle values when the count is even)."
+   },
+   {
+    "ctx": "def median(xs):",
+    "id": "U4",
+    "kind": "stats.py",
+    "text": "Raises ValueError on an empty list."
+   },
+   {
+    "ctx": "def median(xs):",
+    "id": "U5",
+    "kind": "stats.py",
+    "text": "The input list is not modified."
+   }
+  ]
+ },
+ "movefn": {
+  "listed": [
+   "parse_date: move from utils.py to dates.py and update all imports.",
+   "utils.py: must not define or import parse_date.",
+   "parse_date: behavior must not change after move.",
+   "clamp: limit x to the range lo..hi.",
+   "parse_date: return (year, month, day) for YYYY-MM-DD input.",
+   "quarter: return quarter (1 to 4) for YYYY-MM-DD input.",
+   "same_month: return whether two YYYY-MM-DD dates are in the same month of the same year.",
+   "day_of_month: return the day of a YYYY-MM-DD date, at most `last`."
+  ],
+  "prompt_sha256": "133ef521d2b13203bb30ea3f8f87eabfa64c20bee984d79e5a90810ea7578e15",
+  "records": [
+   [
+    [
+     [
+      "U1",
+      "parse_date: move from utils.py to dates.py and update all imports."
+     ],
+     [
+      "U1",
+      "utils.py: must not define or import parse_date."
+     ],
+     [
+      "U1",
+      "parse_date: behavior must not change after move."
+     ],
+     [
+      "U2",
+      "clamp: limit x to the range lo..hi."
+     ],
+     [
+      "U3",
+      "parse_date: return (year, month, day) for YYYY-MM-DD input."
+     ],
+     [
+      "U4",
+      "quarter: return quarter (1 to 4) for YYYY-MM-DD input."
+     ],
+     [
+      "U5",
+      "same_month: return whether two YYYY-MM-DD dates are in the same month of the same year."
+     ],
+     [
+      "U6",
+      "day_of_month: return the day of a YYYY-MM-DD date, at most `last`."
+     ]
+    ],
+    [],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Move the function parse_date from utils.py into a new module dates.py and update every use of it. utils.py must no longer define or import parse_date, and behaviour must not change.\n[utils.py] def clamp(x, lo, hi):\nU2: x limited to the range lo..hi.\n[utils.py] def parse_date(s):\nU3: (year, month, day) of a date written YYYY-MM-DD.\n[report.py] def quarter(s):\nU4: The quarter (1 to 4) of a date written YYYY-MM-DD.\n[schedule.py] def same_month(a, b):\nU5: Whether two dates written YYYY-MM-DD are in the same month of the same year.\n[schedule.py] def day_of_month(s, last=28):\nU6: The day of a date written YYYY-MM-DD, at most `last`.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Move the function parse_date from utils.py into a new module dates.py and update every use of it. utils.py must no longer define or import parse_date, and behaviour must not change."
+   },
+   {
+    "ctx": "def clamp(x, lo, hi):",
+    "id": "U2",
+    "kind": "utils.py",
+    "text": "x limited to the range lo..hi."
+   },
+   {
+    "ctx": "def parse_date(s):",
+    "id": "U3",
+    "kind": "utils.py",
+    "text": "(year, month, day) of a date written YYYY-MM-DD."
+   },
+   {
+    "ctx": "def quarter(s):",
+    "id": "U4",
+    "kind": "report.py",
+    "text": "The quarter (1 to 4) of a date written YYYY-MM-DD."
+   },
+   {
+    "ctx": "def same_month(a, b):",
+    "id": "U5",
+    "kind": "schedule.py",
+    "text": "Whether two dates written YYYY-MM-DD are in the same month of the same year."
+   },
+   {
+    "ctx": "def day_of_month(s, last=28):",
+    "id": "U6",
+    "kind": "schedule.py",
+    "text": "The day of a date written YYYY-MM-DD, at most `last`."
+   }
+  ]
+ },
+ "paginate": {
+  "listed": [
+   "page_count: returns 0 when total is 0.",
+   "page_count: returns pages needed for total items at per_page items per page.",
+   "In the source's words: Pages needed for `total` items at `per_page` items per page (0 when there are no items).",
+   "paginate: returns items for the specified page number.",
+   "paginate: pages are numbered from 1.",
+   "In the source's words: The items of page number `page` (pages are numbered from 1).",
+   "paginate: returns an empty list when page is past the end.",
+   "paginate: raises ValueError when page < 1.",
+   "paginate: raises ValueError when per_page < 1."
+  ],
+  "prompt_sha256": "ed747c0f6f166c8808385191dd04da41efd0c797b38070fdc42ae0ebf7cb72b2",
+  "records": [
+   [
+    [
+     [
+      "U4",
+      "page_count: returns 0 when total is 0."
+     ],
+     [
+      "U4",
+      "page_count: returns pages needed for total items at per_page items per page."
+     ],
+     [
+      "U5",
+      "paginate: returns items for the specified page number."
+     ],
+     [
+      "U5",
+      "paginate: pages are numbered from 1."
+     ],
+     [
+      "U6",
+      "paginate: returns an empty list when page is past the end."
+     ],
+     [
+      "U7",
+      "paginate: raises ValueError when page < 1."
+     ],
+     [
+      "U7",
+      "paginate: raises ValueError when per_page < 1."
+     ]
+    ],
+    [],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6",
+     "U7"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: The test suite fails (python3 -m unittest).\nU2: Fix pager.py so that it behaves as its docstrings say.\nU3: Do not edit test_pager.py.\n[pager.py] def page_count(total, per_page):\nU4: Pages needed for `total` items at `per_page` items per page (0 when there are no items).\n[pager.py] def paginate(items, page, per_page):\nU5: The items of page number `page` (pages are numbered from 1).\nU6: A page past the end is an empty list.\nU7: Raises ValueError when page < 1 or per_page < 1.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "The test suite fails (python3 -m unittest)."
+   },
+   {
+    "ctx": "",
+    "id": "U2",
+    "kind": "request",
+    "text": "Fix pager.py so that it behaves as its docstrings say."
+   },
+   {
+    "ctx": "",
+    "id": "U3",
+    "kind": "request",
+    "text": "Do not edit test_pager.py."
+   },
+   {
+    "ctx": "def page_count(total, per_page):",
+    "id": "U4",
+    "kind": "pager.py",
+    "text": "Pages needed for `total` items at `per_page` items per page (0 when there are no items)."
+   },
+   {
+    "ctx": "def paginate(items, page, per_page):",
+    "id": "U5",
+    "kind": "pager.py",
+    "text": "The items of page number `page` (pages are numbered from 1)."
+   },
+   {
+    "ctx": "def paginate(items, page, per_page):",
+    "id": "U6",
+    "kind": "pager.py",
+    "text": "A page past the end is an empty list."
+   },
+   {
+    "ctx": "def paginate(items, page, per_page):",
+    "id": "U7",
+    "kind": "pager.py",
+    "text": "Raises ValueError when page < 1 or per_page < 1."
+   }
+  ]
+ },
+ "rename": {
+  "listed": [
+   "calc_total: rename function to compute_total in pricing.py and all uses.",
+   "compute_total: return total after fractional discount and tax, rounded to cents.",
+   "invoice_lines: return one line per price and a final total line."
+  ],
+  "prompt_sha256": "44f02b1ff4a680702863b5fc979d5415fcdeb627675c014c78360465a79c19e5",
+  "records": [
+   [
+    [
+     [
+      "U1",
+      "calc_total: rename function to compute_total in pricing.py and all uses."
+     ],
+     [
+      "U3",
+      "compute_total: return total after fractional discount and tax, rounded to cents."
+     ],
+     [
+      "U4",
+      "invoice_lines: return one line per price and a final total line."
+     ]
+    ],
+    [],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Rename the function calc_total to compute_total everywhere in this project (its definition in pricing.py and every use).\nU2: Behaviour must not change and the old name must not remain in any .py file.\n[pricing.py] def calc_total(prices, discount=0.0):\nU3: The total of prices after a fractional discount, with tax, rounded to cents.\n[invoice.py] def invoice_lines(prices):\nU4: One line per price and a final total line (uses pricing.calc_total).",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Rename the function calc_total to compute_total everywhere in this project (its definition in pricing.py and every use)."
+   },
+   {
+    "ctx": "",
+    "id": "U2",
+    "kind": "request",
+    "text": "Behaviour must not change and the old name must not remain in any .py file."
+   },
+   {
+    "ctx": "def calc_total(prices, discount=0.0):",
+    "id": "U3",
+    "kind": "pricing.py",
+    "text": "The total of prices after a fractional discount, with tax, rounded to cents."
+   },
+   {
+    "ctx": "def invoice_lines(prices):",
+    "id": "U4",
+    "kind": "invoice.py",
+    "text": "One line per price and a final total line (uses pricing.calc_total)."
+   }
+  ]
+ },
+ "ringbuffer": {
+  "listed": [
+   "RingBuffer: stores the last capacity items appended.",
+   "In the source's words: The last `capacity` items appended.",
+   "RingBuffer: once full, each append drops the oldest item.",
+   "RingBuffer.__init__: raises ValueError when capacity is less than 1.",
+   "RingBuffer.__len__: returns the number of items held, at most capacity.",
+   "RingBuffer.__getitem__: item 0 is oldest; negative indices count from newest.",
+   "In the source's words: Item i counted from the oldest (0 is the oldest); a negative i counts from the newest (-1 is the newest).",
+   "RingBuffer.__getitem__: raises IndexError when there is no such item.",
+   "RingBuffer.to_list: returns a new list of items in oldest-first order."
+  ],
+  "prompt_sha256": "5e5e5c717ae7fff0f4d6e98c451abc40fd563c5a44a913fe8b7cb67249520479",
+  "records": [
+   [
+    [
+     [
+      "U2",
+      "RingBuffer: stores the last capacity items appended."
+     ],
+     [
+      "U3",
+      "RingBuffer: once full, each append drops the oldest item."
+     ],
+     [
+      "U4",
+      "RingBuffer.__init__: raises ValueError when capacity is less than 1."
+     ],
+     [
+      "U5",
+      "RingBuffer.__len__: returns the number of items held, at most capacity."
+     ],
+     [
+      "U6",
+      "RingBuffer.__getitem__: item 0 is oldest; negative indices count from newest."
+     ],
+     [
+      "U7",
+      "RingBuffer.__getitem__: raises IndexError when there is no such item."
+     ],
+     [
+      "U8",
+      "RingBuffer.to_list: returns a new list of items in oldest-first order."
+     ]
+    ],
+    [
+     "UNIT U1 REQ RingBuffer: implement class as described in docstrings."
+    ],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6",
+     "U7",
+     "U8"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Implement the RingBuffer class in ring.py as its docstrings describe.\n[ring.py] class RingBuffer:\nU2: The last `capacity` items appended.\nU3: Once it is full, each append drops the oldest item.\n[ring.py] def __init__(self, capacity):\nU4: Raises ValueError when capacity < 1.\n[ring.py] def __len__(self):\nU5: The number of items held (at most capacity).\n[ring.py] def __getitem__(self, i):\nU6: Item i counted from the oldest (0 is the oldest); a negative i counts from the newest (-1 is the newest).\nU7: Raises IndexError when there is no such item.\n[ring.py] def to_list(self):\nU8: A new list of the items, oldest first.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Implement the RingBuffer class in ring.py as its docstrings describe."
+   },
+   {
+    "ctx": "class RingBuffer:",
+    "id": "U2",
+    "kind": "ring.py",
+    "text": "The last `capacity` items appended."
+   },
+   {
+    "ctx": "class RingBuffer:",
+    "id": "U3",
+    "kind": "ring.py",
+    "text": "Once it is full, each append drops the oldest item."
+   },
+   {
+    "ctx": "def __init__(self, capacity):",
+    "id": "U4",
+    "kind": "ring.py",
+    "text": "Raises ValueError when capacity < 1."
+   },
+   {
+    "ctx": "def __len__(self):",
+    "id": "U5",
+    "kind": "ring.py",
+    "text": "The number of items held (at most capacity)."
+   },
+   {
+    "ctx": "def __getitem__(self, i):",
+    "id": "U6",
+    "kind": "ring.py",
+    "text": "Item i counted from the oldest (0 is the oldest); a negative i counts from the newest (-1 is the newest)."
+   },
+   {
+    "ctx": "def __getitem__(self, i):",
+    "id": "U7",
+    "kind": "ring.py",
+    "text": "Raises IndexError when there is no such item."
+   },
+   {
+    "ctx": "def to_list(self):",
+    "id": "U8",
+    "kind": "ring.py",
+    "text": "A new list of the items, oldest first."
+   }
+  ]
+ },
+ "rle": {
+  "listed": [
+   "encode: implement encode() per docstring.",
+   "encode: run-length encode string with length omitted when 1.",
+   "encode: encode(\"aaabccdddd\") returns \"3ab2c4d\".",
+   "encode: encode(\"\") returns \"\".",
+   "encode: raises ValueError when input contains an ASCII digit.",
+   "decode: implement decode() per docstring.",
+   "decode: decode(\"3ab2c4d\") returns \"aaabccdddd\".",
+   "decode: accepts multi-digit lengths.",
+   "decode: accepts explicit length 1.",
+   "In the source's words: The inverse of encode: decode(\"3ab2c4d\") == \"aaabccdddd\"; a length may have several digits and an explicit 1 is accepted (\"1a\" gives \"a\").",
+   "decode: raises ValueError when input ends with a digit.",
+   "decode: raises ValueError when a length is 0."
+  ],
+  "prompt_sha256": "e8b48ae54503aa27c46fb39efe1767e8ff721cbd4e743c55ca79273401ea11cf",
+  "records": [
+   [
+    [
+     [
+      "U1",
+      "encode: implement encode() per docstring."
+     ],
+     [
+      "U2",
+      "encode: run-length encode string with length omitted when 1."
+     ],
+     [
+      "U2",
+      "encode: encode(\"aaabccdddd\") returns \"3ab2c4d\"."
+     ],
+     [
+      "U2",
+      "encode: encode(\"\") returns \"\"."
+     ],
+     [
+      "U3",
+      "encode: raises ValueError when input contains an ASCII digit."
+     ],
+     [
+      "U4",
+      "decode: implement decode() per docstring."
+     ],
+     [
+      "U4",
+      "decode: decode(\"3ab2c4d\") returns \"aaabccdddd\"."
+     ],
+     [
+      "U4",
+      "decode: accepts multi-digit lengths."
+     ],
+     [
+      "U4",
+      "decode: accepts explicit length 1."
+     ],
+     [
+      "U5",
+      "decode: raises ValueError when input ends with a digit."
+     ],
+     [
+      "U5",
+      "decode: raises ValueError when a length is 0."
+     ]
+    ],
+    [],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Implement encode() and decode() in rle.py as their docstrings describe.\n[rle.py] def encode(s):\nU2: Run-length encode a string: each run of one character becomes its length followed by the character, the length left out when it is 1. encode(\"aaabccdddd\") == \"3ab2c4d\"; encode(\"\") == \"\".\nU3: Raises ValueError when s contains an ASCII digit.\n[rle.py] def decode(s):\nU4: The inverse of encode: decode(\"3ab2c4d\") == \"aaabccdddd\"; a length may have several digits and an explicit 1 is accepted (\"1a\" gives \"a\").\nU5: Raises ValueError when s ends with a digit or a length is 0.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Implement encode() and decode() in rle.py as their docstrings describe."
+   },
+   {
+    "ctx": "def encode(s):",
+    "id": "U2",
+    "kind": "rle.py",
+    "text": "Run-length encode a string: each run of one character becomes its length followed by the character, the length left out when it is 1. encode(\"aaabccdddd\") == \"3ab2c4d\"; encode(\"\") == \"\"."
+   },
+   {
+    "ctx": "def encode(s):",
+    "id": "U3",
+    "kind": "rle.py",
+    "text": "Raises ValueError when s contains an ASCII digit."
+   },
+   {
+    "ctx": "def decode(s):",
+    "id": "U4",
+    "kind": "rle.py",
+    "text": "The inverse of encode: decode(\"3ab2c4d\") == \"aaabccdddd\"; a length may have several digits and an explicit 1 is accepted (\"1a\" gives \"a\")."
+   },
+   {
+    "ctx": "def decode(s):",
+    "id": "U5",
+    "kind": "rle.py",
+    "text": "Raises ValueError when s ends with a digit or a length is 0."
+   }
+  ]
+ },
+ "roman": {
+  "listed": [
+   "from_roman: add function to roman.py.",
+   "from_roman: raise ValueError for invalid Roman numeral strings.",
+   "to_roman: convert integer 1 <= n <= 3999 to Roman numeral."
+  ],
+  "prompt_sha256": "933134b600621a983bbc54191f5da64a1cedad9328c56ac197327cea960cb8df",
+  "records": [
+   [
+    [
+     [
+      "U1",
+      "from_roman: add function to roman.py."
+     ],
+     [
+      "U2",
+      "from_roman: raise ValueError for invalid Roman numeral strings."
+     ],
+     [
+      "U3",
+      "to_roman: convert integer 1 <= n <= 3999 to Roman numeral."
+     ]
+    ],
+    [],
+    [
+     "U1",
+     "U2",
+     "U3"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Add a function from_roman(s) to roman.py: the inverse of to_roman.\nU2: It must raise ValueError for any string that to_roman never produces (for example '', 'IIII', 'VX', 'iv').\n[roman.py] def to_roman(n):\nU3: The Roman numeral of an integer 1 <= n <= 3999.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Add a function from_roman(s) to roman.py: the inverse of to_roman."
+   },
+   {
+    "ctx": "",
+    "id": "U2",
+    "kind": "request",
+    "text": "It must raise ValueError for any string that to_roman never produces (for example '', 'IIII', 'VX', 'iv')."
+   },
+   {
+    "ctx": "def to_roman(n):",
+    "id": "U3",
+    "kind": "roman.py",
+    "text": "The Roman numeral of an integer 1 <= n <= 3999."
+   }
+  ]
+ },
+ "slugify": {
+  "listed": [
+   "slugify: result is lower case.",
+   "slugify: every run of non-ASCII-letter and non-digit characters becomes one '-'.",
+   "slugify: no '-' at either end.",
+   "slugify: slugify(\"Hello, World!\") == \"hello-world\".",
+   "slugify: slugify(\"\") == \"\"."
+  ],
+  "prompt_sha256": "3e5559e5fca4197d9631e3e64c354f228b9b250e5560bd233bdaf3d46004c4ad",
+  "records": [
+   [
+    [
+     [
+      "U2",
+      "slugify: result is lower case."
+     ],
+     [
+      "U2",
+      "slugify: every run of non-ASCII-letter and non-digit characters becomes one '-'."
+     ],
+     [
+      "U2",
+      "slugify: no '-' at either end."
+     ],
+     [
+      "U2",
+      "slugify: slugify(\"Hello, World!\") == \"hello-world\"."
+     ],
+     [
+      "U2",
+      "slugify: slugify(\"\") == \"\"."
+     ]
+    ],
+    [
+     "UNIT U1 REQ slugify: implement as docstring describes."
+    ],
+    [
+     "U1",
+     "U2"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Implement slugify() in textutil.py as its docstring describes.\n[textutil.py] def slugify(s):\nU2: A URL slug of s: lower case; every run of characters other than ASCII letters and digits becomes one '-'; no '-' at either end. slugify(\"Hello, World!\") == \"hello-world\"; slugify(\"\") == \"\".",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Implement slugify() in textutil.py as its docstring describes."
+   },
+   {
+    "ctx": "def slugify(s):",
+    "id": "U2",
+    "kind": "textutil.py",
+    "text": "A URL slug of s: lower case; every run of characters other than ASCII letters and digits becomes one '-'; no '-' at either end. slugify(\"Hello, World!\") == \"hello-world\"; slugify(\"\") == \"\"."
+   }
+  ]
+ },
+ "table": {
+  "listed": [
+   "format_table: returns list of text lines.",
+   "In the source's words: Format a table as a list of text lines. rows is a list of rows, each a list of strings; rows[0] is the header.",
+   "format_table: rows is list of rows, each list of strings; first row is header.",
+   "format_table: cells padded to widest cell in column.",
+   "format_table: cells in row joined by ' | '.",
+   "format_table: column right-aligned when all non-header cells are integers.",
+   "format_table: integer defined as digits with optional leading '-'.",
+   "format_table: non-integer columns are left-aligned.",
+   "In the source's words: format_table([[\"name\", \"qty\"], [\"bolt\", \"5\"], [\"washer\", \"120\"]]) == [\"name | qty\", \"-------+----\", \"bolt | 5\", \"washer | 120\"]",
+   "format_table: header aligned like its column.",
+   "format_table: second line is rule of '-' joined by '-+-'.",
+   "format_table: empty rows returns [].",
+   "format_table: rows of different lengths raise ValueError.",
+   "format_table: example produces specified output."
+  ],
+  "prompt_sha256": "a28c40e939f7cfdb470775eae0d7d899014b716a522b0dfd81f84477bed2999c",
+  "records": [
+   [
+    [
+     [
+      "U2",
+      "format_table: returns list of text lines."
+     ],
+     [
+      "U3",
+      "format_table: rows is list of rows, each list of strings; first row is header."
+     ],
+     [
+      "U4",
+      "format_table: cells padded to widest cell in column."
+     ],
+     [
+      "U5",
+      "format_table: cells in row joined by ' | '."
+     ],
+     [
+      "U6",
+      "format_table: column right-aligned when all non-header cells are integers."
+     ],
+     [
+      "U7",
+      "format_table: integer defined as digits with optional leading '-'."
+     ],
+     [
+      "U8",
+      "format_table: non-integer columns are left-aligned."
+     ],
+     [
+      "",
+      "format_table: header aligned like its column."
+     ],
+     [
+      "",
+      "format_table: second line is rule of '-' joined by '-+-'."
+     ],
+     [
+      "",
+      "format_table: empty rows returns []."
+     ],
+     [
+      "",
+      "format_table: rows of different lengths raise ValueError."
+     ],
+     [
+      "",
+      "format_table: example produces specified output."
+     ]
+    ],
+    [
+     "UNIT U1 REQ format_table: implement as docstring describes."
+    ],
+    [
+     "",
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6",
+     "U7",
+     "U8"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Implement format_table() in table.py as its docstring describes.\n[table.py] def format_table(rows):\nU2: Format a table as a list of text lines. rows is a list of rows, each a list of strings; rows[0] is the header.\nU3: Every cell is padded with spaces to the width of the widest cell of its column, and the cells of a row are joined by ' | '.\nU4: A column is right-aligned when every cell below its header is an integer (digits with an optional leading '-'); any other column is left-aligned.\nU5: Headers are aligned like their column.\nU6: The second line is a rule: for each column as many '-' as its width, joined by '-+-'.\nU7: No rows at all gives []; rows of different lengths raise ValueError.\nU8: format_table([[\"name\", \"qty\"], [\"bolt\", \"5\"], [\"washer\", \"120\"]]) == [\"name | qty\", \"-------+----\", \"bolt | 5\", \"washer | 120\"]",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Implement format_table() in table.py as its docstring describes."
+   },
+   {
+    "ctx": "def format_table(rows):",
+    "id": "U2",
+    "kind": "table.py",
+    "text": "Format a table as a list of text lines. rows is a list of rows, each a list of strings; rows[0] is the header."
+   },
+   {
+    "ctx": "def format_table(rows):",
+    "id": "U3",
+    "kind": "table.py",
+    "text": "Every cell is padded with spaces to the width of the widest cell of its column, and the cells of a row are joined by ' | '."
+   },
+   {
+    "ctx": "def format_table(rows):",
+    "id": "U4",
+    "kind": "table.py",
+    "text": "A column is right-aligned when every cell below its header is an integer (digits with an optional leading '-'); any other column is left-aligned."
+   },
+   {
+    "ctx": "def format_table(rows):",
+    "id": "U5",
+    "kind": "table.py",
+    "text": "Headers are aligned like their column."
+   },
+   {
+    "ctx": "def format_table(rows):",
+    "id": "U6",
+    "kind": "table.py",
+    "text": "The second line is a rule: for each column as many '-' as its width, joined by '-+-'."
+   },
+   {
+    "ctx": "def format_table(rows):",
+    "id": "U7",
+    "kind": "table.py",
+    "text": "No rows at all gives []; rows of different lengths raise ValueError."
+   },
+   {
+    "ctx": "def format_table(rows):",
+    "id": "U8",
+    "kind": "table.py",
+    "text": "format_table([[\"name\", \"qty\"], [\"bolt\", \"5\"], [\"washer\", \"120\"]]) == [\"name | qty\", \"-------+----\", \"bolt | 5\", \"washer | 120\"]"
+   }
+  ]
+ },
+ "template": {
+  "listed": [
+   "render: replace every {name} with str(values[name]), where name is one or more ASCII letters, digits, or underscores.",
+   "render: '{{' produces literal '{' and '}}' produces literal '}'.",
+   "render: render(\"{n} of {{{total}}}\", {\"n\": 1, \"total\": 3}) returns \"1 of {3}\".",
+   "render: inserted text is not scanned again.",
+   "render: raise KeyError for a name not in values.",
+   "render: raise ValueError for any '{' or '}' that is not part of a valid placeholder or literal escape.",
+   "In the source's words: Raises KeyError for a name that is not in values, and ValueError for any other '{' or '}' (\"{\", \"a}\", \"{}\", \"{a b}\", \"{a.b}\", \"{a\")."
+  ],
+  "prompt_sha256": "4eb3255cccdc5bfe8c893c6ce357ca29cafbbcb4258fcbb34025e88d03000609",
+  "records": [
+   [
+    [
+     [
+      "U2",
+      "render: replace every {name} with str(values[name]), where name is one or more ASCII letters, digits, or underscores."
+     ],
+     [
+      "U2",
+      "render: '{{' produces literal '{' and '}}' produces literal '}'."
+     ],
+     [
+      "U2",
+      "render: render(\"{n} of {{{total}}}\", {\"n\": 1, \"total\": 3}) returns \"1 of {3}\"."
+     ],
+     [
+      "U3",
+      "render: inserted text is not scanned again."
+     ],
+     [
+      "U4",
+      "render: raise KeyError for a name not in values."
+     ],
+     [
+      "U4",
+      "render: raise ValueError for any '{' or '}' that is not part of a valid placeholder or literal escape."
+     ]
+    ],
+    [
+     "UNIT U1 REQ render: implement render() as its docstring describes."
+    ],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Implement render() in template.py as its docstring describes.\n[template.py] def render(template, values):\nU2: Fill a template: every {name} becomes str(values[name]), a name being one or more ASCII letters, digits and underscores; '{{' gives a literal '{' and '}}' a literal '}'. render(\"{n} of {{{total}}}\", {\"n\": 1, \"total\": 3}) == \"1 of {3}\".\nU3: The inserted text is not scanned again.\nU4: Raises KeyError for a name that is not in values, and ValueError for any other '{' or '}' (\"{\", \"a}\", \"{}\", \"{a b}\", \"{a.b}\", \"{a\").",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Implement render() in template.py as its docstring describes."
+   },
+   {
+    "ctx": "def render(template, values):",
+    "id": "U2",
+    "kind": "template.py",
+    "text": "Fill a template: every {name} becomes str(values[name]), a name being one or more ASCII letters, digits and underscores; '{{' gives a literal '{' and '}}' a literal '}'. render(\"{n} of {{{total}}}\", {\"n\": 1, \"total\": 3}) == \"1 of {3}\"."
+   },
+   {
+    "ctx": "def render(template, values):",
+    "id": "U3",
+    "kind": "template.py",
+    "text": "The inserted text is not scanned again."
+   },
+   {
+    "ctx": "def render(template, values):",
+    "id": "U4",
+    "kind": "template.py",
+    "text": "Raises KeyError for a name that is not in values, and ValueError for any other '{' or '}' (\"{\", \"a}\", \"{}\", \"{a b}\", \"{a.b}\", \"{a\")."
+   }
+  ]
+ },
+ "undo": {
+  "listed": [
+   "Editor: text buffer supports undo and redo.",
+   "Editor: text attribute is current content, starting as empty string.",
+   "In the source's words: The attribute `text` is the current content (\"\" at first).",
+   "Editor.insert: append string s to text.",
+   "Editor.delete: remove last n characters, or all when n exceeds length.",
+   "Editor.delete: raise ValueError when n < 0, leaving editor unchanged.",
+   "Editor.undo: revert latest undone insert or delete, return True; return False and change nothing when none.",
+   "Editor.redo: reapply latest undone undo, return True; return False when none.",
+   "Editor: insert or delete discards redoable changes."
+  ],
+  "prompt_sha256": "5b77956d36db621372313fb87dfb850bbdb3bebb99140a495af1f4c9d677fab3",
+  "records": [
+   [
+    [
+     [
+      "U2",
+      "Editor: text buffer supports undo and redo."
+     ],
+     [
+      "U3",
+      "Editor: text attribute is current content, starting as empty string."
+     ],
+     [
+      "U4",
+      "Editor.insert: append string s to text."
+     ],
+     [
+      "U5",
+      "Editor.delete: remove last n characters, or all when n exceeds length."
+     ],
+     [
+      "U6",
+      "Editor.delete: raise ValueError when n < 0, leaving editor unchanged."
+     ],
+     [
+      "U7",
+      "Editor.undo: revert latest undone insert or delete, return True; return False and change nothing when none."
+     ],
+     [
+      "U8",
+      "Editor.redo: reapply latest undone undo, return True; return False when none."
+     ],
+     [
+      "U9",
+      "Editor: insert or delete discards redoable changes."
+     ]
+    ],
+    [
+     "UNIT U1 REQ Editor: implement class as docstrings describe."
+    ],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6",
+     "U7",
+     "U8",
+     "U9"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Implement the Editor class in editor.py as its docstrings describe.\n[editor.py] class Editor:\nU2: A text buffer with undo and redo.\nU3: The attribute `text` is the current content (\"\" at first).\n[editor.py] def insert(self, s):\nU4: Append s to the text.\n[editor.py] def delete(self, n):\nU5: Remove the last n characters (everything when n exceeds the length).\nU6: Raises ValueError when n < 0; the editor is then unchanged.\n[editor.py] def undo(self):\nU7: Revert the latest insert or delete that is not undone yet and return True; return False (and change nothing) when there is none.\n[editor.py] def redo(self):\nU8: Reapply the change reverted by the latest undo that is not redone yet and return True; return False when there is none.\nU9: Any insert or delete discards the changes that could be redone.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Implement the Editor class in editor.py as its docstrings describe."
+   },
+   {
+    "ctx": "class Editor:",
+    "id": "U2",
+    "kind": "editor.py",
+    "text": "A text buffer with undo and redo."
+   },
+   {
+    "ctx": "class Editor:",
+    "id": "U3",
+    "kind": "editor.py",
+    "text": "The attribute `text` is the current content (\"\" at first)."
+   },
+   {
+    "ctx": "def insert(self, s):",
+    "id": "U4",
+    "kind": "editor.py",
+    "text": "Append s to the text."
+   },
+   {
+    "ctx": "def delete(self, n):",
+    "id": "U5",
+    "kind": "editor.py",
+    "text": "Remove the last n characters (everything when n exceeds the length)."
+   },
+   {
+    "ctx": "def delete(self, n):",
+    "id": "U6",
+    "kind": "editor.py",
+    "text": "Raises ValueError when n < 0; the editor is then unchanged."
+   },
+   {
+    "ctx": "def undo(self):",
+    "id": "U7",
+    "kind": "editor.py",
+    "text": "Revert the latest insert or delete that is not undone yet and return True; return False (and change nothing) when there is none."
+   },
+   {
+    "ctx": "def redo(self):",
+    "id": "U8",
+    "kind": "editor.py",
+    "text": "Reapply the change reverted by the latest undo that is not redone yet and return True; return False when there is none."
+   },
+   {
+    "ctx": "def redo(self):",
+    "id": "U9",
+    "kind": "editor.py",
+    "text": "Any insert or delete discards the changes that could be redone."
+   }
+  ]
+ },
+ "unique": {
+  "listed": [
+   "unique: accepts optional key argument defaulting to None.",
+   "unique: key is a function of one item.",
+   "unique: two items are duplicates when their keys are equal.",
+   "unique: first duplicate is kept.",
+   "unique: without key behaves as before.",
+   "unique: returns items in first-seen order.",
+   "unique: returns items without duplicates.",
+   "unique: returns a new list."
+  ],
+  "prompt_sha256": "43ebec8e2793bd9aefd98b0ebd0c52551f58c9f59cc3f1c8c5568cba181dca16",
+  "records": [
+   [
+    [
+     [
+      "U1",
+      "unique: accepts optional key argument defaulting to None."
+     ],
+     [
+      "U1",
+      "unique: key is a function of one item."
+     ],
+     [
+      "U1",
+      "unique: two items are duplicates when their keys are equal."
+     ],
+     [
+      "U1",
+      "unique: first duplicate is kept."
+     ],
+     [
+      "U2",
+      "unique: without key behaves as before."
+     ],
+     [
+      "U3",
+      "unique: returns items in first-seen order."
+     ],
+     [
+      "U3",
+      "unique: returns items without duplicates."
+     ],
+     [
+      "U3",
+      "unique: returns a new list."
+     ]
+    ],
+    [],
+    [
+     "U1",
+     "U2",
+     "U3"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Add an optional argument key (default None) to unique() in seqs.py: a function of one item; two items are duplicates when their keys are equal, and the first of them is kept.\nU2: Without key it must behave as it does now.\n[seqs.py] def unique(items):\nU3: The items of an iterable in their first-seen order, without duplicates, as a new list.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Add an optional argument key (default None) to unique() in seqs.py: a function of one item; two items are duplicates when their keys are equal, and the first of them is kept."
+   },
+   {
+    "ctx": "",
+    "id": "U2",
+    "kind": "request",
+    "text": "Without key it must behave as it does now."
+   },
+   {
+    "ctx": "def unique(items):",
+    "id": "U3",
+    "kind": "seqs.py",
+    "text": "The items of an iterable in their first-seen order, without duplicates, as a new list."
+   }
+  ]
+ },
+ "validate": {
+  "listed": [
+   "make_user: accepts any input (no type restriction on parameter).",
+   "make_user: raises users.ValidationError on invalid input.",
+   "ValidationError: is a subclass of ValueError.",
+   "ValidationError: has attribute `field` set to the name of the offending key.",
+   "make_user: returns a user record with keys \"name\" and \"age\" only.",
+   "make_user: drops any extra keys from the input dict.",
+   "make_user: raises ValidationError with field=\"name\" when name is missing.",
+   "make_user: raises ValidationError with field=\"name\" when name is not a str.",
+   "make_user: raises ValidationError with field=\"name\" when name is empty or only whitespace.",
+   "make_user: raises ValidationError with field=\"age\" when age is missing.",
+   "make_user: raises ValidationError with field=\"age\" when age is not an int.",
+   "make_user: raises ValidationError with field=\"age\" when age is a bool.",
+   "make_user: raises ValidationError with field=\"age\" when age is outside 0..150.",
+   "make_user: checks name before age.",
+   "make_user: returns valid name and age values unchanged."
+  ],
+  "prompt_sha256": "64e704c25ccf87f36f03dcb4ba7d1fb658914a09b4aa7cdd954ce33b7de69d62",
+  "records": [
+   [
+    [
+     [
+      "U1",
+      "make_user: accepts any input (no type restriction on parameter)."
+     ],
+     [
+      "U2",
+      "make_user: raises users.ValidationError on invalid input."
+     ],
+     [
+      "U2",
+      "ValidationError: is a subclass of ValueError."
+     ],
+     [
+      "U2",
+      "ValidationError: has attribute `field` set to the name of the offending key."
+     ],
+     [
+      "U3",
+      "make_user: returns a user record with keys \"name\" and \"age\" only."
+     ],
+     [
+      "U3",
+      "make_user: drops any extra keys from the input dict."
+     ],
+     [
+      "U4",
+      "make_user: raises ValidationError with field=\"name\" when name is missing."
+     ],
+     [
+      "U4",
+      "make_user: raises ValidationError with field=\"name\" when name is not a str."
+     ],
+     [
+      "U4",
+      "make_user: raises ValidationError with field=\"name\" when name is empty or only whitespace."
+     ],
+     [
+      "U4",
+      "make_user: raises ValidationError with field=\"age\" when age is missing."
+     ],
+     [
+      "U4",
+      "make_user: raises ValidationError with field=\"age\" when age is not an int."
+     ],
+     [
+      "U4",
+      "make_user: raises ValidationError with field=\"age\" when age is a bool."
+     ],
+     [
+      "U4",
+      "make_user: raises ValidationError with field=\"age\" when age is outside 0..150."
+     ],
+     [
+      "U4",
+      "make_user: checks name before age."
+     ],
+     [
+      "U5",
+      "make_user: returns valid name and age values unchanged."
+     ]
+    ],
+    [],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: make_user() in users.py accepts anything.\nU2: Make it raise users.ValidationError, a new subclass of ValueError whose attribute `field` is the name of the offending key, as the docstring now requires.\n[users.py] def make_user(d):\nU3: A user record {\"name\": ..., \"age\": ...} from the dict d (its other keys are dropped).\nU4: Raises ValidationError with field == \"name\" when name is missing, is not a str, or is empty or only whitespace; with field == \"age\" when age is missing, is not an int (a bool does not count as an int), or is outside 0..150. name is checked before age.\nU5: Valid values are returned unchanged.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "make_user() in users.py accepts anything."
+   },
+   {
+    "ctx": "",
+    "id": "U2",
+    "kind": "request",
+    "text": "Make it raise users.ValidationError, a new subclass of ValueError whose attribute `field` is the name of the offending key, as the docstring now requires."
+   },
+   {
+    "ctx": "def make_user(d):",
+    "id": "U3",
+    "kind": "users.py",
+    "text": "A user record {\"name\": ..., \"age\": ...} from the dict d (its other keys are dropped)."
+   },
+   {
+    "ctx": "def make_user(d):",
+    "id": "U4",
+    "kind": "users.py",
+    "text": "Raises ValidationError with field == \"name\" when name is missing, is not a str, or is empty or only whitespace; with field == \"age\" when age is missing, is not an int (a bool does not count as an int), or is outside 0..150. name is checked before age."
+   },
+   {
+    "ctx": "def make_user(d):",
+    "id": "U5",
+    "kind": "users.py",
+    "text": "Valid values are returned unchanged."
+   }
+  ]
+ },
+ "version": {
+  "listed": [
+   "compare: returns -1 if a is older than b.",
+   "compare: returns 0 if a is the same as b.",
+   "compare: returns 1 if a is newer than b.",
+   "In the source's words: Compare two version strings, each one or more non-negative integers separated by dots (\"2\", \"1.10.0\"): -1, 0 or 1 as a is older than, the same as or newer than b.",
+   "compare: parts compare as numbers.",
+   "compare: missing parts count as 0.",
+   "In the source's words: Parts compare as numbers, and missing parts count as 0 (\"1.0\" is the same as \"1\").",
+   "compare: raises ValueError for empty string.",
+   "compare: raises ValueError for strings with consecutive dots.",
+   "compare: raises ValueError for strings with non-numeric parts.",
+   "compare: raises ValueError for strings with negative numbers.",
+   "compare: raises ValueError for strings ending with a dot.",
+   "In the source's words: Raises ValueError for any other string (\"\", \"1..2\", \"1.a\", \"-1\", \"1.\").",
+   "newest: returns the newest version from a non-empty list.",
+   "newest: among equally new versions, returns the first one."
+  ],
+  "prompt_sha256": "68935018129fe9e9e84456e26e135f33786702ecc9d75bc1f4922385f6347891",
+  "records": [
+   [
+    [
+     [
+      "U4",
+      "compare: returns -1 if a is older than b."
+     ],
+     [
+      "U4",
+      "compare: returns 0 if a is the same as b."
+     ],
+     [
+      "U4",
+      "compare: returns 1 if a is newer than b."
+     ],
+     [
+      "U5",
+      "compare: parts compare as numbers."
+     ],
+     [
+      "U5",
+      "compare: missing parts count as 0."
+     ],
+     [
+      "U6",
+      "compare: raises ValueError for empty string."
+     ],
+     [
+      "U6",
+      "compare: raises ValueError for strings with consecutive dots."
+     ],
+     [
+      "U6",
+      "compare: raises ValueError for strings with non-numeric parts."
+     ],
+     [
+      "U6",
+      "compare: raises ValueError for strings with negative numbers."
+     ],
+     [
+      "U6",
+      "compare: raises ValueError for strings ending with a dot."
+     ],
+     [
+      "U7",
+      "newest: returns the newest version from a non-empty list."
+     ],
+     [
+      "U7",
+      "newest: among equally new versions, returns the first one."
+     ]
+    ],
+    [],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6",
+     "U7"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: A test in test_version.py fails (python3 -m unittest).\nU2: Fix version.py so that it behaves as its docstrings say.\nU3: Do not edit test_version.py.\n[version.py] def compare(a, b):\nU4: Compare two version strings, each one or more non-negative integers separated by dots (\"2\", \"1.10.0\"): -1, 0 or 1 as a is older than, the same as or newer than b.\nU5: Parts compare as numbers, and missing parts count as 0 (\"1.0\" is the same as \"1\").\nU6: Raises ValueError for any other string (\"\", \"1..2\", \"1.a\", \"-1\", \"1.\").\n[version.py] def newest(versions):\nU7: The newest of a non-empty list of version strings; among equally new ones, the first.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "A test in test_version.py fails (python3 -m unittest)."
+   },
+   {
+    "ctx": "",
+    "id": "U2",
+    "kind": "request",
+    "text": "Fix version.py so that it behaves as its docstrings say."
+   },
+   {
+    "ctx": "",
+    "id": "U3",
+    "kind": "request",
+    "text": "Do not edit test_version.py."
+   },
+   {
+    "ctx": "def compare(a, b):",
+    "id": "U4",
+    "kind": "version.py",
+    "text": "Compare two version strings, each one or more non-negative integers separated by dots (\"2\", \"1.10.0\"): -1, 0 or 1 as a is older than, the same as or newer than b."
+   },
+   {
+    "ctx": "def compare(a, b):",
+    "id": "U5",
+    "kind": "version.py",
+    "text": "Parts compare as numbers, and missing parts count as 0 (\"1.0\" is the same as \"1\")."
+   },
+   {
+    "ctx": "def compare(a, b):",
+    "id": "U6",
+    "kind": "version.py",
+    "text": "Raises ValueError for any other string (\"\", \"1..2\", \"1.a\", \"-1\", \"1.\")."
+   },
+   {
+    "ctx": "def newest(versions):",
+    "id": "U7",
+    "kind": "version.py",
+    "text": "The newest of a non-empty list of version strings; among equally new ones, the first."
+   }
+  ]
+ },
+ "weekdays": {
+  "listed": [
+   "weekdays_between: count weekdays from start to end inclusive.",
+   "weekdays_between: weekdays are Monday through Friday.",
+   "weekdays_between: dates are strings in YYYY-MM-DD format.",
+   "weekdays_between: return 0 when end is before start.",
+   "weekdays_between: weekdays_between(\"2026-11-13\", \"2026-11-16\") equals 2.",
+   "weekdays_between: raise ValueError when start is not a valid YYYY-MM-DD date.",
+   "weekdays_between: raise ValueError when end is not a valid YYYY-MM-DD date.",
+   "In the source's words: Raises ValueError when either string is not a real date in that form (\"2026-02-30\", \"2026-13-01\", \"13/11/2026\", \"\")."
+  ],
+  "prompt_sha256": "665b837f446d1ad755ee30b45868ea2839b8c72da79063536e6ae9bb2bddce01",
+  "records": [
+   [
+    [
+     [
+      "U2",
+      "weekdays_between: count weekdays from start to end inclusive."
+     ],
+     [
+      "U2",
+      "weekdays_between: weekdays are Monday through Friday."
+     ],
+     [
+      "U2",
+      "weekdays_between: dates are strings in YYYY-MM-DD format."
+     ],
+     [
+      "U2",
+      "weekdays_between: return 0 when end is before start."
+     ],
+     [
+      "U2",
+      "weekdays_between: weekdays_between(\"2026-11-13\", \"2026-11-16\") equals 2."
+     ],
+     [
+      "U3",
+      "weekdays_between: raise ValueError when start is not a valid YYYY-MM-DD date."
+     ],
+     [
+      "U3",
+      "weekdays_between: raise ValueError when end is not a valid YYYY-MM-DD date."
+     ]
+    ],
+    [
+     "UNIT U1 REQ weekdays_between: implement according to docstring."
+    ],
+    [
+     "U1",
+     "U2",
+     "U3"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Implement weekdays_between() in days.py as its docstring describes.\n[days.py] def weekdays_between(start, end):\nU2: The number of weekdays (Monday to Friday) from the date start to the date end, both included; the dates are strings written YYYY-MM-DD. 0 when end is before start. weekdays_between(\"2026-11-13\", \"2026-11-16\") == 2 (a Friday and the Monday after it).\nU3: Raises ValueError when either string is not a real date in that form (\"2026-02-30\", \"2026-13-01\", \"13/11/2026\", \"\").",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Implement weekdays_between() in days.py as its docstring describes."
+   },
+   {
+    "ctx": "def weekdays_between(start, end):",
+    "id": "U2",
+    "kind": "days.py",
+    "text": "The number of weekdays (Monday to Friday) from the date start to the date end, both included; the dates are strings written YYYY-MM-DD. 0 when end is before start. weekdays_between(\"2026-11-13\", \"2026-11-16\") == 2 (a Friday and the Monday after it)."
+   },
+   {
+    "ctx": "def weekdays_between(start, end):",
+    "id": "U3",
+    "kind": "days.py",
+    "text": "Raises ValueError when either string is not a real date in that form (\"2026-02-30\", \"2026-13-01\", \"13/11/2026\", \"\")."
+   }
+  ]
+ },
+ "winner": {
+  "listed": [
+   "winner: behavior must match docstring.",
+   "winner: returns 'X' when X has three in a line.",
+   "winner: returns 'O' when O has three in a line.",
+   "winner: returns 'draw' when board is full and nobody has won.",
+   "winner: returns None otherwise.",
+   "In the source's words: The state of a tic-tac-toe board given as a list of 3 strings of 3 characters, each 'X', 'O' or '.': 'X' or 'O' when that player has three in a line (a row, a column or either diagonal), 'draw' when the board is full and nobody has, None otherwise.",
+   "winner: raises ValueError when board is not 3 rows of 3 characters."
+  ],
+  "prompt_sha256": "19d74eef3d57c8ddab7038d94c8ad4999e0b6de4b0b23be122652990ac9e9e0d",
+  "records": [
+   [
+    [
+     [
+      "U1",
+      "winner: behavior must match docstring."
+     ],
+     [
+      "U3",
+      "winner: returns 'X' when X has three in a line."
+     ],
+     [
+      "U3",
+      "winner: returns 'O' when O has three in a line."
+     ],
+     [
+      "U3",
+      "winner: returns 'draw' when board is full and nobody has won."
+     ],
+     [
+      "U3",
+      "winner: returns None otherwise."
+     ],
+     [
+      "U4",
+      "winner: raises ValueError when board is not 3 rows of 3 characters."
+     ]
+    ],
+    [],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: winner() in board.py does not do what its docstring says (test_board.py passes all the same).\nU2: Fix it.\n[board.py] def winner(board):\nU3: The state of a tic-tac-toe board given as a list of 3 strings of 3 characters, each 'X', 'O' or '.': 'X' or 'O' when that player has three in a line (a row, a column or either diagonal), 'draw' when the board is full and nobody has, None otherwise.\nU4: Raises ValueError when the board is not 3 rows of 3 such characters.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "winner() in board.py does not do what its docstring says (test_board.py passes all the same)."
+   },
+   {
+    "ctx": "",
+    "id": "U2",
+    "kind": "request",
+    "text": "Fix it."
+   },
+   {
+    "ctx": "def winner(board):",
+    "id": "U3",
+    "kind": "board.py",
+    "text": "The state of a tic-tac-toe board given as a list of 3 strings of 3 characters, each 'X', 'O' or '.': 'X' or 'O' when that player has three in a line (a row, a column or either diagonal), 'draw' when the board is full and nobody has, None otherwise."
+   },
+   {
+    "ctx": "def winner(board):",
+    "id": "U4",
+    "kind": "board.py",
+    "text": "Raises ValueError when the board is not 3 rows of 3 such characters."
+   }
+  ]
+ },
+ "wordfreq": {
+  "listed": [
+   "top_words: returns the n most frequent words as (word, count) pairs.",
+   "top_words: pairs are ordered most frequent first.",
+   "top_words: words with equal counts are in alphabetical order.",
+   "top_words: words are maximal runs of ASCII letters and apostrophes.",
+   "top_words: comparison is case-insensitive (lower case).",
+   "top_words: non-word characters separate words.",
+   "top_words: n <= 0 returns an empty list.",
+   "In the source's words: Words are maximal runs of ASCII letters and apostrophes, compared in lower case (\"Don't\" and \"don't\" are one word); everything else separates words. n <= 0 gives an empty list."
+  ],
+  "prompt_sha256": "81d476d1d55116bc778f16927730d16ebc70e5490c2ad84e36a081129ef4e103",
+  "records": [
+   [
+    [
+     [
+      "U3",
+      "top_words: returns the n most frequent words as (word, count) pairs."
+     ],
+     [
+      "U3",
+      "top_words: pairs are ordered most frequent first."
+     ],
+     [
+      "U3",
+      "top_words: words with equal counts are in alphabetical order."
+     ],
+     [
+      "U4",
+      "top_words: words are maximal runs of ASCII letters and apostrophes."
+     ],
+     [
+      "U4",
+      "top_words: comparison is case-insensitive (lower case)."
+     ],
+     [
+      "U4",
+      "top_words: non-word characters separate words."
+     ],
+     [
+      "U4",
+      "top_words: n <= 0 returns an empty list."
+     ]
+    ],
+    [
+     "UNIT U1 REQ top_words: case handling is incorrect.",
+     "UNIT U1 REQ top_words: punctuation handling is incorrect.",
+     "UNIT U1 REQ top_words: tie order is incorrect."
+    ],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: top_words() in wordfreq.py does not follow its docstring (case, punctuation and the order of ties are wrong).\nU2: Fix it.\n[wordfreq.py] def top_words(text, n):\nU3: The n most frequent words of text as (word, count) pairs, most frequent first; words with equal counts are in alphabetical order.\nU4: Words are maximal runs of ASCII letters and apostrophes, compared in lower case (\"Don't\" and \"don't\" are one word); everything else separates words. n <= 0 gives an empty list.",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "top_words() in wordfreq.py does not follow its docstring (case, punctuation and the order of ties are wrong)."
+   },
+   {
+    "ctx": "",
+    "id": "U2",
+    "kind": "request",
+    "text": "Fix it."
+   },
+   {
+    "ctx": "def top_words(text, n):",
+    "id": "U3",
+    "kind": "wordfreq.py",
+    "text": "The n most frequent words of text as (word, count) pairs, most frequent first; words with equal counts are in alphabetical order."
+   },
+   {
+    "ctx": "def top_words(text, n):",
+    "id": "U4",
+    "kind": "wordfreq.py",
+    "text": "Words are maximal runs of ASCII letters and apostrophes, compared in lower case (\"Don't\" and \"don't\" are one word); everything else separates words. n <= 0 gives an empty list."
+   }
+  ]
+ },
+ "wrap": {
+  "listed": [
+   "wrap: implement wrap() as described.",
+   "wrap: split text into lines of at most width characters, returned as a list of strings.",
+   "In the source's words: Split text into lines of at most `width` characters, returned as a list of strings.",
+   "wrap: words are maximal runs of non-whitespace characters; a hyphen does not end a word.",
+   "wrap: words of a line are joined by one space, and each line takes as many next words as fit.",
+   "wrap: a word longer than width is never split; it is a line of its own.",
+   "wrap: a text without any word returns [].",
+   "wrap: raises ValueError when width < 1.",
+   "wrap: wrap(\"the quick brown fox\", 10) == [\"the quick\", \"brown fox\"]."
+  ],
+  "prompt_sha256": "35d6cb24d8e4c29fe33f54b02fd7989679254952ee3f82366061b976ffda79aa",
+  "records": [
+   [
+    [
+     [
+      "U1",
+      "wrap: implement wrap() as described."
+     ],
+     [
+      "U2",
+      "wrap: split text into lines of at most width characters, returned as a list of strings."
+     ],
+     [
+      "U3",
+      "wrap: words are maximal runs of non-whitespace characters; a hyphen does not end a word."
+     ],
+     [
+      "U4",
+      "wrap: words of a line are joined by one space, and each line takes as many next words as fit."
+     ],
+     [
+      "U5",
+      "wrap: a word longer than width is never split; it is a line of its own."
+     ],
+     [
+      "U6",
+      "wrap: a text without any word returns []."
+     ],
+     [
+      "U7",
+      "wrap: raises ValueError when width < 1."
+     ],
+     [
+      "U7",
+      "wrap: wrap(\"the quick brown fox\", 10) == [\"the quick\", \"brown fox\"]."
+     ]
+    ],
+    [],
+    [
+     "U1",
+     "U2",
+     "U3",
+     "U4",
+     "U5",
+     "U6",
+     "U7"
+    ]
+   ]
+  ],
+  "shown": "[request]\nU1: Implement wrap() in wrap.py as its docstring describes.\n[wrap.py] def wrap(text, width):\nU2: Split text into lines of at most `width` characters, returned as a list of strings.\nU3: Words are the maximal runs of non-whitespace characters (a hyphen does not end a word).\nU4: The words of a line are joined by one space, and each line takes as many of the next words as fit.\nU5: A word longer than width is never split: it is a line of its own.\nU6: A text without any word gives [].\nU7: Raises ValueError when width < 1. wrap(\"the quick brown fox\", 10) == [\"the quick\", \"brown fox\"].",
+  "units": [
+   {
+    "ctx": "",
+    "id": "U1",
+    "kind": "request",
+    "text": "Implement wrap() in wrap.py as its docstring describes."
+   },
+   {
+    "ctx": "def wrap(text, width):",
+    "id": "U2",
+    "kind": "wrap.py",
+    "text": "Split text into lines of at most `width` characters, returned as a list of strings."
+   },
+   {
+    "ctx": "def wrap(text, width):",
+    "id": "U3",
+    "kind": "wrap.py",
+    "text": "Words are the maximal runs of non-whitespace characters (a hyphen does not end a word)."
+   },
+   {
+    "ctx": "def wrap(text, width):",
+    "id": "U4",
+    "kind": "wrap.py",
+    "text": "The words of a line are joined by one space, and each line takes as many of the next words as fit."
+   },
+   {
+    "ctx": "def wrap(text, width):",
+    "id": "U5",
+    "kind": "wrap.py",
+    "text": "A word longer than width is never split: it is a line of its own."
+   },
+   {
+    "ctx": "def wrap(text, width):",
+    "id": "U6",
+    "kind": "wrap.py",
+    "text": "A text without any word gives []."
+   },
+   {
+    "ctx": "def wrap(text, width):",
+    "id": "U7",
+    "kind": "wrap.py",
+    "text": "Raises ValueError when width < 1. wrap(\"the quick brown fox\", 10) == [\"the quick\", \"brown fox\"]."
+   }
+  ]
+ }
+}

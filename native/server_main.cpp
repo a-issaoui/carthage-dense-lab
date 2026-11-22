@@ -101,6 +101,23 @@
 //   covering at least --reply-repeat-bytes (256), generation stops and the reply is served as one that reached
 //   max_tokens there (finish "length"; nothing cut, closed or added); carthage_reply_repeat_stopped_total, one stderr
 //   line, "reply_repeat" in the startup line. The values are measured (research/n5/results/n37/g640_t0).
+//   --end-gate off|on (G791, native/end_gate.h; default off: the server without the gate, byte for byte): on, the
+//   server keeps a ledger of the current user turn from the request's history and feeds one marked block, then the
+//   format's call opening, when the model ends its answer after an edit (C1: a universal requirement row; none
+//   without the requirement list, stage 1b) or when the repeat guard would end the turn (C2: the answer is served
+//   whole, spared, and the next request's answer starts with the block: N with no edit, F after one). A failing
+//   output's name an edit added and no file call used gets a fact note on its result (N1). --end-gate-budget N
+//   (default 1): blocks per trigger per turn; --end-gate-out N (default 1200, at least 200): bytes of a quoted output;
+//   --run-tools A,B (default Bash): the tools whose calls are runs. Needs --pre-stop-review off and --repeat-turn end.
+//   Counters carthage_end_gate_* (written only under on); the startup line names it ("end_gate").
+//   --ledger off|server (end-gate stage 1b; default off: none): server, the current turn's requirement list is written
+//   by tools/ledger_units.py (`python3 -I`, no shell; the measured G790 extractor) and this engine's own greedy
+//   generation of its prompt, before the request's job, and attached as a note to the last tool result of each message
+//   that brought new units (the files read before the turn's first edit); its rows feed --end-gate. --ledger-timeout S
+//   (default 30) bounds one helper run, --ledger-memo N (default 256) the lists kept, --ledger-helper PATH replaces
+//   the helper. A failure serves the request without the note (carthage_ledger_list_failed_total{why}); the startup
+//   refuses when the helper's --check fails (Pygments). Counters carthage_ledger_* (only under server); the startup
+//   line names it ("ledger").
 //   --ping-s N (default 10, 1..290): /v1/messages streams write a ping after N s without an event (N5 G409)
 //   --messages-greedy: /v1/messages decodes greedily whatever temperature / top_p / top_k it asks (counted; N5 G417)
 //   --thinking on|off|request (N5 G621 c; default request: the body's `thinking` field): off / on set the chat
@@ -128,8 +145,10 @@
 #include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
+#include <spawn.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -159,6 +178,7 @@
 
 #include "anthropic_map.h"  // POST /v1/messages: the request mapping and the tool-call parser
 #include "stagnation.h"     // N5 G707: the stagnation note of a repeated call with the same result
+#include "end_gate.h"       // the end gate and its ledger (--end-gate, G791)
 #include "chat_template.h"  // tmpl::json_str / py_float (Python's float repr) for the JSON writer
 #include "json.h"
 #include "engine_internal.h"  // GRAPH_MAX_ROWS: a policy's verify pass stays inside the CUDA graphs (N5 G163)
@@ -653,6 +673,24 @@ struct Config {
     // --readonly-tools: the tools whose calls try nothing new for that rule; the default is Claude Code's, a
     // declaration per client like --edit-tools (a tool in both lists is an edit tool)
     std::set<std::string> readonly_tools = {"Read", "Glob", "Grep"};
+    // --end-gate off|on (G791, native/end_gate.h): off by default until its T0 replay and T1 rows decide. budget
+    // (--end-gate-budget) and out_max (--end-gate-out) are stated bounds (register H3): one block per trigger per turn
+    // (the gain of refinement sits at its first iteration, arXiv 2604.21950) and 1,200 bytes of a quoted output (about
+    // 400 tokens, 1.6% of a 32k window [calc]); run_tools (--run-tools) is a declaration per client, as --edit-tools
+    bool end_gate = false;
+    int end_gate_budget = 1;
+    size_t end_gate_out = 1200;
+    std::set<std::string> run_tools = {"Bash"};
+    // --ledger off|server (end-gate spec stage 1b, 2.4): server, the turn's requirement list is written by the server
+    // (tools/ledger_units.py, the measured G790 extractor, run as `python3 -I`; the extraction prompt on this engine) and
+    // attached as a note to the tool result that brought its units; its rows feed the end gate. Off by default until
+    // its T1 row decides. ledger_timeout_s (--ledger-timeout) bounds one helper run, ledger_memo (--ledger-memo) the
+    // lists kept in memory: stated bounds (register H3). ledger_helper (--ledger-helper): the helper's path, default
+    // <the binary's directory>/../tools/ledger_units.py
+    bool ledger_server = false;
+    int ledger_timeout_s = 30;
+    size_t ledger_memo = 256;
+    std::string ledger_helper;
     int warm_delay_ms = 200;  // idle time before a warm starts (a request arriving first skips it)
     size_t max_body = 1 << 20, stream_buffer = 1 << 20, max_messages = 256;
     // the /v1/messages routes: the client's own request limit (Claude Code reports 'Request too large (max 32MB)'): a
@@ -692,6 +730,16 @@ struct Metrics {
     long dup_calls = 0;  // N5 G695 a: the calls dropped as copies of the call before them
     long reply_repeat_stopped = 0;  // N5 G640
     long truncated_calls = 0;  // --truncated-call: replies the length limit ended inside a tool call (note and raw)
+    // --end-gate on (G791): the families are written only then, so the server without the gate scrapes as before
+    bool end_gate_on = false;
+    std::map<std::string, long> end_gate;  // "trigger,pick,then" -> blocks fed
+    long end_gate_spared = 0, end_gate_fact_notes = 0, end_gate_open_at_end = 0;
+    long end_gate_u[3] = {};  // u_criterion met: yes, no, na
+    // --ledger server (stage 1b): written only then, as the end gate's
+    bool ledger_on = false;
+    long ledger_lists = 0, ledger_cut = 0;
+    double ledger_seconds = 0;
+    std::map<std::string, long> ledger_failed;  // by why: spawn, timeout, exit, json, generate, empty
     void request(const std::string& path, int status) {
         static const std::set<std::string> routes = {"/v1/chat/completions", "/v1/completions", "/v1/messages",
                                                      "/v1/messages/count_tokens", "/v1/models", "/healthz", "/metrics"};
@@ -811,6 +859,55 @@ struct Metrics {
              "without one\n# TYPE carthage_pre_stop_reviews_total counter\n";
         for (int l = 0; l < 3; ++l)  // always written, 0 when off: a stable scrape schema
             o << "carthage_pre_stop_reviews_total{then=\"" << (l == 0 ? "any" : l == 1 ? "call" : "stop") << "\"} " << pre_stop[l] << ".0\n";
+        if (end_gate_on) {  // every label combination written: a stable scrape schema under on
+            o << "# HELP carthage_end_gate_total end-gate blocks fed (--end-gate on, G791): trigger stop (C1, the model "
+                 "ended its answer) or repeat (C2, at the request after a spare); pick the template; then \"call\" the "
+                 "answer holds a tool call after it, \"end\" the model ended without one, \"cut\" anything else\n"
+                 "# TYPE carthage_end_gate_total counter\n";
+            for (const char* t : {"stop", "repeat"})
+                for (const char* p : {"failed", "universal", "noedit"})
+                    for (const char* th : {"call", "end", "cut"}) {
+                        const auto it = end_gate.find(std::string(t) + "," + p + "," + th);
+                        o << "carthage_end_gate_total{trigger=\"" << t << "\",pick=\"" << p << "\",then=\"" << th << "\"} "
+                          << (it == end_gate.end() ? 0 : it->second) << ".0\n";
+                    }
+            o << "# HELP carthage_end_gate_spared_total /v1/messages answers the repeat guard would end, served whole so "
+                 "that the next answer starts with the block (--end-gate on, G791)\n"
+                 "# TYPE carthage_end_gate_spared_total counter\ncarthage_end_gate_spared_total " << end_gate_spared << ".0\n";
+            o << "# HELP carthage_end_gate_fact_notes_total name-fact notes (N1) on the last user message of a "
+                 "/v1/messages request (--end-gate on, G791); counted as carthage_stagnation_notes_total is\n"
+                 "# TYPE carthage_end_gate_fact_notes_total counter\ncarthage_end_gate_fact_notes_total "
+              << end_gate_fact_notes << ".0\n";
+            o << "# HELP carthage_end_gate_open_at_end_total requirement rows open or stale and not named by a block when "
+                 "an answer ends the turn (end_turn) under --end-gate on (G791)\n"
+                 "# TYPE carthage_end_gate_open_at_end_total counter\ncarthage_end_gate_open_at_end_total "
+              << end_gate_open_at_end << ".0\n";
+            o << "# HELP carthage_end_gate_u_criterion_total the call bound to a U block holds two of its row's literals, "
+                 "or one and its error name (yes), not (no), or the row has no literal (na); counted at the request after "
+                 "the block (--end-gate on, G791)\n# TYPE carthage_end_gate_u_criterion_total counter\n";
+            for (int k = 0; k < 3; ++k)
+                o << "carthage_end_gate_u_criterion_total{met=\"" << (k == 0 ? "yes" : k == 1 ? "no" : "na") << "\"} "
+                  << end_gate_u[k] << ".0\n";
+        }
+        if (ledger_on) {
+            o << "# HELP carthage_ledger_list_total requirement lists the server wrote for a tool result (--ledger server, "
+                 "stage 1b): memo misses that ran the extraction; a memo hit writes the same note and is not counted\n"
+                 "# TYPE carthage_ledger_list_total counter\ncarthage_ledger_list_total " << ledger_lists << ".0\n";
+            o << "# HELP carthage_ledger_list_seconds_total wall time of those lists (helper runs and the internal "
+                 "generations)\n# TYPE carthage_ledger_list_seconds_total counter\ncarthage_ledger_list_seconds_total "
+              << jnum(ledger_seconds) << "\n";
+            o << "# HELP carthage_ledger_units_cut_total source units past the writer's cap (MAX_UNITS), not asked\n"
+                 "# TYPE carthage_ledger_units_cut_total counter\ncarthage_ledger_units_cut_total " << ledger_cut << ".0\n";
+            o << "# HELP carthage_ledger_list_failed_total lists not written: the helper could not start (spawn), ran past "
+                 "--ledger-timeout (timeout), failed (exit), answered no JSON (json), the internal generation failed "
+                 "(generate) or no line was kept (empty); the request is served without that note\n"
+                 "# TYPE carthage_ledger_list_failed_total counter\n";
+            for (const char* w : {"spawn", "timeout", "exit", "json", "generate", "empty"}) {
+                const auto it = ledger_failed.find(w);
+                o << "carthage_ledger_list_failed_total{why=\"" << w << "\"} " << (it == ledger_failed.end() ? 0 : it->second)
+                  << ".0\n";
+            }
+        }
         o << "# HELP carthage_reply_repeat_stopped_total replies stopped because they repeated themselves "
              "(--reply-repeat stop, N5 G640)\n# TYPE carthage_reply_repeat_stopped_total counter\n"
              "carthage_reply_repeat_stopped_total " << reply_repeat_stopped << ".0\n";
@@ -1212,6 +1309,15 @@ struct Job {
     std::string review_unless, review_then;
     const char* review_mode = "on";
     bool review_opens = false;  // call mode: the fed text opens the call
+    // --end-gate on (G791): gate_c1, the review machinery above feeds the end gate's C1 block; gate_prefix_ids, the C2
+    // block and the call opening the answer starts with (the request after a spare); gate_spare, an answer the repeat
+    // guard would end is served whole; gate_pick, the fed block's template (the metric's label)
+    bool gate_c1 = false, gate_spare = false;
+    std::vector<int32_t> gate_prefix_ids;
+    const char* gate_pick = "";
+    // --ledger server: the server's own generation (the requirement list): no repeat check and no warm, so it touches
+    // neither a conversation's repeat count nor the cache a session's next request reuses more than its run does
+    bool internal = false;
     am::Think think = am::Think::off;  // /v1/messages: where the reply starts relative to the thinking block (N5 G437)
     bool chat = false;
     int max_new = 0, n = 1, top_lp = -1;
@@ -1245,6 +1351,37 @@ struct Server {
     std::mutex rate_mu;
     std::list<std::pair<std::string, std::vector<double>>> rate_lru;
     std::unordered_map<std::string, std::list<std::pair<std::string, std::vector<double>>>::iterator> rate_map;
+    // --ledger server: the lists written, by the sha256 of what decides them (the request, the files read up to the
+    // note's message, the units already listed), least recently used first out past --ledger-memo. A miss recomputes
+    // the same bytes (the helper is deterministic and the generation greedy): it costs time, never correctness.
+    struct ListMemo {
+        size_t units = 0;                // the units of the request and the files so far (the next note numbers on)
+        long cut = 0;                    // those past MAX_UNITS
+        std::vector<std::string> lines;  // this note's lines (empty: no line kept)
+        // a failed list (the helper's timeout, exit or json: they repeat on the same input), kept for the key's life in the memo so a helper that times out
+        // costs --ledger-timeout once per list, not once per request of the turn; "" for a list written
+        std::string failed;
+    };
+    std::mutex memo_mu;
+    std::list<std::pair<std::string, ListMemo>> memo_lru;
+    std::unordered_map<std::string, std::list<std::pair<std::string, ListMemo>>::iterator> memo_map;
+    std::optional<ListMemo> memo_get(const std::string& k) {
+        std::lock_guard<std::mutex> g(memo_mu);
+        const auto it = memo_map.find(k);
+        if (it == memo_map.end()) return std::nullopt;
+        memo_lru.splice(memo_lru.end(), memo_lru, it->second);
+        return it->second->second;
+    }
+    void memo_put(const std::string& k, ListMemo v) {
+        std::lock_guard<std::mutex> g(memo_mu);
+        if (memo_map.count(k)) return;
+        memo_lru.emplace_back(k, std::move(v));
+        memo_map[k] = std::prev(memo_lru.end());
+        while (memo_lru.size() > cfg.ledger_memo) {
+            memo_map.erase(memo_lru.front().first);
+            memo_lru.pop_front();
+        }
+    }
 
     void admit() {
         std::lock_guard<std::mutex> g(adm_mu);
@@ -1312,7 +1449,7 @@ struct Server {
         try {
             for (int i = 0; i < job->n && !job->cancel; ++i) {
                 Choice c = generate(*job, i);
-                if (i == 0) c.repeat = detect_repeat(*job, c);  // before the done event: the writer acts on it (G532)
+                if (i == 0 && !job->internal) c.repeat = detect_repeat(*job, c);  // before the done event: the writer acts on it (G532)
                 job->choices.push_back(std::move(c));
                 if (job->choices.back().overflow) break;
                 push(*job, Event{i, "", {}, true, 0});
@@ -1329,7 +1466,7 @@ struct Server {
         am::Finish how = am::Finish::eos;  // the first choice's (finish_of), set with answer
         {
             std::lock_guard<std::mutex> g(job->mu);
-            if (cfg.warm && job->n == 1 && job->failure.empty() && !job->cancel && job->choices.size() == 1 &&
+            if (cfg.warm && !job->internal && job->n == 1 && job->failure.empty() && !job->cancel && job->choices.size() == 1 &&
                 job->choices[0].warmable && job->ids.size() + job->choices[0].ids.size() <= (size_t)eng->max_len) {
                 next = job->ids;
                 next.insert(next.end(), job->choices[0].ids.begin(), job->choices[0].ids.end());
@@ -1547,8 +1684,33 @@ struct Server {
         long first_reused = -1;  // the request's own reuse: a continuation's run reuses the first run's rows (G723)
         size_t review_at = std::string::npos;  // where the review sentence starts in the answer
         bool review_ran = false;               // the sentence was fed whole and the engine ran again
+        // --end-gate on (G791), C2 at the request after a spare: the block and the call opening are the answer's first
+        // tokens, fed as the model's own text at the engine's first callback (after the prefill, so the reuse and the
+        // first-token time are the run's), and the engine decodes on from prompt + block. A stop string or a full
+        // buffer inside them ends the answer there (what was fed counts), as for the pre-stop sentence.
+        const int pn = (int)job.gate_prefix_ids.size();
+        const bool prefixed = index == 0 && pn && job.n == 1 && job.top_lp < 0 && pn + 1 < job.max_new;
+        int pre_fed = 0;
+        bool pre_go = true, pre_done = false;
+        const auto feed_prefix = [&] {
+            pre_done = true;
+            while (pre_fed < pn && pre_go) pre_go = cb(job.gate_prefix_ids[(size_t)pre_fed++], 0.f, {});
+            return pre_go;
+        };
+        const Backend::Cb first_fed = [&](int32_t tk, float tlp, const std::vector<std::pair<int32_t, float>>& ttop) {
+            if (!pre_done && !feed_prefix()) return false;
+            return cb(tk, tlp, ttop);
+        };
         try {  // N35 stage 6 P5: the store's counters read right after this run, before any other engine call
-            ran = eng->run(job.ids, job.max_new, cfg.stop_ids, job.s, job.seed + index, plain, job.top_lp, cb, job.pred);
+            if (prefixed) {
+                std::vector<int32_t> ids = job.ids;
+                ids.insert(ids.end(), job.gate_prefix_ids.begin(), job.gate_prefix_ids.end());
+                ran = eng->run(ids, job.max_new - pn, cfg.stop_ids, job.s, job.seed + index, plain, job.top_lp, first_fed, {});
+                if (!pre_done) feed_prefix();  // the engine ended with no token of its own
+                ran = pre_go ? std::make_pair(ran.first + pn, ran.second) : std::make_pair(pre_fed, 2);
+            } else {
+                ran = eng->run(job.ids, job.max_new, cfg.stop_ids, job.s, job.seed + index, plain, job.top_lp, cb, job.pred);
+            }
             // N5 G723, --pre-stop-review on: the model ended the answer itself (its end-of-turn token: not a stop
             // string, the token limit, the repeat stop, a cancel or a full buffer) with no tool call in it, and the
             // sentence and at least one token after it fit under max_tokens: the sentence is fed as the model's own
@@ -1615,14 +1777,37 @@ struct Server {
                     call = false;
                 }
             }
-            std::fprintf(stderr, "carthage-server: pre-stop review: the answer ended at byte %zu with no tool call after an "
-                         "edit; continued once with the review sentence, then %s (N5 G723 / G734, --pre-stop-review %s)\n",
-                         review_at, call ? "a tool call" : review_ran && c.finish == "stop" && !stopped ? "ended again without one" : "cut",
-                         job.review_mode);
+            const bool again = !call && review_ran && c.finish == "stop" && !stopped;
+            if (job.gate_c1) {  // --end-gate on (G791): the end gate's C1 block went through the same machinery
+                std::fprintf(stderr, "carthage-server: end gate: the answer ended at byte %zu after an edit; the %s block "
+                             "was fed (trigger stop), then %s (G791, --end-gate on)\n", review_at, job.gate_pick,
+                             call ? "a tool call" : again ? "ended again without one" : "cut");
+                std::lock_guard<std::mutex> g(metrics.mu);
+                ++metrics.end_gate[std::string("stop,") + job.gate_pick + (call ? ",call" : again ? ",end" : ",cut")];
+            } else {
+                std::fprintf(stderr, "carthage-server: pre-stop review: the answer ended at byte %zu with no tool call after an "
+                             "edit; continued once with the review sentence, then %s (N5 G723 / G734, --pre-stop-review %s)\n",
+                             review_at, call ? "a tool call" : again ? "ended again without one" : "cut", job.review_mode);
+                std::lock_guard<std::mutex> g(metrics.mu);
+                ++metrics.pre_stop[0];
+                if (call) ++metrics.pre_stop[1];
+                else if (again) ++metrics.pre_stop[2];
+            }
+        }
+        if (prefixed && pre_fed) {  // --end-gate on (G791), C2: the answer started with the block
+            bool call = false;
+            if (job.reply_turn) {
+                try {
+                    call = job.reply_turn(c.text, finish_of(c)).find("\"tool_calls\"") != std::string::npos;
+                } catch (const std::exception&) {
+                    call = false;
+                }
+            }
+            const char* then = call ? "call" : pre_go && c.finish == "stop" && !stopped ? "end" : "cut";
+            std::fprintf(stderr, "carthage-server: end gate: the answer starts with the %s block (trigger repeat), then %s "
+                         "(G791, --end-gate on)\n", job.gate_pick, then);
             std::lock_guard<std::mutex> g(metrics.mu);
-            ++metrics.pre_stop[0];
-            if (call) ++metrics.pre_stop[1];
-            else if (review_ran && c.finish == "stop" && !stopped) ++metrics.pre_stop[2];
+            ++metrics.end_gate[std::string("repeat,") + job.gate_pick + "," + then];
         }
         {
             std::lock_guard<std::mutex> g(metrics.mu);
@@ -1915,6 +2100,123 @@ std::vector<int32_t> chat_ids(Server& srv, const std::string& msgs, const std::s
 
 void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t prompt);
 
+// --ledger server (stage 1b): one run of the helper, `python3 -I HELPER OP` (no shell, PATH's python3), `in` written to
+// its stdin while its stdout and stderr are read, within timeout_s; then it is killed and reaped. It inherits nothing
+// but those three pipes (the server's sockets have no close-on-exec: closefrom 3 in the child, glibc >= 2.34). The
+// deadline holds whatever the child does: one that closes its pipes and goes on running, or a poll that fails, ends
+// in SIGKILL and a reap, never a blocking wait on a live child. Returns its stdout; *why is "" on success, else spawn
+// (it could not start), timeout (the deadline) or exit (a non-zero status, a signal, or a poll error); *err keeps its
+// stderr (the --check refusal names the missing module from it).
+std::string run_helper(const std::string& helper, const std::string& op, const std::string& in, int timeout_s,
+                       std::string* why, std::string* err = nullptr) {
+    *why = "spawn";
+    int pin[2] = {-1, -1}, pout[2] = {-1, -1}, perr[2] = {-1, -1};
+    const auto close_all = [&] {
+        for (int* p : {pin, pout, perr})
+            for (int k = 0; k < 2; ++k)
+                if (p[k] >= 0) { close(p[k]); p[k] = -1; }
+    };
+    if (pipe2(pin, O_CLOEXEC) || pipe2(pout, O_CLOEXEC) || pipe2(perr, O_CLOEXEC)) {
+        close_all();
+        return "";
+    }
+    posix_spawn_file_actions_t fa;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_adddup2(&fa, pin[0], 0);  // dup2 clears close-on-exec on 0, 1 and 2 only
+    posix_spawn_file_actions_adddup2(&fa, pout[1], 1);
+    posix_spawn_file_actions_adddup2(&fa, perr[1], 2);
+    posix_spawn_file_actions_addclosefrom_np(&fa, 3);  // the listening and client sockets, the engine's files
+    std::vector<std::string> args = {"python3", "-I", helper, op};
+    std::vector<char*> argv;
+    for (std::string& a : args) argv.push_back(a.data());
+    argv.push_back(nullptr);
+    pid_t pid = -1;
+    const int rc = posix_spawnp(&pid, "python3", &fa, nullptr, argv.data(), environ);
+    posix_spawn_file_actions_destroy(&fa);
+    close(pin[0]);
+    close(pout[1]);
+    close(perr[1]);
+    pin[0] = pout[1] = perr[1] = -1;
+    if (rc != 0) {
+        close_all();
+        return "";
+    }
+    fcntl(pin[1], F_SETFL, O_NONBLOCK);
+    std::string out, errs;
+    size_t sent = 0;
+    if (in.empty()) { close(pin[1]); pin[1] = -1; }
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeout_s);
+    bool late = false, broken = false;
+    while (pout[0] >= 0 || perr[0] >= 0) {
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        if (left.count() <= 0) { late = true; break; }
+        pollfd fds[3] = {{pin[1], POLLOUT, 0}, {pout[0], POLLIN, 0}, {perr[0], POLLIN, 0}};
+        if (poll(fds, 3, (int)std::min<long long>(left.count(), 1000)) < 0) {
+            if (errno == EINTR) continue;
+            broken = true;
+            break;
+        }
+        if (pin[1] >= 0 && (fds[0].revents & (POLLOUT | POLLERR | POLLHUP))) {
+            const ssize_t w = write(pin[1], in.data() + sent, in.size() - sent);
+            if (w > 0) sent += (size_t)w;
+            if (sent == in.size() || (w < 0 && errno != EAGAIN && errno != EINTR)) { close(pin[1]); pin[1] = -1; }
+        }
+        for (int k : {1, 2}) {
+            int& fd = k == 1 ? pout[0] : perr[0];
+            if (fd < 0 || !(fds[k].revents & (POLLIN | POLLERR | POLLHUP))) continue;
+            char buf[65536];
+            const ssize_t n = read(fd, buf, sizeof buf);
+            if (n > 0) (k == 1 ? out : errs).append(buf, (size_t)n);
+            else if (n == 0 || (errno != EAGAIN && errno != EINTR)) { close(fd); fd = -1; }
+        }
+    }
+    close_all();
+    // the reap: poll for the exit until the deadline (a child that closed its pipes may still run), then SIGKILL; a
+    // blocking wait only on a child already killed
+    int st = 0;
+    bool reaped = false;
+    while (!late && !broken) {
+        const pid_t w = waitpid(pid, &st, WNOHANG);
+        if (w == pid) { reaped = true; break; }
+        if (w < 0 && errno != EINTR) { broken = true; break; }
+        if (std::chrono::steady_clock::now() >= deadline) { late = true; break; }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    if (!reaped) {
+        kill(pid, SIGKILL);
+        while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    }
+    if (err) *err = errs;
+    *why = late ? "timeout" : broken || !WIFEXITED(st) || WEXITSTATUS(st) != 0 ? "exit" : "";
+    return out;
+}
+
+// --repeat-turn end: the count of identical answers in a row that ends the turn (N5 G532, G695, G719, G731), for the
+// writer and for the end gate's arming (G791: the spare and the prefix read the same number)
+int end_at_of(const Config& cfg, bool edited) {
+    const bool hold = cfg.unedited == Config::Unedited::hold && !edited;
+    return edited && cfg.edited_remind ? cfg.repeat_after + 1
+         : edited || cfg.unedited == Config::Unedited::end ? cfg.repeat_after
+         : hold ? cfg.repeat_limit : cfg.repeat_after + 1;
+}
+
+// Whether text the server writes as the model's own (`fed`) can be fed on this request (the pre-stop review, N5
+// G723 / G734, and the end gate, G791): one choice, a format with a call tag, a reply that starts as answer text (not
+// inside a thinking block: Codex code review 2 of G723); when the text opens a call, a call the request allows (Codex
+// plan review of G734, 2); no stop sequence inside it (Codex code review 3: it would be cut short of its marker) and,
+// when it opens a call, none that starts in it and ends in the model's text (round 2: it would cut the call opened)
+bool feedable(long long n, const std::vector<std::string>& stops, const am::Format& f, am::Think think, const am::Mapped& m,
+              const std::string& fed, bool opens = true) {
+    if (n != 1 || f.call_open.empty() || think != am::Think::off) return false;
+    if (opens && (!m.calls || m.callable.empty())) return false;
+    for (const auto& s : stops)
+        if (!s.empty() && fed.find(s) != std::string::npos) return false;
+    for (const auto& s : stops)
+        for (size_t k = 1; opens && k < s.size() && k <= fed.size(); ++k)
+            if (fed.compare(fed.size() - k, k, s, 0, k) == 0) return false;
+    return true;
+}
+
 // am: a /v1/messages request (r is its mapping onto this core; the Anthropic writers answer it)
 void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nullptr) {
     // serving/app.py's order: message count, content parts, reserved template keywords, then the model
@@ -1991,31 +2293,45 @@ void generation(Server& srv, int fd, const Request& r, const am::Mapped* am = nu
             // logprobs (the sentence has none); a format with no call tag has no "answer without a call"
             // (Codex code review 2: not while the reply starts inside, or may open, a thinking block: the sentence would
             // land in the reasoning. Only a reply that starts as answer text is continued.)
-            if (srv.cfg.pre_stop_review && am->edited && r.n == 1 && !srv.tok.fmt.call_open.empty() &&
-                job->think == am::Think::off && !pre_stop_done(msgs) &&
-                // (Codex plan review of G734, 2: a call is opened only where the request allows one)
-                (srv.cfg.pre_stop_review < 2 || (am->calls && !am->callable.empty()))) {
-                // (Codex code review 3: a stop sequence found in the sentence would cut it short of its marker, and
-                // the next request would be continued again: such a request is not continued at all.)
-                // N5 G734, call: the sentence, then the format's own call opening; decoding resumes inside the call
+            // N5 G734, call: the sentence, then the format's own call opening; decoding resumes inside the call (the
+            // conditions: feedable)
+            const auto& f = srv.tok.fmt;
+            if (srv.cfg.pre_stop_review && am->edited && !pre_stop_done(msgs)) {
                 const bool opens = srv.cfg.pre_stop_review >= 2;
                 const char* const said = srv.cfg.pre_stop_review == 3 ? PRE_STOP_CONTRACT_TEXT : PRE_STOP_CALL_TEXT;
-                const auto& f = srv.tok.fmt;
                 const std::string fed = opens ? std::string("\n\n") + said + "\n\n" + f.call_open + "\n" + f.call_line
                                               : std::string("\n\n") + PRE_STOP_TEXT + "\n";
-                bool cuts = false;
-                for (const auto& s : r.stops) cuts = cuts || (!s.empty() && fed.find(s) != std::string::npos);
-                // (Codex code review of G734, round 2: under `call`, a stop sequence that starts in the fed opening
-                // and ends in the model's text would cut the call the server opened: not continued either)
-                for (const auto& s : r.stops)
-                    for (size_t k = 1; opens && !cuts && k < s.size() && k <= fed.size(); ++k)
-                        cuts = fed.compare(fed.size() - k, k, s, 0, k) == 0;
-                if (!cuts) {
+                if (feedable(r.n, r.stops, f, job->think, *am, fed, opens)) {
                     job->review_ids = srv.tok.encode(fed, false);
                     job->review_unless = f.call_open;
                     job->review_then = opens ? f.call_close : f.call_open;
                     job->review_mode = srv.cfg.pre_stop_review == 3 ? "contract" : opens ? "call" : "on";
                     job->review_opens = opens;
+                }
+            }
+            // --end-gate on (G791): the blocks messages() chose from the history. C2 after a spare: the answer starts
+            // with the block. Else C2 spares an answer the guard would end (the next request then starts with the
+            // block), and C1 continues an answer the model ends itself, through the pre-stop machinery (call mode).
+            if (srv.cfg.end_gate) {
+                const std::string opening = "\n\n" + f.call_open + "\n" + f.call_line;
+                if (am->gate_prefix) {
+                    if (!am->gate_repeat.empty() && feedable(r.n, r.stops, f, job->think, *am, am->gate_repeat + opening)) {
+                        job->gate_prefix_ids = srv.tok.encode(am->gate_repeat + opening, false);
+                        job->gate_pick = am->gate_repeat_pick;
+                    }
+                } else {
+                    job->gate_spare = !am->gate_repeat.empty() && feedable(r.n, r.stops, f, job->think, *am, am->gate_repeat + opening) &&
+                                      job->history_run < end_at_of(srv.cfg, am->edited);
+                    const std::string fed = "\n\n" + am->gate_stop + opening;
+                    if (!am->gate_stop.empty() && feedable(r.n, r.stops, f, job->think, *am, fed)) {
+                        job->review_ids = srv.tok.encode(fed, false);
+                        job->review_unless = f.call_open;
+                        job->review_then = f.call_close;
+                        job->review_mode = "gate";
+                        job->review_opens = true;
+                        job->gate_c1 = true;
+                        job->gate_pick = am->gate_stop_pick;
+                    }
                 }
             }
         }
@@ -2228,6 +2544,19 @@ std::string repeat_reminder(int k) {
            " times. Change the approach or finish the task.</system-reminder>";
 }
 
+// --end-gate on (G791): the gate's configuration from the server's
+am::GateCfg gate_cfg(const Config& cfg) {
+    am::GateCfg g;
+    g.edit_tools = cfg.edit_tools;
+    g.readonly_tools = cfg.readonly_tools;
+    g.run_tools = cfg.run_tools;
+    g.followup = cfg.edit_followup;
+    g.budget = cfg.end_gate_budget;
+    g.out_max = cfg.end_gate_out;
+    return g;
+}
+
+
 // the mapped request on the shared core's terms: greedy unless temperature is set, every penalty neutral (no
 // generation_config defaults: not Anthropic semantics), max_tokens an upper bound
 Request messages_request(const am::Mapped& m) {
@@ -2250,6 +2579,218 @@ Request messages_request(const am::Mapped& m) {
     r.stops = m.stops;
     r.stream = m.stream;
     return r;
+}
+
+// --ledger server (stage 1b): the server's own generation of one user text (the extraction prompt). The body is the one
+// the rig's self_list sent (RIG:2120: the model, max_tokens and one user message; no tools), mapped and run as a
+// /v1/messages request is (greedy, --thinking applied), queued from the handler's thread before the request's own
+// job, which holds no engine lock meanwhile. Its answer's text blocks; none on any failure (fd: the client, whose
+// hang-up cancels it).
+std::optional<std::string> generate_internal(Server& srv, int fd, const std::string& user_text, int max_tokens) {
+    auto job = std::make_shared<Job>();
+    try {
+        const cj::Value b = cj::parse("{\"model\": " + jstr(srv.cfg.model_id) + ", \"max_tokens\": " +
+                                      std::to_string(max_tokens) + ", \"messages\": [{\"role\": \"user\", \"content\": " +
+                                      jstr(user_text) + "}]}");
+        am::Mapped m = am::map_request(b, srv.tok.fmt, false, srv.cfg.result_call_order, am::Cut::raw);
+        if (srv.cfg.thinking >= 0 && srv.tok.fmt.enable_kwarg) m.thinking = srv.cfg.thinking;
+        const Request r = messages_request(m);
+        std::string rendered;
+        job->ids = chat_ids(srv, r.messages_json, r.template_kwargs, &rendered);
+        const long long room = srv.eng->max_len - (long long)job->ids.size();
+        if (room < 1) return std::nullopt;
+        job->max_new = (int)std::min<long long>({(long long)max_tokens, room, (long long)srv.cfg.max_tokens_cap});
+        job->s.temperature = 0;  // greedy, as messages_request maps a body without temperature
+        job->think = srv.tok.fmt.mode(rendered);
+        job->internal = true;
+        srv.admit();
+    } catch (const Err&) {  // the queue is full, or the prompt cannot be encoded
+        return std::nullopt;
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+    {
+        std::lock_guard<std::mutex> g(srv.q_mu);
+        srv.queue.push_back(job);
+    }
+    srv.q_cv.notify_one();  // the engine releases the admission
+    for (Event ev; next_event(*job, fd, &ev);) {}
+    if (!job->failure.empty() || job->cancel || job->choices.empty()) return std::nullopt;
+    const Choice& c = job->choices.at(0);
+    try {
+        am::Reply p({}, false, srv.tok.fmt, job->think);
+        std::string text;
+        for (const am::Block& blk : am::blocks_of(p, c.text, finish_of(c)))
+            if (!blk.tool && !blk.thinking) text += blk.text;
+        return text;
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+}
+
+// --ledger server: the head of a list note (FINAL_SPEC 2.4); each row follows as "R{k}. {line}"
+const char* const LIST_HEAD = "[Carthage requirement list, from the request and the files opened so far (R = requirement):]";
+constexpr int LIST_MAX_TOKENS = 2500;  // tools/ledger_units.py SELF_LIST_MAX_TOKENS, the measured form's
+
+// One list (2.4): the helper's units of the request and the files read so far; those after the `listed` already listed
+// asked as the rig's self_list asks them (all, then once more those left unanswered), the answers filtered and listed.
+// none on a failure, *why naming it.
+std::optional<Server::ListMemo> write_list(Server& srv, int fd, const std::string& in, const std::string& request,
+                                           size_t listed, std::string* why) {
+    const auto t_start = std::chrono::steady_clock::now();
+    const auto call = [&](const char* op, const std::string& input) -> std::optional<cj::Value> {
+        std::string w;
+        const std::string o = run_helper(srv.cfg.ledger_helper, op, input, srv.cfg.ledger_timeout_s, &w);
+        if (!w.empty()) {
+            *why = w;
+            return std::nullopt;
+        }
+        try {
+            return cj::parse(o);
+        } catch (const std::exception&) {
+            *why = "json";
+            return std::nullopt;
+        }
+    };
+    const auto json = [](const cj::Value& v) { return am::dump(carthage::tmpl::from_json(v), true); };
+    Server::ListMemo r;
+    try {
+        const std::optional<cj::Value> us = call("units", in);
+        if (!us) return std::nullopt;
+        const cj::Value& all = (*us)["units"];
+        r.units = all.arr.size();
+        r.cut = (long)(*us)["cut"].i();
+        std::vector<std::string> fresh, ids;  // the units not listed yet: JSON, id
+        for (size_t k = listed; k < all.arr.size(); ++k) {
+            fresh.push_back(json(all.arr[k]));
+            ids.push_back(all.arr[k]["id"].s());
+        }
+        if (!fresh.empty()) {
+            std::string kept, every;
+            std::set<std::string> seen;
+            for (const std::string& u : fresh) every += (every.empty() ? "" : ", ") + u;
+            for (int again = 0; again < 2; ++again) {
+                std::string part;
+                for (size_t k = 0; k < fresh.size(); ++k)
+                    if (!seen.count(ids[k])) part += (part.empty() ? "" : ", ") + fresh[k];
+                if (again && part.empty()) break;
+                const std::optional<cj::Value> ask = call("ask", "{\"units\": [" + part + "]}");
+                if (!ask) return std::nullopt;
+                const std::optional<std::string> text = generate_internal(srv, fd, (*ask)["prompt"].s(), LIST_MAX_TOKENS);
+                if (!text) {
+                    *why = "generate";
+                    return std::nullopt;
+                }
+                const std::optional<cj::Value> f =
+                    call("filter", "{\"units\": [" + part + "], \"text\": " + am::quote(*text) + ", \"request\": " + request + "}");
+                if (!f) return std::nullopt;
+                for (const cj::Value& k : (*f)["kept"].arr) kept += (kept.empty() ? "" : ", ") + json(k);
+                for (const cj::Value& s : (*f)["seen"].arr) seen.insert(s.s());
+            }
+            const std::optional<cj::Value> l = call("listed", "{\"units\": [" + every + "], \"kept\": [" + kept + "]}");
+            if (!l) return std::nullopt;
+            for (const cj::Value& x : (*l)["lines"].arr) r.lines.push_back(x.s());
+        }
+    } catch (const std::exception&) {  // a field missing or of another kind in the helper's answer
+        *why = "json";
+        return std::nullopt;
+    }
+    std::lock_guard<std::mutex> g(srv.metrics.mu);
+    ++srv.metrics.ledger_lists;
+    srv.metrics.ledger_cut += r.cut;
+    srv.metrics.ledger_seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count();
+    if (r.lines.empty() && r.units > listed) ++srv.metrics.ledger_failed["empty"];
+    return r;
+}
+
+// The turn's list notes and rows (2.4), a function of the history alone. The messages that bring units are each user
+// message holding the result of a successful read (an --readonly-tools call with a path) made from the turn's start t0
+// and before its first successful edit, or, with no such read, the message holding that edit's result (the request's
+// units alone). Each gets one note, on its last tool result, with the rows of the units it added, numbered on from the
+// notes before it; none after the first edit. A failure ends the list there (the request is served without the rest).
+struct TurnList {
+    std::vector<am::FactNote> notes;  // (message, block, text)
+    std::vector<std::pair<int, std::string>> rows;
+};
+TurnList list_writer(Server& srv, int fd, const cj::Value& j) {
+    TurnList out;
+    try {
+        const am::GateCfg g = gate_cfg(srv.cfg);
+        const cj::Value& ms = j["messages"];
+        const size_t t0 = am::turn_start(j);
+        const std::vector<am::gate::Call> calls = am::gate::calls(j, t0);
+        size_t edit = calls.size();
+        for (size_t k = 0; k < calls.size() && edit == calls.size(); ++k)
+            if (g.edit_tools.count(calls[k].name()) && calls[k].ok() == 1) edit = k;
+        std::vector<std::pair<size_t, size_t>> reads;  // (the result's message, the call), in call order
+        for (size_t k = 0; k < edit; ++k)
+            if (calls[k].ok() == 1 && g.readonly_tools.count(calls[k].name()) && !am::gate::paths_of(calls[k].input()).empty())
+                reads.emplace_back(calls[k].res_msg, k);
+        std::vector<size_t> at;  // the messages that bring units, ascending
+        for (const auto& rd : reads)
+            if (at.empty() || at.back() != rd.first) at.push_back(rd.first);
+        if (reads.empty() && edit < calls.size()) at.push_back(calls[edit].res_msg);
+        const std::string request =
+            t0 < ms.arr.size() && ms.arr[t0].has("content") ? am::dump(carthage::tmpl::from_json(ms.arr[t0]["content"]), true)
+                                                             : std::string("\"\"");
+        size_t listed = 0;
+        for (const size_t u : at) {
+            std::string files;
+            for (const auto& rd : reads) {
+                if (rd.first > u) break;
+                const am::gate::Call& c = calls[rd.second];
+                files += (files.empty() ? "" : ", ") + std::string("{\"path\": ") + am::quote(am::gate::paths_of(c.input())[0]) +
+                         ", \"text\": " + am::quote(am::gate::result_text(*c.res)) + "}";
+            }
+            const std::string in = "{\"request\": " + request + ", \"files\": [" + files + "]}";
+            carthage::Sha256 h;
+            const std::string keyed = in + "\n" + std::to_string(listed);
+            h.update(keyed.data(), keyed.size());
+            const std::string key = h.hex();
+            std::optional<Server::ListMemo> got = srv.memo_get(key);
+            if (got && !got->failed.empty()) {  // a failure remembered: not tried again, not counted again
+                std::fprintf(stderr, "carthage-server: ledger list not written (%s, remembered) for message %zu; the "
+                             "request is served without it (--ledger server)\n", got->failed.c_str(), u);
+                break;
+            }
+            if (!got) {
+                std::string why;
+                got = write_list(srv, fd, in, request, listed, &why);
+                if (!got) {
+                    std::fprintf(stderr, "carthage-server: ledger list not written (%s) for message %zu; the request is "
+                                 "served without it (--ledger server)\n", why.c_str(), u);
+                    {
+                        std::lock_guard<std::mutex> lk(srv.metrics.mu);
+                        ++srv.metrics.ledger_failed[why];
+                    }
+                    // the helper's own failures repeat on the same input; spawn (python3 may be installed while the
+                    // server runs) and generate (a full queue, a client that hung up, a busy engine) may not
+                    if (why == "timeout" || why == "exit" || why == "json") {
+                        Server::ListMemo bad;
+                        bad.failed = why;
+                        srv.memo_put(key, std::move(bad));
+                    }
+                    break;
+                }
+                srv.memo_put(key, *got);
+            }
+            listed = std::max(listed, got->units);
+            if (got->lines.empty()) continue;
+            std::string note = LIST_HEAD;
+            for (const std::string& line : got->lines) {
+                out.rows.emplace_back((int)out.rows.size() + 1, line);
+                note += "\nR" + std::to_string(out.rows.size()) + ". " + line;
+            }
+            const cj::Value& c = ms.arr[u]["content"];
+            size_t last = c.arr.size();
+            for (size_t k = 0; k < c.arr.size(); ++k)
+                if (c.arr[k].has("type") && c.arr[k]["type"].kind == cj::Value::Str && c.arr[k]["type"].str == "tool_result") last = k;
+            if (last < c.arr.size()) out.notes.push_back({u, last, note});
+        }
+    } catch (const std::exception&) {  // a body the mapping accepted always walks; anything else: no list
+        return out;
+    }
+    return out;
 }
 
 std::string sse(const char* name, const std::string& data) { return std::string("event: ") + name + "\ndata: " + data + "\n\n"; }
@@ -2306,18 +2847,25 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
     const bool hold = srv.cfg.unedited == Config::Unedited::hold && !m.edited;
     // N5 G731 (--repeat-turn-edited remind): after an edit too the N-th is spared and reminded, and N + 1 ends.
     const bool edited_remind = m.edited && srv.cfg.edited_remind;
-    const int end_at = edited_remind ? srv.cfg.repeat_after + 1
-                     : m.edited || srv.cfg.unedited == Config::Unedited::end ? srv.cfg.repeat_after
-                     : hold ? srv.cfg.repeat_limit : srv.cfg.repeat_after + 1;
+    const int end_at = end_at_of(srv.cfg, m.edited);
     // Precedence, --truncated-call over --repeat-turn end (called after the parser's finish): a reply the length limit
     // cut inside a call is served by the truncated-call rule alone (its complete calls run, its mark stays the last
     // text, the next request gets the note), and that rule's own bound ends a run of them. Under raw the repeat rule
     // applies as before the rule.
     const auto cut_first = [&] { return parser.cut() && m.cut != am::Cut::raw; };
-    const auto ends = [&](const Choice& c) { return !cut_first() && due(c) && c.repeat + 1 >= end_at; };
+    // --end-gate on (G791), C2: an answer the guard would end is served whole when the gate spares it (Job::gate_spare)
+    const auto would_end = [&](const Choice& c) { return !cut_first() && due(c) && c.repeat + 1 >= end_at; };
+    const auto ends = [&](const Choice& c) { return would_end(c) && !job.gate_spare; };
     const auto end_text = [&](const Choice& c) { return hold ? unedited_end_text(c.repeat + 1, srv.cfg.results_same) : std::string(REPEAT_END_TEXT); };
     const auto count_spared = [&](const Choice& c) {
         if (cut_first() || !due(c) || ends(c)) return;
+        if (would_end(c)) {  // the gate's spare (G791): the next request's answer starts with the block
+            std::fprintf(stderr, "carthage-server: end gate: the answer the repeat guard would end is served whole; the next "
+                         "request's answer starts with the %s block (G791, --end-gate on)\n", m.gate_repeat_pick);
+            std::lock_guard<std::mutex> g(srv.metrics.mu);
+            ++srv.metrics.end_gate_spared;
+            return;
+        }
         if (edited_remind)
             std::fprintf(stderr, "carthage-server: repeat turn spared: the answer is served and the next request is "
                          "reminded (N5 G731, --repeat-turn-edited remind)\n");
@@ -2340,6 +2888,12 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
         std::lock_guard<std::mutex> g(srv.metrics.mu);
         ++srv.metrics.repeat_ended;
         srv.metrics.repeat_ended_unedited += hold;
+    };
+    // --end-gate on (G791, the G791 counter): the turn's rows still open when an answer ends it
+    const auto count_open = [&](const Choice& c) {
+        if (!srv.cfg.end_gate || !m.gate_open_rows || (!ends(c) && std::strcmp(parser.stop_reason(), "end_turn") != 0)) return;
+        std::lock_guard<std::mutex> g(srv.metrics.mu);
+        srv.metrics.end_gate_open_at_end += m.gate_open_rows;
     };
     const auto ending = [&](const Choice& c) {  // the stop_reason / stop_sequence pair
         const std::string why = ends(c) ? "end_turn" : parser.stop_reason();
@@ -2389,6 +2943,7 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
         count_rejection();
         count_dups();
         count_spared(c);
+        count_open(c);
         if (ends(c)) {
             blocks.erase(std::remove_if(blocks.begin(), blocks.end(), [](const am::Block& b) { return b.tool; }), blocks.end());
             blocks.push_back({false, end_text(c), "", "", "", false});
@@ -2447,6 +3002,7 @@ void messages_reply(Server& srv, int fd, const am::Mapped& m, Job& job, size_t p
     std::vector<am::Event> last = parser.finish(finish_of(c));
     count_dups();
     count_spared(c);
+    count_open(c);
     if (ends(c)) {  // the calls come last and whole (finish): dropped, and the notice takes the next index
         last.erase(std::remove_if(last.begin(), last.end(), [](const am::Event& e) { return e.kind == am::Event::ToolUse; }),
                    last.end());
@@ -2481,16 +3037,35 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
     if (srv.cfg.stagnation_note && !count) stagnant = am::stagnant(j, srv.cfg.edit_tools, srv.cfg.readonly_tools);
     std::vector<am::Cycle> cyc;  // N5 G765, --stagnation-cycle on: as the notes above, a function of the history alone
     if (srv.cfg.stagnation_cycle && !count) cyc = am::cycles(j, srv.cfg.edit_tools);
-    const am::ResultNotes notes = am::stagnation_notes(stagnant, cyc);
-    try {
-        m = am::map_request(j, srv.tok.fmt, count, srv.cfg.result_call_order,
-                            srv.cfg.truncated_note ? am::Cut::note : am::Cut::raw, &notes);
-        m.cut = cut_mode(srv.cfg, j);
-        if (srv.cfg.thinking >= 0 && srv.tok.fmt.enable_kwarg) m.thinking = srv.cfg.thinking;  // N5 G621 c: --thinking
-    } catch (const am::MapError& e) {
-        throw Err{e.status, e.what(), e.type, "", "", {}};
-    } catch (const std::invalid_argument& e) {  // TemplateError: a value the template context cannot hold
-        throw bad(e.what());
+    am::ResultNotes notes = am::stagnation_notes(stagnant, cyc);
+    // --end-gate on (G791): N1, the name fact, after the D2 and cycle notes of a result; as they, a function of the
+    // history up to that result, generation only
+    std::vector<am::FactNote> facts;
+    if (srv.cfg.end_gate && !count) facts = am::fact_notes(j, gate_cfg(srv.cfg), notes);
+    const auto map_now = [&] {
+        try {
+            m = am::map_request(j, srv.tok.fmt, count, srv.cfg.result_call_order,
+                                srv.cfg.truncated_note ? am::Cut::note : am::Cut::raw, &notes);
+            m.cut = cut_mode(srv.cfg, j);
+            if (srv.cfg.thinking >= 0 && srv.tok.fmt.enable_kwarg) m.thinking = srv.cfg.thinking;  // N5 G621 c: --thinking
+        } catch (const am::MapError& e) {
+            throw Err{e.status, e.what(), e.type, "", "", {}};
+        } catch (const std::invalid_argument& e) {  // TemplateError: a value the template context cannot hold
+            throw bad(e.what());
+        }
+    };
+    map_now();
+    // --ledger server (stage 1b): the turn's requirement list, written once the body is known to map (the writer may
+    // run the engine), as notes on the tool results that brought its units: after the other notes of a result, on a
+    // line of their own. Generation only. The mapping is redone with them; their rows feed the end gate.
+    TurnList list;
+    if (srv.cfg.ledger_server && !count) {
+        list = list_writer(srv, fd, j);
+        for (const am::FactNote& f : list.notes) {
+            std::string& n = notes[{f.msg, f.block}];
+            n += (n.empty() ? "" : "\n") + f.text;
+        }
+        if (!list.notes.empty()) map_now();
     }
     if (m.reordered) {  // N5 G629
         std::lock_guard<std::mutex> g(srv.metrics.mu);
@@ -2525,6 +3100,17 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
                          "before them with no successful edit among them; %zu cycle note(s) in the prompt (N5 G765, "
                          "--stagnation-cycle on)\n", c.k, c.k, cyc.size());
         }
+    int fresh_facts = 0;  // G791: counted and logged as the notes above, by the request that ends there
+    for (const am::FactNote& f : facts) fresh_facts += f.msg + 1 == last_user;
+    if (fresh_facts) {
+        {
+            std::lock_guard<std::mutex> g(srv.metrics.mu);
+            srv.metrics.end_gate_fact_notes += fresh_facts;
+        }
+        std::fprintf(stderr, "carthage-server: end gate fact note: %d failing result(s) of the last user message name what "
+                     "an edit added and no file call used; %zu fact note(s) in the prompt (G791, --end-gate on)\n",
+                     fresh_facts, facts.size());
+    }
     if (!m.ignored.empty()) {  // a label is the key's path in [A-Za-z0-9_.], at most 64 characters, 64 distinct, else "other"
         std::lock_guard<std::mutex> g(srv.metrics.mu);
         for (const std::string& k : m.ignored) {
@@ -2563,9 +3149,48 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
     // the identical answers whose results are identical too; a function of the history alone, as the others.
     if (!count && srv.cfg.results_same)
         m.result_run = am::repeat_run(j, [&](const std::string& s) { return srv.tok.encode(s, false); });
+    // --end-gate on (G791, native/end_gate.h): the ledger of the current user turn, a function of the history alone.
+    // gate_stop (C1) is fed when the model ends its answer after an edit; gate_repeat (C2) arms the spare of an answer
+    // the guard would end, or, at the request after one (its tail holds end_at identical answers, a state only a spare
+    // creates), starts the answer. That request carries no tail reminder: the block says it once (register R6).
+    bool gate_suppress = false;
+    if (!count && srv.cfg.end_gate) {
+        const am::GateCfg g = gate_cfg(srv.cfg);
+        const am::Ledger l = am::ledger(j, list.rows, g);
+        const int run = am::result_aware_run(am::assistant_tail_run(m.messages), m.result_run);
+        const am::Choice stop = am::choose(l, am::Trigger::stop, g), rep = am::choose(l, am::Trigger::repeat, g);
+        m.gate_stop = am::gate_text(l, stop, am::Trigger::stop, g, run);
+        m.gate_stop_pick = am::pick_name(stop.kind);
+        m.gate_repeat = am::gate_text(l, rep, am::Trigger::repeat, g, run);
+        m.gate_repeat_pick = am::pick_name(rep.kind);
+        m.gate_prefix = srv.cfg.repeat == Config::Repeat::end && run >= end_at_of(srv.cfg, m.edited);
+        for (const am::Row& row : l.rows)
+            m.gate_open_rows += !row.spent && (row.status == am::RowStatus::open || row.status == am::RowStatus::stale);
+        // the reminder gives way only where the block is fed: feedable's conditions, with the reply's thinking mode
+        // read from the template and the request's switch (generation() checks the rendered prompt's end again)
+        const auto& f = srv.tok.fmt;
+        const am::Think think = !f.thinking() || m.thinking == 0 ? am::Think::off : am::Think::maybe;
+        gate_suppress = m.gate_prefix && !m.gate_repeat.empty() &&
+                        feedable(1, m.stops, f, think, m, m.gate_repeat + "\n\n" + f.call_open + "\n" + f.call_line);
+        // u_criterion (2.6, a metric): the request after a U block, on the call bound to it
+        const auto& ms = j["messages"].arr;
+        size_t asst = ms.size();
+        while (asst > 0 && !(ms[asst - 1].has("role") && ms[asst - 1]["role"].kind == cj::Value::Str &&
+                             ms[asst - 1]["role"].str == "assistant"))
+            --asst;
+        if (!l.markers.empty() && asst && l.markers.back().msg + 1 == asst && l.markers.back().t == am::Trigger::stop &&
+            l.markers.back().row)
+            for (const am::Run& r : l.runs)
+                for (const am::Row& row : l.rows)
+                    if (r.bound && r.call_msg + 1 == asst && row.id == l.markers.back().row) {
+                        const int v = am::u_criterion(row, r.cmd);
+                        std::lock_guard<std::mutex> lk(srv.metrics.mu);
+                        ++srv.metrics.end_gate_u[v < 0 ? 2 : v ? 0 : 1];
+                    }
+    }
     const int tail_run = count || srv.cfg.repeat != Config::Repeat::end || !reminds ? 0
                        : am::result_aware_run(am::assistant_tail_run(m.messages), m.result_run);
-    if (tail_run >= srv.cfg.repeat_after && j["messages"].arr.back()["role"].str != "assistant") {
+    if (tail_run >= srv.cfg.repeat_after && j["messages"].arr.back()["role"].str != "assistant" && !gate_suppress) {
         const bool hold = !m.edited && srv.cfg.unedited == Config::Unedited::hold, later = hold && tail_run > srv.cfg.repeat_after;
         remind(m.edited || later ? UNEDITED_REMINDER_LATER : UNEDITED_REMINDER);
         if (m.edited)
@@ -2774,7 +3399,7 @@ std::string header_fnv(const std::string& path, long long* bytes) {
 // device memory before / after load with the engine's measured and predicted allocation, and the decision (with the
 // refusal reason and the stage it happened at: plan / cap / pre-load / post-load)
 struct Startup {
-    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse, thinking = "request", repeat = "count", reply_repeat = "off", unedited = "end", repeat_edited = "end", repeat_results = "ignore", edit_evidence = "tool", dup_calls = "keep", edit_tools, result_order = "client", truncated = "raw", stagnation = "off", pre_stop = "off", readonly_tools;
+    std::string plan, preset, gpu, cap_src, stage = "plan", draft, spec, reuse, thinking = "request", repeat = "count", reply_repeat = "off", unedited = "end", repeat_edited = "end", repeat_results = "ignore", edit_evidence = "tool", dup_calls = "keep", edit_tools, result_order = "client", truncated = "raw", stagnation = "off", pre_stop = "off", readonly_tools, end_gate = "off", ledger = "off";
     double cap = -1, before = -1, after = -1, pred_engine = -1, margin = -1, reserve = 16, lo = -1, tau = -1;
     int slots = 1, max_len = 0, stream = -1, piece = -1, lookup_k = 0, lookup_ngram = 0, draft_k = 0, warm_ms = -1;
     long long expert_blocks = -1;  // N5 G360: the MoE expert cache the load fitted under the cap (-1: not asked)
@@ -2782,6 +3407,9 @@ struct Startup {
     void print(const char* decision, const std::string& why) const {
         auto num = [](double x) { return x < 0 ? std::string("null") : jnum(std::round(x * 10) / 10); };
         auto str = [](const std::string& s) { return s.empty() ? std::string("null") : jstr(s); };
+        // --end-gate and --ledger are named only when on: off, the line is the server's before them, byte for byte
+        const std::string gated = (end_gate != "off" ? ", \"end_gate\": " + jstr(end_gate) : std::string()) +
+                                  (ledger != "off" ? ", \"ledger\": " + jstr(ledger) : std::string());
         std::fprintf(stderr, "carthage-server: startup {\"decision\": \"%s\", \"stage\": \"%s\", \"reason\": %s, \"plan\": %s, "
                      "\"preset\": %s, \"gpu_uuid\": %s, \"cap_mib\": %s, \"cap_source\": %s, \"slots\": %d, \"max_len\": %d, "
                      "\"lo_cache_mb\": %s, \"stream_layers\": %s, \"batch_piece\": %s, \"device_before_load_mib\": %s, "
@@ -2792,7 +3420,7 @@ struct Startup {
                      "\"reply_repeat\": \"%s\", \"repeat_unedited\": \"%s\", \"edit_tools\": %s, \"dup_calls\": \"%s\", "
                      "\"tool_result_order\": \"%s\", \"truncated_call\": \"%s\", \"stagnation_note\": \"%s\", "
                      "\"readonly_tools\": %s, \"pre_stop_review\": \"%s\", \"repeat_edited\": \"%s\", "
-                     "\"edit_evidence\": \"%s\", \"repeat_results\": \"%s\"}\n",
+                     "\"edit_evidence\": \"%s\", \"repeat_results\": \"%s\"%s}\n",
                      decision, stage.c_str(), str(why).c_str(), str(plan).c_str(), str(preset).c_str(), str(gpu).c_str(),
                      cap == 0 ? "0" : num(cap).c_str(), str(cap_src).c_str(), slots, max_len, num(lo).c_str(),
                      stream < 0 ? "null" : std::to_string(stream).c_str(), piece < 0 ? "null" : std::to_string(piece).c_str(),
@@ -2806,7 +3434,7 @@ struct Startup {
                      kv_cap < 0 ? (long long)max_len : kv_cap, thinking.c_str(), repeat.c_str(), reply_repeat.c_str(),
                      unedited.c_str(), jstr(edit_tools).c_str(), dup_calls.c_str(), result_order.c_str(),
                      truncated.c_str(), stagnation.c_str(), jstr(readonly_tools).c_str(), pre_stop.c_str(),
-                     repeat_edited.c_str(), edit_evidence.c_str(), repeat_results.c_str());
+                     repeat_edited.c_str(), edit_evidence.c_str(), repeat_results.c_str(), gated.c_str());
     }
     [[noreturn]] void refuse(const std::string& why) const {
         print("refused", why);
@@ -3031,6 +3659,22 @@ constexpr Option OPTIONS[] = {
                                     "documented behaviour; off (default), the answer ends "
                                     "there"},
     {"--readonly-tools", "A,B,..", "the tools whose calls try nothing new for --stagnation-note (default Glob,Grep,Read)"},
+    {"--end-gate", "off|on", "the end gate (G791): on, a /v1/messages answer the model ends after an edit, or one the "
+                             "repeat guard would end, is followed by one marked block quoting what the history shows "
+                             "(a requirement row, a failing command, the request) and the format's call opening, once "
+                             "per trigger per turn; a failing output's name an edit added and no file call used gets a "
+                             "fact note; off (default), the server without the gate (needs --pre-stop-review off and "
+                             "--repeat-turn end)"},
+    {"--end-gate-budget", "N", "blocks per trigger (stop, repeat) per user turn under --end-gate on (default 1, at least 1)"},
+    {"--end-gate-out", "N", "bytes of a command output an end-gate block quotes (default 1200, at least 200)"},
+    {"--run-tools", "A,B,..", "the tools whose calls are runs for --end-gate (default Bash)"},
+    {"--ledger", "off|server", "the turn's requirement list (end-gate stage 1b): server, the server writes it with "
+                               "tools/ledger_units.py (run as python3 -I; Pygments needed, checked at startup) and its "
+                               "own generation, as a note on the tool result that brought its units, and its rows feed "
+                               "--end-gate; off (default), none"},
+    {"--ledger-timeout", "S", "seconds one helper run may take under --ledger server (default 30, 1..3600)"},
+    {"--ledger-memo", "N", "lists kept in memory under --ledger server (default 256, at least 1)"},
+    {"--ledger-helper", "PATH", "the helper under --ledger server (default the binary's ../tools/ledger_units.py)"},
     {"--dup-calls", "drop|keep|required", "a /v1/messages reply's tool call that is the call right before it again, "
                                           "same tool and same input (N5 G695 a): drop it, the first one is served "
                                           "(default), or keep (the server without the rule); required (N5 G773): as "
@@ -3201,9 +3845,9 @@ int main(int argc, char** argv) {
             if (v != "call" && v != "client") usage(("--tool-result-order " + v + ": must be call or client").c_str());
             cfg.result_call_order = v == "call";
         }
-        else if (a == "--edit-tools" || a == "--readonly-tools") {
+        else if (a == "--edit-tools" || a == "--readonly-tools" || a == "--run-tools") {
             const std::string v = str(i);
-            std::set<std::string>& names = a == "--edit-tools" ? cfg.edit_tools : cfg.readonly_tools;
+            std::set<std::string>& names = a == "--edit-tools" ? cfg.edit_tools : a == "--run-tools" ? cfg.run_tools : cfg.readonly_tools;
             names.clear();
             for (size_t at = 0; at <= v.size();) {
                 const size_t e = std::min(v.find(',', at), v.size());
@@ -3222,6 +3866,24 @@ int main(int argc, char** argv) {
             if (v != "off" && v != "on") usage(("--stagnation-note " + v + ": must be off or on").c_str());
             cfg.stagnation_note = v == "on";
         }
+        else if (a == "--end-gate") {
+            const std::string v = str(i);
+            if (v != "off" && v != "on") usage(("--end-gate " + v + ": must be off or on").c_str());
+            cfg.end_gate = v == "on";
+        }
+        else if (a == "--end-gate-budget") cfg.end_gate_budget = (int)num(i, 1, 1 << 20);
+        else if (a == "--ledger") {
+            const std::string v = str(i);
+            if (v != "off" && v != "server") usage(("--ledger " + v + ": must be off or server").c_str());
+            cfg.ledger_server = v == "server";
+        }
+        else if (a == "--ledger-timeout") cfg.ledger_timeout_s = (int)num(i, 1, 3600);
+        else if (a == "--ledger-memo") cfg.ledger_memo = (size_t)num(i, 1, 1 << 20);
+        else if (a == "--ledger-helper") {
+            cfg.ledger_helper = str(i);
+            if (cfg.ledger_helper.empty()) usage("--ledger-helper: an empty path");
+        }
+        else if (a == "--end-gate-out") cfg.end_gate_out = (size_t)num(i, 200, 1 << 20);
         else if (a == "--pre-stop-review") {
             const std::string v = str(i);
             if (v != "off" && v != "on" && v != "call" && v != "contract")
@@ -3259,6 +3921,31 @@ int main(int argc, char** argv) {
     if (reuse != 0 && reuse != 64 && reuse != 512) usage("--reuse must be 0, 64 or 512");
     if (given.count("--warm") && cfg.warm && !reuse) usage("--warm needs --reuse 64 or 512");
     if (cfg.stagnation_cycle && !cfg.stagnation_note) usage("--stagnation-cycle on needs --stagnation-note on");
+    // G791: the gate's C1 is the pre-stop machinery's, and its C2 is the guard's end: one owner each
+    if (cfg.end_gate && cfg.pre_stop_review) usage("--end-gate on needs --pre-stop-review off (C1 uses its continuation)");
+    if (cfg.end_gate && cfg.repeat != Config::Repeat::end) usage("--end-gate on needs --repeat-turn end (C2 is its end)");
+    for (const char* f : {"--end-gate-budget", "--end-gate-out", "--run-tools"})  // never a silently ignored flag
+        if (given.count(f) && !cfg.end_gate) usage((std::string(f) + " is for --end-gate on").c_str());
+    for (const char* f : {"--ledger-timeout", "--ledger-memo", "--ledger-helper"})
+        if (given.count(f) && !cfg.ledger_server) usage((std::string(f) + " is for --ledger server").c_str());
+    if (cfg.ledger_server) {  // stage 1b: the helper must run and split a file, or the server does not start
+        if (cfg.ledger_helper.empty()) {
+            char exe[4096];
+            const ssize_t len = readlink("/proc/self/exe", exe, sizeof exe - 1);
+            if (len <= 0) usage("--ledger server: the binary's path is unknown; pass --ledger-helper");
+            exe[len] = 0;
+            const std::string dir(exe);
+            cfg.ledger_helper = dir.substr(0, dir.rfind('/')) + "/../tools/ledger_units.py";
+        }
+        std::string why, err;
+        run_helper(cfg.ledger_helper, "--check", "", cfg.ledger_timeout_s, &why, &err);
+        if (!why.empty()) {
+            while (!err.empty() && (err.back() == '\n' || err.back() == '\r')) err.pop_back();
+            usage(("--ledger server: `python3 -I " + cfg.ledger_helper + " --check` failed (" + why + ")" +
+                   (err.empty() ? std::string(": is python3 on the PATH?") : ": " + err) +
+                   " (the helper needs Pygments importable by python3 -I: the system package python3-pygments)").c_str());
+        }
+    }
     if (!reuse) cfg.warm = false;  // the default warm follows the default reuse; --reuse 0 turns both off
     if (given.count("--spec-policy") && (spec_policy.empty() || given.count("--lookup") || given.count("--lookup-ngram")))
         usage("--spec-policy FILE chooses the lookup and the draft itself: drop --lookup / --lookup-ngram");
@@ -3351,6 +4038,12 @@ int main(int argc, char** argv) {
     su.stagnation = cfg.stagnation_note ? (cfg.stagnation_cycle ? "on+cycle" : "on") : "off";
     su.pre_stop = cfg.pre_stop_review == 3 ? "contract" : cfg.pre_stop_review == 2 ? "call" : cfg.pre_stop_review ? "on" : "off";
     for (const std::string& t : cfg.readonly_tools) su.readonly_tools += (su.readonly_tools.empty() ? "" : ",") + t;
+    if (cfg.ledger_server)  // stage 1b: server:timeout:memo
+        su.ledger = "server:" + std::to_string(cfg.ledger_timeout_s) + ":" + std::to_string(cfg.ledger_memo);
+    if (cfg.end_gate) {  // G791: on:budget:out_max:run tools
+        su.end_gate = "on:" + std::to_string(cfg.end_gate_budget) + ":" + std::to_string(cfg.end_gate_out) + ":";
+        for (const std::string& t : cfg.run_tools) su.end_gate += (su.end_gate.back() == ':' ? "" : ",") + t;
+    }
     su.repeat = cfg.repeat == Config::Repeat::nudge || given.count("--repeat-turn-after")
                     ? repeat_name(cfg.repeat) + (":" + std::to_string(cfg.repeat_after)) : repeat_name(cfg.repeat);
     // N5 G117: the 7B's draft tau is the measured 0.4 (TAU30 x1.048, exact: it only shortens drafts; docs/HWTUNE.md),
@@ -3473,6 +4166,8 @@ int main(int argc, char** argv) {
 
     auto srv = std::make_shared<Server>();  // connection threads share it: none outlives the state it uses
     if (cfg.warm) srv->metrics.warm_run = 0;
+    srv->metrics.end_gate_on = cfg.end_gate;  // G791: its families are written only under on
+    srv->metrics.ledger_on = cfg.ledger_server;  // stage 1b: likewise
     srv->cfg = cfg;
     char err[1024];
     const std::string tj = model_dir + "/tokenizer.json", tc = model_dir + "/tokenizer_config.json";
