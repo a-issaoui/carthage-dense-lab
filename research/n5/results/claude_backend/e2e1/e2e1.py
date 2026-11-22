@@ -29,6 +29,7 @@ import argparse
 import contextlib
 import functools
 import hashlib
+import http.client
 import importlib.util
 import json
 import math
@@ -2027,6 +2028,65 @@ def task_notes(plan: list, notes: Path | None, suite: str) -> tuple[list, dict[s
             {n: hashlib.sha256(x.encode()).hexdigest() for n, x in texts.items()})
 
 
+# G790: the same list written by the model itself, one request in a fresh context before the task's session, to the
+# engine the session uses (the request and the files as shipped; no tools, no system text). SELF_LIST_ASK is the
+# measured wording (n37/t1_ledger/gen3.py: 28 of 32 against 25, 26, 25), kept byte for byte so the rows compare.
+SELF_LIST_ASK = """Below is a request and the files of a repository as they are now. Do not fix anything and do not write code.
+
+Write the complete list of behaviours the finished code must have, as a numbered list, one observable behaviour per line, at most 14 lines of at most 25 words.
+Cover every function in the files, not only the one the request names, and for each one every case its docstring, its comments or the request state: the empty input, zero, a negative number, an unknown name, the exact exception type, order, ties, the end of the output.
+Include the behaviours that already work. Where the words give a value, add one call with its result. Do not say what is wrong and do not say how to fix it.
+
+Request: %s
+
+%s"""
+SELF_LIST_MAX_TOKENS = 1500  # the measured form's
+SELF_LIST_MAX_CHARS = 60_000  # a stated bound on the joined files: a larger task is refused at the start, never cut
+SELF_LIST_TIMEOUT_S = 900  # the measured form's; outside the task's own limit
+
+
+def shipped(task: Mapping[str, Any]) -> str:
+    """A task's files as shipped, joined as the measured form joins them (G790)."""
+    return "\n\n".join(f"--- {n} ---\n{c}" for n, c in task["files"].items())
+
+
+def refuse_self_list(engine: str, suite: str, notes: Path | None, plan: list) -> None:
+    """--self-list's refusals, before anything runs (G790)."""
+    if notes is not None:
+        raise SystemExit("--self-list with --task-notes: refused, one list per prompt (the two forms are compared)")
+    if suite not in SUITES:
+        raise SystemExit(f"--self-list: refused on the suite {suite}, it is for the suites with tasks {tuple(SUITES)}")
+    if engine == "claude":
+        raise SystemExit("--self-list with --engine claude: refused, the reference engine passes on the client's "
+                         "requests under the user's login, not a bare one")
+    for name, _, _, task in plan:
+        n = len(shipped(task))
+        if n > SELF_LIST_MAX_CHARS:
+            raise SystemExit(f"--self-list: task {name!r}: its files are {n:,} characters, over the bound of "
+                             f"{SELF_LIST_MAX_CHARS:,}: refused, a list is never written from cut files")
+
+
+def self_list(port: int, prompt: str, task: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
+    """The prompt with the model's own list (as task_notes joins a file's) and the task's `self_list` record (G790).
+    Without a finished list (another stop_reason, no line that starts with a digit, a failed request) the prompt is
+    returned as it is and `skipped` says why."""
+    body = {"model": ALIAS, "max_tokens": SELF_LIST_MAX_TOKENS,
+            "messages": [{"role": "user", "content": SELF_LIST_ASK % (prompt, shipped(task))}]}
+    rq = urllib.request.Request(f"http://127.0.0.1:{port}/v1/messages", json.dumps(body).encode(),
+                                {"x-api-key": KEY, "content-type": "application/json", "anthropic-version": "2023-06-01"})
+    text, usage, lines, t0 = None, None, [], time.monotonic()
+    try:
+        with urllib.request.urlopen(rq, timeout=SELF_LIST_TIMEOUT_S) as f:
+            r = json.load(f)
+        text, stop, usage = "".join(b.get("text", "") for b in r["content"]).strip(), r["stop_reason"], r.get("usage")
+        lines = [x for x in text.splitlines() if x[:1].isdigit()]
+        skipped = f"stop_reason {stop}" if stop != "end_turn" else None if lines else "no line starts with a digit"
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, AttributeError) as e:  # a cut body too
+        skipped = f"request failed: {e!r}"
+    rec = {"lines": len(lines), "text": text, "usage": usage, "wall_s": round(time.monotonic() - t0, 1), "skipped": skipped}
+    return (prompt if skipped else f"{prompt}\n\n{NOTES_HEAD}\n" + "\n".join(lines)), rec
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -2047,6 +2107,9 @@ def main() -> None:
     r.add_argument("--variant", default="", help=f"comma-separated, of {sorted(VARIANTS)} (G372; default: none)")
     r.add_argument("--task-notes", type=Path, help="a directory of NAME.txt: a task's file is added to its prompt "
                    "(G789: a diagnostic ceiling, never a product prompt; refused on the held-out suite)")
+    r.add_argument("--self-list", action="store_true", help="before each task's session the model writes the list of "
+                   "required behaviours itself, in one request without tools, and it is added to the task's prompt "
+                   "(G790; the suites with tasks, not with --task-notes or --engine claude)")
     a = ap.parse_args()
     variant = parse_variant(a.variant)
     refuse_task_names(variant)
@@ -2071,6 +2134,8 @@ def main() -> None:
         if unknown:
             raise SystemExit(f"unknown tasks: {sorted(unknown)}")
         plan = [x for x in plan if x[0] in a.tasks.split(",")]
+    if a.self_list:
+        refuse_self_list(a.engine, a.suite, a.task_notes, plan)
     plan, noted = task_notes(plan, a.task_notes, a.suite)
     default_timeout = E2E2_TASK_TIMEOUT_S if suite else TASK_TIMEOUT_S
     timeout = a.task_timeout or default_timeout
@@ -2088,16 +2153,24 @@ def main() -> None:
         env = st.env(home, variant)
         version = subprocess.run([claude, "--version"], capture_output=True, text=True, env=env).stdout.strip()
         t_run = time.monotonic()
-        stopped = False
+        stopped, listing = False, 0.0  # listing: the seconds the lists took (G790), outside the run's budget too
         for name, prompt, task_repo, hidden in plan:
             if stopped:  # every planned task is in the record: the completion rate is over the whole plan
                 tasks.append({"name": name, "skipped": "the run stopped"})
                 continue
-            left = budget - (time.monotonic() - t_run)
+            left = budget - (time.monotonic() - t_run - listing)
             if left <= 60:
                 tasks.append({"name": name, "skipped": "run budget spent"})
                 continue
+            own = None
+            if a.self_list and hidden is not None:  # G790: one request to the engine itself, not through the proxy
+                prompt, own = self_list(st.proxy.backend, prompt, hidden)
+                listing += own["wall_s"]
+                print(f"e2e1: {name}: own list {own['lines']} lines, {own['wall_s']} s"
+                      + (f", not used ({own['skipped']})" if own["skipped"] else ""), flush=True)
             t = st.session(name, prompt, task_repo, env, min(timeout, left), hidden, variant)
+            if own is not None:
+                t["self_list"] = own
             tasks.append(t)
             print(f"e2e1: {name}: success {t['success']} ({t['why']}), {len(t['turns'])} turns, {t['wall_s']} s",
                   flush=True)
@@ -2114,9 +2187,11 @@ def main() -> None:
     first = next((json.loads(ln) for ln in (work / "raw_turns.jsonl").read_text().splitlines()), {}) \
         if (work / "raw_turns.jsonl").exists() else {}
     system = scrub(json.dumps((first.get("request") or {}).get("system"), sort_keys=True), SUBS)
+    lists = [t["self_list"] for t in tasks if "self_list" in t]  # G790: the lists asked for; used = joined to the prompt
+    listed = {"on": a.self_list, "used": sum(not x["skipped"] for x in lists), "skipped": sum(bool(x["skipped"]) for x in lists)}
     record = {
         "format": "carthage-e2e1/1", "engine": a.engine, "claude_version": version,
-        "suite": a.suite, "suite_sha256": suite.SUITE_SHA256 if suite else None, "variant": list(variant), "task_notes": noted, "sandbox": "bwrap, own network namespace",
+        "suite": a.suite, "suite_sha256": suite.SUITE_SHA256 if suite else None, "variant": list(variant), "task_notes": noted, "self_list": listed, "sandbox": "bwrap, own network namespace",
         "score": score(tasks, continuity_of(suite, [n for n, *_ in plan])),
         "peak_vram_mib": peak, "task_timeout_s": timeout,
         # reproducibility (G371): the weights' bytes and the first request's system prompt (local paths scrubbed)
@@ -2136,6 +2211,8 @@ def main() -> None:
         "proxy_requests": proxy.requests, "proxy_failures": proxy.failures,
         "tasks": tasks, "summary": [summarize(t) for t in tasks if "turns" in t],
     }
+    if a.self_list:
+        record["self_list_note"] = "end-of-run server counters and peak VRAM include the list requests"
     record = scrub(record, SUBS)
     text = json.dumps(record, indent=1)
     found = leaks(text, leak_needles(work))
@@ -2147,6 +2224,8 @@ def main() -> None:
     if st.get("expert_cache_blocks") is not None:  # G422: the figure two rows' timings are compared at
         print(f"e2e1: expert cache {st['expert_cache_blocks']} blocks at load, {st.get('device_before_load_mib')} MiB of "
               "device memory in use before it")
+    if a.self_list:
+        print(f"e2e1: own lists: {listed['used']} used, {listed['skipped']} not used, {round(listing, 1)} s")
     print(f"e2e1: wrote {a.out}")
 
 

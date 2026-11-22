@@ -1941,3 +1941,157 @@ def test_g789_task_notes_join_the_prompt_of_their_task_only_and_never_on_held_ou
         e2e1.task_notes(plan, tmp_path, "heldout")
     with pytest.raises(SystemExit, match="no NAME.txt"):
         e2e1.task_notes([plan[1]], tmp_path, "e2e2")
+
+
+# ---------------------------------------------------------------- N5 G790: the requirement list the model writes itself
+
+@pytest.fixture
+def lister():
+    """A stub of the engine's /v1/messages: it answers with `reply` (a dict, an HTTP status, or "cut": a body that ends
+    before its stated length) and keeps each request."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    got = {"reply": {}, "requests": []}
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+            got["requests"].append((self.path, {k.lower(): v for k, v in self.headers.items()}, body))
+            status, data = (got["reply"], b"{}") if isinstance(got["reply"], int) else (200, json.dumps(got["reply"]).encode())
+            self.send_response(status)
+            self.send_header("content-length", str(len(data) + 50 * (got["reply"] == "cut")))
+            self.end_headers()
+            self.wfile.write(data)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    got["port"] = srv.server_address[1]
+    yield got
+    srv.shutdown()
+    srv.server_close()
+
+
+def _reply(text, stop="end_turn"):
+    return {"content": [{"type": "text", "text": text}], "stop_reason": stop, "usage": {"input_tokens": 9, "output_tokens": 5}}
+
+
+G790_ASK_SHA256 = "d51d5f5df4eb80859215e8cb6105deeeefd4b530645dc10dd0913936e8e6777e"
+G790_TASK = {"name": "a", "prompt": "fix a", "files": {"a.py": "def f():\n    return 1\n", "t/b.txt": "two\n"}}
+
+
+def test_g790_the_models_own_list_joins_the_prompt_as_task_notes_do(lister, tmp_path):
+    lister["reply"] = _reply("Here is the list:\n1. f returns 1\n2. f takes no argument\n\nThat is all.")
+    prompt, rec = e2e1.self_list(lister["port"], "fix a", G790_TASK)
+    assert prompt == f"fix a\n\n{e2e1.NOTES_HEAD}\n1. f returns 1\n2. f takes no argument"  # the digit lines only
+    (tmp_path / "a.txt").write_text("1. f returns 1\n2. f takes no argument\n")
+    assert prompt == e2e1.task_notes([("a", "fix a", tmp_path, None)], tmp_path, "e2e2")[0][0][1]  # the same form
+    assert rec["lines"] == 2 and rec["skipped"] is None and rec["text"] == lister["reply"]["content"][0]["text"]
+    assert rec["usage"] == {"input_tokens": 9, "output_tokens": 5} and isinstance(rec["wall_s"], float)
+    assert set(rec) == {"lines", "text", "usage", "wall_s", "skipped"}
+    # one request, to the engine's own route with the row's key and alias: the files as shipped, no tools, no system
+    [(path, headers, body)] = lister["requests"]
+    assert path == "/v1/messages" and headers["x-api-key"] == e2e1.KEY
+    assert set(body) == {"model", "max_tokens", "messages"} and body["model"] == e2e1.ALIAS and body["max_tokens"] == 1500
+    [msg] = body["messages"]
+    assert msg["role"] == "user" and msg["content"] == e2e1.SELF_LIST_ASK % (
+        "fix a", "--- a.py ---\ndef f():\n    return 1\n\n\n--- t/b.txt ---\ntwo\n")
+
+
+def test_g790_the_ask_is_the_measured_one():
+    """The wording of research/n5/results/n37/t1_ledger/gen3.py (28 of 32), byte for byte: the rows stay comparable."""
+    src = (ROOT / "research/n5/results/n37/t1_ledger/gen3.py").read_text()
+    assert e2e1.SELF_LIST_ASK == src.split('ASK = """', 1)[1].split('"""', 1)[0]
+    assert hashlib.sha256(e2e1.SELF_LIST_ASK.encode()).hexdigest() == G790_ASK_SHA256
+    for name, load in e2e1.task_sets().items():  # the head both forms add names no task (the hygiene rule's matcher)
+        assert e2e1.name_hits({"NOTES_HEAD": e2e1.NOTES_HEAD}, e2e1.set_words(name, load())) == [], name
+
+
+@pytest.mark.parametrize("reply, why", [
+    (_reply("1. f returns 1\n2. f takes", "max_tokens"), "stop_reason max_tokens"),
+    (_reply("I cannot say.\n- f returns 1"), "no line starts with a digit"),
+    (_reply(""), "no line starts with a digit"),
+    (500, "request failed"), ({"type": "error"}, "request failed"), ("cut", "request failed: IncompleteRead")])
+def test_g790_without_a_finished_list_the_task_runs_without_one_and_the_record_says_why(lister, reply, why):
+    lister["reply"] = reply
+    prompt, rec = e2e1.self_list(lister["port"], "fix a", G790_TASK)
+    assert prompt == "fix a" and rec["skipped"].startswith(why) and len(lister["requests"]) == 1
+    assert set(rec) == {"lines", "text", "usage", "wall_s", "skipped"} and rec["wall_s"] >= 0
+    if isinstance(reply, dict) and "content" in reply:
+        assert rec["text"] == reply["content"][0]["text"] and rec["usage"] == reply["usage"]
+        assert rec["lines"] == (2 if why.startswith("stop_reason") else 0)
+
+
+def test_g790_a_dead_engine_is_a_recorded_reason_not_a_crash():
+    prompt, rec = e2e1.self_list(e2e1.free_port(), "fix a", G790_TASK)
+    assert prompt == "fix a" and rec["skipped"].startswith("request failed") and rec["lines"] == 0 and rec["text"] is None
+
+
+def test_g790_the_refusals_are_before_anything_runs(tmp_path):
+    plan = [("a", "fix a", tmp_path, G790_TASK)]
+    e2e1.refuse_self_list("kat", "e2e2", None, plan)
+    e2e1.refuse_self_list("fake", "heldout", None, plan)  # the held-out suite takes it: nothing comes from outside
+    e2e1.refuse_self_list("fake", "devset2", None, plan)
+    with pytest.raises(SystemExit, match="--self-list.*--task-notes"):
+        e2e1.refuse_self_list("kat", "e2e2", tmp_path, plan)
+    with pytest.raises(SystemExit, match="--self-list.*e2e1"):
+        e2e1.refuse_self_list("kat", "e2e1", None, [("list", "p", tmp_path, None)])
+    with pytest.raises(SystemExit, match="--self-list.*--engine claude"):
+        e2e1.refuse_self_list("claude", "e2e2", None, plan)
+    full = "y" * (e2e1.SELF_LIST_MAX_CHARS - len("--- x.py ---\n"))
+    at = dict(G790_TASK, name="big", files={"x.py": full})
+    e2e1.refuse_self_list("kat", "e2e2", None, [("big", "p", tmp_path, at)])  # exactly the bound: taken
+    over = dict(at, files={"x.py": full + "y"})
+    with pytest.raises(SystemExit, match=r"--self-list: task 'big'.*60,001.*60,000"):
+        e2e1.refuse_self_list("kat", "e2e2", None, [*plan, ("big", "p", tmp_path, over)])
+
+
+def test_g790_a_run_with_self_list_gives_each_session_its_list_and_records_it(lister, tmp_path, monkeypatch, capsys):
+    """main()'s own path, the engine and the client stubbed: the first task's list is used, the second's request fails."""
+    from types import SimpleNamespace
+    tasks = [G790_TASK, dict(G790_TASK, name="b", prompt="fix b")]
+    monkeypatch.setitem(e2e1.SUITES, "e2e2", lambda: SimpleNamespace(TASKS=tasks, SUITE_SHA256="s", CONTINUITY=()))
+    monkeypatch.setattr(e2e1, "SUBS", [])
+    monkeypatch.setattr(e2e1, "find_claude", lambda: "claude")
+    monkeypatch.setattr(e2e1, "make_repo", lambda *a: None)
+    monkeypatch.setattr(e2e1.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="v\n"))
+    lister["reply"], sessions = _reply("The list:\n1. f returns 1\n2. f takes no argument"), []
+
+    def session(name, prompt, repo, env, limit, hidden, variant):
+        sessions.append((name, prompt, hidden))
+        lister["reply"] = 500  # the next task's list request fails
+        return {"name": name, "success": True, "why": "h", "timeout": False, "wall_s": 1.0, "turns": [],
+                "outside_connects": [], "strace_present": True}
+
+    (tmp_path / "server.log").write_text("")
+    st = SimpleNamespace(
+        env=lambda home, variant: {}, session=session, cmd=["server"], peak_vram_mib=None, load_s=0.0,
+        log=tmp_path / "server.log", image={"path": "/opt/server", "sha256": "d"},
+        proxy=SimpleNamespace(backend=lister["port"], metrics_end={}, requests=0, failures=0))
+    monkeypatch.setattr(e2e1, "stack", lambda *a, **k: e2e1.contextlib.nullcontext(st))
+
+    def run(*flags):
+        work = tmp_path / f"work{len(flags)}"
+        monkeypatch.setattr(e2e1.sys, "argv", ["e2e1.py", "run", "--engine", "fake", "--suite", "e2e2", "--work", str(work),
+                                               "--out", str(work / "run.json"), *flags])
+        e2e1.main()
+        return json.loads((work / "run.json").read_text()), capsys.readouterr().out
+
+    rec, out = run("--self-list")
+    assert sessions == [("a", f"fix a\n\n{e2e1.NOTES_HEAD}\n1. f returns 1\n2. f takes no argument", tasks[0]),
+                        ("b", "fix b", tasks[1])]  # the list's kept lines after the head; the hidden tests' task as it is
+    assert sessions[0][2] is tasks[0] and sessions[1][2] is tasks[1]
+    assert [len(x) for x in lister["requests"]] == [3, 3]  # one list request per task, to the engine's own port
+    a, b = (t["self_list"] for t in rec["tasks"])
+    assert (a["lines"], a["skipped"]) == (2, None) and b["lines"] == 0 and b["skipped"].startswith("request failed")
+    assert rec["self_list"] == {"on": True, "used": 1, "skipped": 1}
+    assert rec["self_list_note"] == "end-of-run server counters and peak VRAM include the list requests"
+    assert "e2e1: own lists: 1 used, 1 not used, " in out and "a: own list 2 lines" in out
+    # without the flag: no request, the prompts as they are, the same shape of the run's key and no note
+    del sessions[:], lister["requests"][:]
+    rec, out = run()
+    assert sessions == [("a", "fix a", tasks[0]), ("b", "fix b", tasks[1])] and lister["requests"] == []
+    assert rec["self_list"] == {"on": False, "used": 0, "skipped": 0} and "self_list_note" not in rec
+    assert all("self_list" not in t for t in rec["tasks"]) and "own list" not in out

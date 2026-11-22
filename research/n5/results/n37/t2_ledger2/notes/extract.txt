@@ -1,0 +1,14 @@
+1. `clean()` in `common.py` lowercases, strips surrounding whitespace, and collapses inner whitespace runs into single spaces.
+2. `names.same_name("  Ada   Lovelace ", "ada lovelace")` returns `True`.
+3. `names.initials("  ada   LOVELACE ")` returns `"AL"`.
+4. `names.initials("")` returns `""`.
+5. `tags.tag_set("Red, blue ,RED")` returns `{"red", "blue"}`.
+6. `tags.tag_set("")` returns `set()`.
+7. `tags.tag_set(" , , ")` returns `set()`.
+8. `tags.tag_set("hello")` returns `{"hello"}`.
+9. No `.py` file contains the name `_clean`.
+10. `common.py` exports `clean()` used by both `names.py` and `tags.py`.
+11. `names.py` and `tags.py` do not define their own `_clean`.
+12. `same_name` with identical cleaned names returns `True`.
+13. `same_name` with different cleaned names returns `False`.
+14. `tag_set` with empty strings after cleaning ignores them.

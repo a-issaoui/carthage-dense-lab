@@ -1,0 +1,14 @@
+1. Returns an empty list when given an empty list of rows.
+2. Raises ValueError when given a list of rows with varying lengths.
+3. Returns a list with one line for a single-row input containing only the header.
+4. Pads each cell with trailing spaces to match the widest cell in its column.
+5. Joins cells within a row using the separator ' | '.
+6. Right-aligns columns where every non-header cell consists solely of digits and an optional leading minus sign.
+7. Left-aligns all other columns, including those with headers that are not integers.
+8. Right-aligns a column if its header is an integer and all data cells are integers.
+9. Left-aligns a column if any non-header cell is not an integer.
+10. Draws the second line as a rule using dashes for column widths joined by '-+-'.
+11. Handles negative integer values correctly for right-alignment detection.
+12. Returns ["name   | qty", "-------+----", "bolt   |   5", "washer | 120"] for the example input.
+13. Treats the first row as the header for alignment and width calculations.
+14. Ensures the rule line width matches the total width of the header line.

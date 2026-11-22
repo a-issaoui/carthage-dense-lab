@@ -1,0 +1,14 @@
+1. get_path({"a": 1}, "") returns {"a": 1}
+2. get_path({"a": {"b": [10, {"c": 5}]}}, "a.b[1].c") returns 5
+3. get_path({"a": 1}, "b") returns None
+4. get_path({"a": 1}, "b", "default") returns "default"
+5. get_path({"a": [1, 2]}, "a[1]") returns 2
+6. get_path({"a": [1, 2]}, "a[5]") returns None
+7. get_path({"a": 1}, "a[0]") returns None
+8. get_path({"a": [1, 2]}, "a.b") returns None
+9. get_path({"a": 1}, "a..b") raises ValueError
+10. get_path({"a": 1}, ".a") raises ValueError
+11. get_path({"a": 1}, "a.") raises ValueError
+12. get_path({"a": 1}, "a[") raises ValueError
+13. get_path({"a": 1}, "a[x]") raises ValueError
+14. get_path({"a": 1}, "a[-1]") raises ValueError

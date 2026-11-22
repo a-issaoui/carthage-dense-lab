@@ -1,0 +1,14 @@
+1. `RingBuffer(0)` raises `ValueError`.
+2. `RingBuffer(-1)` raises `ValueError`.
+3. `RingBuffer(1)` creates a buffer with capacity 1.
+4. `len(RingBuffer(1))` returns 0 initially.
+5. Appending to an empty buffer increases length by one.
+6. `RingBuffer(2)` holding one item has length 1.
+7. Appending fills the buffer up to capacity.
+8. Appending beyond capacity drops the oldest item.
+9. `len()` never exceeds the specified capacity.
+10. Index 0 retrieves the oldest item.
+11. Index `-1` retrieves the newest item.
+12. Positive indices count from the oldest item.
+13. Negative indices count from the newest item.
+14. Accessing an out-of-range index raises `IndexError`.
