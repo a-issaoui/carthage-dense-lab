@@ -108,3 +108,30 @@ answers carried the same call several times over). The largest prompt, 10,728 an
 11,000 to 16,000.
 By the rule: the flag stays off by default and is now the KAT launcher's candidate; it enters the launcher only
 after the targeted tasks and guards with it on (results/n37/t1_results).
+
+## Addendum 2 (G772), written 2026-11-22 03:30 before the run: the distinct-command session, chained
+Change: step N takes as its argument a mark that only step N-1 prints, so the commands cannot be written ahead;
+the session's check adds "at least 100 answers carried a call". Server e4ad99a4 on the rows' default flags
+(`--stagnation-note on`, the breaker counting answers only), cyclesn twice.
+Prediction [calc from the identical-command sessions: 103 requests, 4.5 s per cycle]:
+- 2 of 2; 101 to 110 requests per session (a mistyped mark costs one more); every answer HTTP 200;
+- turns ended and reminders by the breaker: 0 (no two answers are identical);
+- largest prompt 10,500 to 13,500 tokens; 400 to 600 s per session; peak under 3,600 MiB.
+Rule: 2 of 2 is the measurement of 100 consecutive distinct tool cycles on the default flags; a failure is read at
+its first divergence and registered, nothing is tuned and rerun here.
+
+## Addendum 2 read-out 2026-11-22 03:58 [measured] (run3n.json, run3.log; 26 min under the lock)
+| session | pass | requests | Bash calls | largest prompt | wall s |
+|---|---|---|---|---|---|
+| cyclesn 1 | pass | 103 | 200 | 20,852 | 758 |
+| cyclesn 2 | pass | 103 | 200 | 20,852 | 750 |
+
+All 206 answers HTTP 200, no rejected call, no turn ended or reminded, peak 3,590 MiB. 100 consecutive distinct
+tool cycles work on the default flags, 2 of 2: with the identical-command sessions under the flag this is the
+capability's measurement (G772 closed).
+Predictions: pass, requests (103 in 101 to 110) and zero breaker events as predicted. Missed: the largest prompt
+(20,852 against 10,500 to 13,500) and the time (750 to 758 s against 400 to 600). Cause [measured, from the last
+request's history]: 98 of 100 answers carried the step's command twice, the second with the description "... again";
+the second run fails ("wrong argument") and its error is carried in the history, so every cycle costs two calls and
+two results. The model was the identical-command sessions (one call's result per cycle); the duplicate was not in it.
+The duplicate rule does not drop these: the two calls differ in the `description` field (G773).

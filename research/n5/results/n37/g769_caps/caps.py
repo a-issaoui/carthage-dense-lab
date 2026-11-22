@@ -67,15 +67,17 @@ else:
     print("ALL STEPS DONE. Final code: " + hashlib.sha256(b"{SECRET}:final").hexdigest()[:12])
 '''
 # the addendum's stepper: every command is different (the step's number is its argument)
+# N5 G772: each step's argument is a mark only the step before prints, so the commands cannot be written ahead in
+# one answer (the first version took the step's number: 101 calls in 5 requests)
 STEPN = f'''import hashlib, pathlib, sys
 p = pathlib.Path(".step")
 n = int(p.read_text()) + 1 if p.exists() else 1
-if sys.argv[1:] != [str(n)]:
-    raise SystemExit(f"wrong step: run `python3 step.py {{n}}`")
+mark = lambda k: "start" if k == 0 else hashlib.sha256(f"{SECRET}:{{k}}".encode()).hexdigest()[:8]
+if sys.argv[1:] != [mark(n - 1)]:
+    raise SystemExit("wrong argument: run step.py with the argument the last step printed (`start` for the first)")
 p.write_text(str(n))
 if n < {STEPS}:
-    print(f"step {{n}} of {STEPS} recorded (mark {{hashlib.sha256(str(n).encode()).hexdigest()[:8]}}). "
-          f"Run `python3 step.py {{n + 1}}` next.")
+    print(f"step {{n}} of {STEPS} recorded. Run `python3 step.py {{mark(n)}}` next.")
 else:
     print("ALL STEPS DONE. Final code: " + hashlib.sha256(b"{SECRET}:final").hexdigest()[:12])
 '''
@@ -121,6 +123,11 @@ def check_cycles(t: dict, repo: Path) -> dict:
     return {"bash_calls_100": names(t).count("Bash") >= STEPS, "final_code": FINAL in read(repo, "done.txt")}
 
 
+def check_cyclesn(t: dict, repo: Path) -> dict:
+    """As check_cycles, and the calls came in at least STEPS answers (N5 G772: not batches)."""
+    return {**check_cycles(t, repo), "answers_with_calls_100": sum(1 for turn in t["turns"] if turn["tool_uses"]) >= STEPS}
+
+
 # name -> (client flags, files, prompt, what must hold to pass, check, limit s)
 SESSIONS: dict[str, tuple[list[str], dict[str, str], str, tuple[str, ...], Any, float]] = {
     "default": (FULL, PKG,
@@ -139,9 +146,9 @@ SESSIONS: dict[str, tuple[list[str], dict[str, str], str, tuple[str, ...], Any, 
                "prints a final code. Then write that code into done.txt.", ("bash_calls_100", "final_code"),
                check_cycles, 1800),
     "cyclesn": (ROWS, {"step.py": STEPN, "README.md": "Run step.py as it asks.\n"},
-                "Run `python3 step.py 1` and do what its output says, one run per command and no shell loop, until "
-                "it prints a final code. Then write that code into done.txt.", ("bash_calls_100", "final_code"),
-                check_cycles, 1800),
+                "Run `python3 step.py start` and do what its output says, one run per command and no shell loop, until "
+                "it prints a final code. Then write that code into done.txt.", ("bash_calls_100", "final_code", "answers_with_calls_100"),
+                check_cyclesn, 1800),
 }
 
 

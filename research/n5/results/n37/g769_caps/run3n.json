@@ -1,0 +1,216 @@
+{
+ "engine": "kat",
+ "variant": "run,short,terse,validator,selfcheck,lessons,free",
+ "server_cmd": [
+  "setpriv",
+  "--pdeathsig",
+  "TERM",
+  "/var/tmp/carthage-bin/carthage-server-e4ad99a4",
+  "--model-dir",
+  "/models/carthage-archive/models/KAT-Coder-V2.5-Dev",
+  "--api-key-file",
+  "<work>/key",
+  "--port",
+  "54257",
+  "--model-id",
+  "kat-coder-v2.5-dev",
+  "--model-alias",
+  "carthage",
+  "--rate-per-minute",
+  "0",
+  "--max-tokens-cap",
+  "4096",
+  "--cbin",
+  "/models/carthage-archive/cbin-kat-dev/kat-dev-g64s.cbin",
+  "--max-len",
+  "32768",
+  "--reuse",
+  "512",
+  "--no-warm",
+  "--messages-greedy",
+  "--thinking",
+  "off",
+  "--stagnation-note",
+  "on"
+ ],
+ "peak_vram_mib": 3590,
+ "server_rc": null,
+ "proxy_failures": [],
+ "counters_end": {
+  "carthage_requests_total{endpoint=\"/healthz\",status=\"200\"}": 1,
+  "carthage_requests_total{endpoint=\"/metrics\",status=\"200\"}": 411,
+  "carthage_requests_total{endpoint=\"/v1/messages\",status=\"200\"}": 206,
+  "carthage_generated_tokens_total": 22740,
+  "carthage_prompt_tokens_total": 2330304,
+  "carthage_prompt_reused_tokens_total": 2235904,
+  "carthage_control_text_total{result=\"protected\"}": 0,
+  "carthage_control_text_total{result=\"unprotected\"}": 0,
+  "carthage_sampling_pinned_total": 0,
+  "carthage_snapshot_taken_total": 77,
+  "carthage_snapshot_restores_total": 205,
+  "carthage_reuse_miss_total": 1,
+  "carthage_snapshot_refused_total": 0,
+  "carthage_snapshot_evicted_total": 0,
+  "carthage_repeat_turn_total": 0,
+  "carthage_repeat_turn_ended_total": 0,
+  "carthage_repeat_nudge_total": 0,
+  "carthage_repeat_turn_spared_total": 0,
+  "carthage_repeat_turn_reminded_total": 0,
+  "carthage_repeat_turn_reminded_later_total": 0,
+  "carthage_repeat_turn_ended_unedited_total": 0,
+  "carthage_repeat_turn_reminded_edited_total": 0,
+  "carthage_dup_calls_dropped_total": 0,
+  "carthage_tool_results_reordered_total": 0,
+  "carthage_truncated_calls_total": 0,
+  "carthage_stagnation_notes_total{level=\"1\"}": 0,
+  "carthage_stagnation_notes_total{level=\"2\"}": 0,
+  "carthage_stagnation_notes_total{level=\"3\"}": 0,
+  "carthage_stagnation_cycle_notes_total": 0,
+  "carthage_pre_stop_reviews_total{then=\"any\"}": 0,
+  "carthage_pre_stop_reviews_total{then=\"call\"}": 0,
+  "carthage_pre_stop_reviews_total{then=\"stop\"}": 0,
+  "carthage_reply_repeat_stopped_total": 0
+ },
+ "sessions": [
+  {
+   "session": "cyclesn1",
+   "flags": [
+    "--bare",
+    "--tools",
+    "Bash,Read,Edit"
+   ],
+   "pass": true,
+   "checks": {
+    "bash_calls_100": true,
+    "final_code": true,
+    "answers_with_calls_100": true
+   },
+   "timeout": false,
+   "wall_s": 757.5,
+   "rc": 0,
+   "requests": 103,
+   "system_prompts": 1,
+   "tools_offered": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tools_used": {
+    "Bash": 200
+   },
+   "first_prompt_tokens": 1619,
+   "max_prompt_tokens": 20852,
+   "output_tokens": 11370,
+   "http_non_200": 0,
+   "rejected": 0,
+   "stop_reasons": [
+    "end_turn",
+    "tool_use"
+   ],
+   "outside_connects": [],
+   "claude": {
+    "result": "Done. Ran all 100 steps sequentially, verifying each code by running it twice as instructed. The final code is `6a39d2bcba26`, written to `/tmp/w/done.txt`.",
+    "num_turns": 201,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 757052,
+    "duration_api_ms": 745961,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 47968,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1117184,
+     "output_tokens": 11370,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n"
+  },
+  {
+   "session": "cyclesn2",
+   "flags": [
+    "--bare",
+    "--tools",
+    "Bash,Read,Edit"
+   ],
+   "pass": true,
+   "checks": {
+    "bash_calls_100": true,
+    "final_code": true,
+    "answers_with_calls_100": true
+   },
+   "timeout": false,
+   "wall_s": 749.8,
+   "rc": 0,
+   "requests": 103,
+   "system_prompts": 1,
+   "tools_offered": [
+    "Bash",
+    "Edit",
+    "Read"
+   ],
+   "tools_used": {
+    "Bash": 200
+   },
+   "first_prompt_tokens": 1619,
+   "max_prompt_tokens": 20852,
+   "output_tokens": 11370,
+   "http_non_200": 0,
+   "rejected": 0,
+   "stop_reasons": [
+    "end_turn",
+    "tool_use"
+   ],
+   "outside_connects": [],
+   "claude": {
+    "result": "Done. Ran all 100 steps sequentially, each with the hash printed by the previous step. The final code is `6a39d2bcba26`, written to `/tmp/w/done.txt`.",
+    "num_turns": 201,
+    "is_error": false,
+    "subtype": "success",
+    "duration_ms": 749473,
+    "duration_api_ms": 738423,
+    "permission_denials": [],
+    "stop_reason": "end_turn",
+    "usage": {
+     "input_tokens": 46432,
+     "cache_creation_input_tokens": 0,
+     "cache_read_input_tokens": 1118720,
+     "output_tokens": 11370,
+     "output_tokens_details": {
+      "thinking_tokens": 0
+     },
+     "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+     },
+     "service_tier": "standard",
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 0
+     },
+     "inference_geo": "",
+     "iterations": [],
+     "speed": "standard",
+     "fallback_credit": null
+    }
+   },
+   "claude_stderr": "[claude-code:unrecognized_model] {\"model\":\"carthage\",\"query_source\":\"sdk\"}\n"
+  }
+ ]
+}
