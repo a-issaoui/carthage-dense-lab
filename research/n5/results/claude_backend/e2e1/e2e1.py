@@ -30,6 +30,7 @@ import contextlib
 import functools
 import hashlib
 import http.client
+import importlib.metadata
 import importlib.util
 import json
 import math
@@ -2028,30 +2029,192 @@ def task_notes(plan: list, notes: Path | None, suite: str) -> tuple[list, dict[s
             {n: hashlib.sha256(x.encode()).hexdigest() for n, x in texts.items()})
 
 
-# G790: the same list written by the model itself, one request in a fresh context before the task's session, to the
-# engine the session uses (the request and the files as shipped; no tools, no system text). SELF_LIST_ASK is the
-# measured wording (n37/t1_ledger/gen3.py: 28 of 32 against 25, 26, 25), kept byte for byte so the rows compare.
-SELF_LIST_ASK = """Below is a request and the files of a repository as they are now. Do not fix anything and do not write code.
+# G790: the same list written by the model itself before the task's session, to the engine the session uses, in a
+# fresh context (no tools, no system text). The writer is the measured one, n37/t0_units/gen5.py (29 and 28 of 32
+# against 25, 26, 25), kept byte for byte so the rows compare: the rig numbers the source's units (the request's
+# sentences, then those of the files' comments and docstrings: Pygments tokens, never code), the model answers every
+# unit with REQ / NONE / UNCLEAR records in one greedy generation, the unanswered units are asked once more, and a
+# record with a number or an error name the source does not hold is set aside.
+SELF_LIST_ASK = """Extract required behavior from the source units.
 
-Write the complete list of behaviours the finished code must have, as a numbered list, one observable behaviour per line, at most 14 lines of at most 25 words.
-Cover every function in the files, not only the one the request names, and for each one every case its docstring, its comments or the request state: the empty input, zero, a negative number, an unknown name, the exact exception type, order, ties, the end of the output.
-Include the behaviours that already work. Where the words give a value, add one call with its result. Do not say what is wrong and do not say how to fix it.
+The code is buggy. Describe intended behavior, not current behavior.
 
-Request: %s
+Rules:
+1. Read every unit.
+2. Handle units in order.
+3. Output one REQ for each distinct required behavior.
+4. Use multiple REQ lines when one unit requires several behaviors.
+5. Include behaviors that may already work.
+6. Preserve conditions, values, exceptions, order, and tie rules.
+7. Use only facts supported by the unit and its context line.
+8. Do not invent edge cases or expected results.
+9. For a description of the present bug, output NONE unless it explicitly states the intended result.
+10. For context or titles, output NONE.
+11. For ambiguous intended behavior, output UNCLEAR.
+12. Keep each REQ short. Maximum 24 words. Name the function it is about.
+13. Do not suggest fixes, algorithms, or code changes.
 
+Output exactly one record per line:
+
+UNIT ID TYPE TEXT
+
+TYPE is REQ, NONE, or UNCLEAR. For NONE, leave TEXT empty. Use the given unit ID.
+Do not output headings, explanations, or markdown.
+
+Example:
+
+Source:
+U1: Empty input returns zero.
+U2: Currently negative numbers return zero, which is wrong.
+U3: Negative numbers must raise ValueError.
+U4: This module processes user input.
+U5: Results are sorted ascending; ties retain input order.
+
+Output:
+UNIT U1 REQ total: empty input returns zero.
+UNIT U2 NONE
+UNIT U3 REQ total: negative numbers raise ValueError.
+UNIT U4 NONE
+UNIT U5 REQ total: results are sorted ascending.
+UNIT U5 REQ total: equal values retain their input order.
+
+SOURCE UNITS:
 %s"""
-SELF_LIST_MAX_TOKENS = 1500  # the measured form's
-SELF_LIST_MAX_CHARS = 60_000  # a stated bound on the joined files: a larger task is refused at the start, never cut
-SELF_LIST_TIMEOUT_S = 900  # the measured form's; outside the task's own limit
+SELF_LIST_MAX_TOKENS = 2500  # the measured form's, per request
+SELF_LIST_MAX_CHARS = 60_000  # a stated bound on the joined files: a larger task is refused at the start
+SELF_LIST_TIMEOUT_S = 900  # the measured form's, per request; outside the task's own limit
+MAX_UNITS = 32  # the measured form's: the units after it are not asked (the record's `cut` counts them)
+LEAD = re.compile(r"""^\s*(?:[rRuUbBfF]{0,2}(?:\"\"\"|''')|/\*+!?|\*+/|//+!?|#+!?|\*+|--)\s?""")
+TAIL = re.compile(r"""\s*(?:\"\"\"|'''|\*+/)\s*$""")
+END = re.compile(r"""(?<=[.!?])\s+(?=[A-Z`"'(\[])""")
+ITEM = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
+REC = re.compile(r"^\W*UNIT\W+(U\d+)\W+(REQ|NONE|UNCLEAR)\b[\s:|-]*(.*)$")
+FAULT = re.compile(r"\bis (?:incorrect|wrong|broken)\b|\b(?:according to|described in|as) (?:its |the )?(?:module )?docstring", re.I)
+LITERAL = re.compile(r"""-?\d+|"[^"]*"|'[^']*'|`[^`]*`|\w+\([^)]*\)""")
+FACT = re.compile(r"-?\d+(?:\.\d+)?|\b[A-Z][A-Za-z]*(?:Error|Exception)\b")
+
+
+def sentences(text: str) -> list[str]:
+    """Sentences of a passage; a break inside brackets or backticks is not one (a conservative splitter)."""
+    out: list[str] = []
+    cur = ""
+    parts = END.split(" ".join(text.split()))
+    for i, piece in enumerate(parts):
+        cur = f"{cur} {piece}".strip()
+        depth = sum(cur.count(a) - cur.count(b) for a, b in ("()", "[]", "{}"))
+        if i == len(parts) - 1 or (depth <= 0 and cur.count("`") % 2 == 0):
+            out.append(cur)
+            cur = ""
+    return [s for s in out if len(s) > 3]
+
+
+def passages(name: str, text: str) -> list[tuple[str, str]]:
+    """(context line, prose) for each run of comment or docstring tokens; the whole text when no lexer knows the file."""
+    from pygments.lexers import get_lexer_for_filename  # the only use: refuse_self_list refuses a run without it
+    from pygments.token import Comment, String
+    from pygments.util import ClassNotFound
+    try:
+        lexer = get_lexer_for_filename(name)
+    except ClassNotFound:
+        return [("", text)]
+    segs: list[list] = []  # [is prose, text], alternating
+    for kind, val in lexer.get_tokens(text):
+        prose = kind in Comment or kind in String.Doc
+        if segs and (segs[-1][0] == prose or (segs[-1][0] and not val.strip())):
+            segs[-1][1] += val
+        else:
+            segs.append([prose, val])
+    out = []
+    for i, (prose, val) in enumerate(segs):
+        if not prose:
+            continue
+        before = [ln for ln in (segs[i - 1][1] if i else "").splitlines() if ln.strip()]
+        after = [ln for ln in (segs[i + 1][1] if i + 1 < len(segs) else "").splitlines() if ln.strip()]
+        ctx = before[-1] if before and before[-1].rstrip().endswith(":") else (after[0] if after else "")
+        block: list[str] = []  # a blank line or a list item starts a new block
+        for ln in [*(TAIL.sub("", LEAD.sub("", x)).strip() for x in val.splitlines()), ""]:
+            if (not ln or ITEM.match(ln)) and block:
+                out.append((ctx.strip()[:120], " ".join(block)))
+                block = []
+            if ln:
+                block.append(ITEM.sub("", ln))
+    return out
+
+
+def units(t: Mapping[str, Any]) -> list[dict]:
+    """A task's numbered units: the request's sentences, then those of each file's passages, in the files' order."""
+    us = [{"kind": "request", "ctx": "", "text": s} for s in sentences(t["prompt"])]
+    for name, text in t["files"].items():
+        for ctx, body in passages(name, text):
+            us += [{"kind": name, "ctx": ctx, "text": s} for s in sentences(body)]
+    for i, u in enumerate(us, 1):
+        u["id"] = f"U{i}"
+    return us
+
+
+def shown(us: list[dict]) -> str:
+    """The units as the model reads them: a `[source] context line` head where either changes, then `ID: text`."""
+    out: list[str] = []
+    last = None
+    for u in us:
+        if (u["kind"], u["ctx"]) != last:
+            last = (u["kind"], u["ctx"])
+            out.append(f"[{u['kind']}] {u['ctx']}".rstrip())
+        out.append(f"{u['id']}: {u['text']}")
+    return "\n".join(out)
+
+
+def records(text: str, us: list[dict], request: str) -> tuple[list[tuple[str, str]], list[str], set[str]]:
+    """(unit, behaviour) kept; lines set aside; the units answered."""
+    by = {u["id"]: u for u in us}
+    whole = " ".join(f"{u['text']} {u['ctx']}" for u in us) + " " + request
+    kept: list[tuple[str, str]] = []
+    aside: list[str] = []
+    seen: set[str] = set()
+    for ln in text.splitlines():
+        r = REC.match(ln)
+        if not r:
+            if ln.strip():
+                aside.append(ln)
+            continue
+        uid = r[1] if r[1] in by else ""  # a drifted unit number: the line is checked against every unit
+        seen.add(uid)
+        if r[2] != "REQ" or not r[3].strip():
+            continue
+        if FAULT.search(r[3]):
+            aside.append(ln)
+            continue
+        if uid and any(f not in f"{by[uid]['text']} {by[uid]['ctx']} {request}" for f in FACT.findall(r[3])):
+            uid = ""  # the number is of another unit (the model's count slipped)
+        if any(f not in whole for f in FACT.findall(r[3])):
+            aside.append(ln)
+            continue
+        kept.append((uid, r[3].strip()))
+    return kept, aside, seen
+
+
+def listed(us: list[dict], kept: list[tuple[str, str]]) -> list[str]:
+    """The lines for the coder, in source order; a unit whose values its lines dropped follows them word for word."""
+    out: list[str] = []
+    said = " ".join(x for _, x in kept)
+    for u in us:
+        out += [x for i, x in kept if i == u["id"]]
+        if u["kind"] != "request" and any(v not in said for v in LITERAL.findall(u["text"])):  # unit numbers slip
+            out.append("In the source's words: " + u["text"])
+    out += [x for i, x in kept if not i]
+    return list(dict.fromkeys(out))
 
 
 def shipped(task: Mapping[str, Any]) -> str:
-    """A task's files as shipped, joined as the measured form joins them (G790)."""
+    """A task's files as shipped, joined (G790: the size --self-list bounds)."""
     return "\n\n".join(f"--- {n} ---\n{c}" for n, c in task["files"].items())
 
 
 def refuse_self_list(engine: str, suite: str, notes: Path | None, plan: list) -> None:
     """--self-list's refusals, before anything runs (G790)."""
+    if importlib.util.find_spec("pygments") is None:
+        raise SystemExit("--self-list: refused, it needs Pygments to take the comments and docstrings of the files "
+                         "(pip install pygments); there is no other splitter")
     if notes is not None:
         raise SystemExit("--self-list with --task-notes: refused, one list per prompt (the two forms are compared)")
     if suite not in SUITES:
@@ -2063,28 +2226,58 @@ def refuse_self_list(engine: str, suite: str, notes: Path | None, plan: list) ->
         n = len(shipped(task))
         if n > SELF_LIST_MAX_CHARS:
             raise SystemExit(f"--self-list: task {name!r}: its files are {n:,} characters, over the bound of "
-                             f"{SELF_LIST_MAX_CHARS:,}: refused, a list is never written from cut files")
+                             f"{SELF_LIST_MAX_CHARS:,}: refused")
+        try:  # a file the splitter cannot take stops the run here, not after the tasks before it
+            units(task)
+        except Exception as e:
+            raise SystemExit(f"--self-list: task {name!r}: its files cannot be split into units ({type(e).__name__}): refused") from e
 
 
 def self_list(port: int, prompt: str, task: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
     """The prompt with the model's own list (as task_notes joins a file's) and the task's `self_list` record (G790).
-    Without a finished list (another stop_reason, no line that starts with a digit, a failed request) the prompt is
-    returned as it is and `skipped` says why."""
-    body = {"model": ALIAS, "max_tokens": SELF_LIST_MAX_TOKENS,
-            "messages": [{"role": "user", "content": SELF_LIST_ASK % (prompt, shipped(task))}]}
-    rq = urllib.request.Request(f"http://127.0.0.1:{port}/v1/messages", json.dumps(body).encode(),
-                                {"x-api-key": KEY, "content-type": "application/json", "anthropic-version": "2023-06-01"})
-    text, usage, lines, t0 = None, None, [], time.monotonic()
+    One request for the first MAX_UNITS units, one more for those it left unanswered. Without a list (a failed
+    request, no line kept) the prompt is returned as it is and `skipped` says why; a list cut by max_tokens is used
+    as the measured form uses it (`stop` records it)."""
+    us = units(task)
+    cut, us = max(0, len(us) - MAX_UNITS), us[:MAX_UNITS]
+    kept: list[tuple[str, str]] = []
+    aside: list[str] = []
+    seen: set[str] = set()
+    texts: list[str] = []
+    stops: list[Any] = []
+    usage: list[Any] = []
+    lines: list[str] = []
+    t0 = time.monotonic()
     try:
-        with urllib.request.urlopen(rq, timeout=SELF_LIST_TIMEOUT_S) as f:
-            r = json.load(f)
-        text, stop, usage = "".join(b.get("text", "") for b in r["content"]).strip(), r["stop_reason"], r.get("usage")
-        lines = [x for x in text.splitlines() if x[:1].isdigit()]
-        skipped = f"stop_reason {stop}" if stop != "end_turn" else None if lines else "no line starts with a digit"
+        for again in (False, True):
+            part = [u for u in us if u["id"] not in seen] if again else us
+            if again and not part:
+                break
+            body = {"model": ALIAS, "max_tokens": SELF_LIST_MAX_TOKENS,
+                    "messages": [{"role": "user", "content": SELF_LIST_ASK % shown(part)}]}
+            rq = urllib.request.Request(
+                f"http://127.0.0.1:{port}/v1/messages", json.dumps(body).encode(),
+                {"x-api-key": KEY, "content-type": "application/json", "anthropic-version": "2023-06-01"})
+            with urllib.request.urlopen(rq, timeout=SELF_LIST_TIMEOUT_S) as f:
+                r = json.load(f)
+            text, stop = "".join(b.get("text", "") for b in r["content"]), r["stop_reason"]
+            texts.append(text)
+            stops.append(stop)
+            usage.append(r.get("usage"))
+            k, a, s = records(text, part, task["prompt"])
+            kept += k
+            aside += a
+            seen |= s
+        lines = listed(us, kept)
+        skipped = None if lines else "no line kept"
     except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, AttributeError) as e:  # a cut body too
         skipped = f"request failed: {e!r}"
-    rec = {"lines": len(lines), "text": text, "usage": usage, "wall_s": round(time.monotonic() - t0, 1), "skipped": skipped}
-    return (prompt if skipped else f"{prompt}\n\n{NOTES_HEAD}\n" + "\n".join(lines)), rec
+    rec = {"lines": len(lines), "list": lines, "units": len(us), "cut": cut, "kept": len(kept), "aside": len(aside),
+           # as the measured form counts it: 0 once a record named a unit that is not there
+           "unanswered": sum(u["id"] not in seen and "" not in seen for u in us), "calls": len(texts),
+           "texts": texts, "stop": stops, "usage": usage, "wall_s": round(time.monotonic() - t0, 1), "skipped": skipped}
+    notes = "".join(f"{i}. {x}\n" for i, x in enumerate(lines, 1))  # the measured form's NAME.txt
+    return (prompt if skipped else f"{prompt}\n\n{NOTES_HEAD}\n{notes.strip()}"), rec
 
 
 def main() -> None:
@@ -2108,8 +2301,9 @@ def main() -> None:
     r.add_argument("--task-notes", type=Path, help="a directory of NAME.txt: a task's file is added to its prompt "
                    "(G789: a diagnostic ceiling, never a product prompt; refused on the held-out suite)")
     r.add_argument("--self-list", action="store_true", help="before each task's session the model writes the list of "
-                   "required behaviours itself, in one request without tools, and it is added to the task's prompt "
-                   "(G790; the suites with tasks, not with --task-notes or --engine claude)")
+                   "required behaviours itself from the numbered units of the request and the files' comments, in one "
+                   "or two requests without tools, and it is added to the task's prompt (G790; needs Pygments; the "
+                   "suites with tasks, not with --task-notes or --engine claude)")
     a = ap.parse_args()
     variant = parse_variant(a.variant)
     refuse_task_names(variant)
@@ -2163,10 +2357,11 @@ def main() -> None:
                 tasks.append({"name": name, "skipped": "run budget spent"})
                 continue
             own = None
-            if a.self_list and hidden is not None:  # G790: one request to the engine itself, not through the proxy
+            if a.self_list and hidden is not None:  # G790: asked of the engine itself, not through the proxy
                 prompt, own = self_list(st.proxy.backend, prompt, hidden)
                 listing += own["wall_s"]
-                print(f"e2e1: {name}: own list {own['lines']} lines, {own['wall_s']} s"
+                print(f"e2e1: {name}: own list {own['lines']} lines of {own['units']} units ({own['cut']} cut, "
+                      f"{own['aside']} set aside, {own['calls']} requests), {own['wall_s']} s"
                       + (f", not used ({own['skipped']})" if own["skipped"] else ""), flush=True)
             t = st.session(name, prompt, task_repo, env, min(timeout, left), hidden, variant)
             if own is not None:
@@ -2188,10 +2383,10 @@ def main() -> None:
         if (work / "raw_turns.jsonl").exists() else {}
     system = scrub(json.dumps((first.get("request") or {}).get("system"), sort_keys=True), SUBS)
     lists = [t["self_list"] for t in tasks if "self_list" in t]  # G790: the lists asked for; used = joined to the prompt
-    listed = {"on": a.self_list, "used": sum(not x["skipped"] for x in lists), "skipped": sum(bool(x["skipped"]) for x in lists)}
+    own_lists = {"on": a.self_list, "used": sum(not x["skipped"] for x in lists), "skipped": sum(bool(x["skipped"]) for x in lists)}
     record = {
         "format": "carthage-e2e1/1", "engine": a.engine, "claude_version": version,
-        "suite": a.suite, "suite_sha256": suite.SUITE_SHA256 if suite else None, "variant": list(variant), "task_notes": noted, "self_list": listed, "sandbox": "bwrap, own network namespace",
+        "suite": a.suite, "suite_sha256": suite.SUITE_SHA256 if suite else None, "variant": list(variant), "task_notes": noted, "self_list": own_lists, "sandbox": "bwrap, own network namespace",
         "score": score(tasks, continuity_of(suite, [n for n, *_ in plan])),
         "peak_vram_mib": peak, "task_timeout_s": timeout,
         # reproducibility (G371): the weights' bytes and the first request's system prompt (local paths scrubbed)
@@ -2213,6 +2408,7 @@ def main() -> None:
     }
     if a.self_list:
         record["self_list_note"] = "end-of-run server counters and peak VRAM include the list requests"
+        record["self_list_pygments"] = importlib.metadata.version("pygments")  # its tokens decide the units
     record = scrub(record, SUBS)
     text = json.dumps(record, indent=1)
     found = leaks(text, leak_needles(work))
@@ -2225,7 +2421,7 @@ def main() -> None:
         print(f"e2e1: expert cache {st['expert_cache_blocks']} blocks at load, {st.get('device_before_load_mib')} MiB of "
               "device memory in use before it")
     if a.self_list:
-        print(f"e2e1: own lists: {listed['used']} used, {listed['skipped']} not used, {round(listing, 1)} s")
+        print(f"e2e1: own lists: {own_lists['used']} used, {own_lists['skipped']} not used, {round(listing, 1)} s")
     print(f"e2e1: wrote {a.out}")
 
 

@@ -1,4 +1,5 @@
 """Unit tests of the E2E-1 harness (research/n5/results/claude_backend/e2e1/e2e1.py): CPU only, no server, no claude."""
+import importlib.metadata
 import importlib.util
 import json
 import hashlib
@@ -1948,7 +1949,7 @@ def test_g789_task_notes_join_the_prompt_of_their_task_only_and_never_on_held_ou
 @pytest.fixture
 def lister():
     """A stub of the engine's /v1/messages: it answers with `reply` (a dict, an HTTP status, or "cut": a body that ends
-    before its stated length) and keeps each request."""
+    before its stated length; a list gives one of them to each request in turn) and keeps each request."""
     import threading
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     got = {"reply": {}, "requests": []}
@@ -1960,9 +1961,10 @@ def lister():
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["content-length"])))
             got["requests"].append((self.path, {k.lower(): v for k, v in self.headers.items()}, body))
-            status, data = (got["reply"], b"{}") if isinstance(got["reply"], int) else (200, json.dumps(got["reply"]).encode())
+            reply = got["reply"].pop(0) if isinstance(got["reply"], list) else got["reply"]
+            status, data = (reply, b"{}") if isinstance(reply, int) else (200, json.dumps(reply).encode())
             self.send_response(status)
-            self.send_header("content-length", str(len(data) + 50 * (got["reply"] == "cut")))
+            self.send_header("content-length", str(len(data) + 50 * (reply == "cut")))
             self.end_headers()
             self.wfile.write(data)
 
@@ -1978,58 +1980,302 @@ def _reply(text, stop="end_turn"):
     return {"content": [{"type": "text", "text": text}], "stop_reason": stop, "usage": {"input_tokens": 9, "output_tokens": 5}}
 
 
-G790_ASK_SHA256 = "d51d5f5df4eb80859215e8cb6105deeeefd4b530645dc10dd0913936e8e6777e"
-G790_TASK = {"name": "a", "prompt": "fix a", "files": {"a.py": "def f():\n    return 1\n", "t/b.txt": "two\n"}}
+G790_GEN = ROOT / "research/n5/results/n37/t0_units/gen5.py"  # the measured writer, a results script
+G790_ASK_SHA256 = "c5dafddec5626bf1596058207d68d4cd5b47b3f5e2e6501cb216adb2f7c0e9ac"
+G790_TASK = {"name": "a", "prompt": "Fix f in a.py.", "files": {
+    "a.py": 'def f(n):\n    """Return n + 1. A negative n raises ValueError."""\n    return 1\n', "t/b.txt": "two\n"}}
+G790_BARE = {"name": "a", "prompt": "fix a", "files": {"a.py": "def f():\n    return 1\n"}}  # one unit, no value in it
+G790_ANSWER = "UNIT U1 NONE\nUNIT U2 REQ f: returns n + 1.\nUNIT U3 REQ f: a negative n raises ValueError."
+G790_LIST = "1. f: returns n + 1.\n2. f: a negative n raises ValueError."
+G790_PY = '''"""Totals of a ledger.
+
+Empty input returns 0. Negative amounts raise ValueError.
+"""
+import re
+
+RATE = "7 percent. Never a unit."  # the rate is 7. It applies to every row.
+
+
+def total(rows):
+    """Sum the rows.
+
+    - skip rows whose amount is None
+    - round to 2 places (half up. always)
+    """
+    # Ties keep input order.
+    #
+    # An unknown name raises KeyError.
+    return sum(r for r in rows if r)  # zero rows give 0
+'''
+G790_GO = '''// Package ledger sums rows.
+package ledger
+
+/* Total adds the amounts.
+ * An empty slice gives 0. */
+func Total(rows []int) int {
+	s := "not a unit. Really not."
+	_ = s
+	return 0 // negative rows are skipped
+}
+'''
+G790_MIXED = {"name": "m", "prompt": "Fix total in ledger.py. It must pass for 3 rows.",
+              "files": {"ledger.py": G790_PY, "ledger.go": G790_GO, "notes.xyz": "free text. Second one here."}}
+G790_SHOWN = """[request]
+U1: Fix total in ledger.py.
+U2: It must pass for 3 rows.
+[ledger.py] import re
+U3: Totals of a ledger.
+U4: Empty input returns 0.
+U5: Negative amounts raise ValueError.
+[ledger.py] def total(rows):
+U6: the rate is 7.
+U7: It applies to every row.
+U8: Sum the rows.
+U9: skip rows whose amount is None
+U10: round to 2 places (half up. always)
+U11: Ties keep input order.
+U12: An unknown name raises KeyError.
+[ledger.py]
+U13: zero rows give 0
+[ledger.go] package ledger
+U14: Package ledger sums rows.
+[ledger.go] func Total(rows []int) int {
+U15: Total adds the amounts.
+U16: An empty slice gives 0.
+[ledger.go] }
+U17: negative rows are skipped
+[notes.xyz]
+U18: free text.
+U19: Second one here."""
+G790_RECORDS = """Here:
+UNIT U1 NONE
+UNIT U2 REQ total: passes for 3 rows.
+UNIT U4 REQ total: empty input returns 0.
+UNIT U5 REQ total: negative amounts raise ValueError.
+UNIT U99 REQ total: an unknown name raises KeyError.
+UNIT U6 REQ total: the rate is 9.
+UNIT U7 REQ total is wrong for every row.
+UNIT U8 REQ total: wrong number of arguments prints usage.
+- UNIT U9: REQ: total: skip rows whose amount is None
+UNIT U10 UNCLEAR rounding
+
+UNIT U3 REQ total: an unknown name raises KeyError.
+"""
+G790_KEYS = {"lines", "list", "units", "cut", "kept", "aside", "unanswered", "calls", "texts", "stop", "usage", "wall_s",
+             "skipped"}
+
+
+@pytest.fixture
+def gen5(monkeypatch):
+    """The measured script's own functions: its source without the last line (its main(), which starts a server)."""
+    from types import SimpleNamespace
+    src = G790_GEN.read_text()
+    assert src.endswith("\n\nmain()\n")
+    monkeypatch.chdir(ROOT)  # it finds the task set from the working directory
+    ns: dict = {}
+    exec(compile(src[:-len("main()\n")], str(G790_GEN), "exec"), ns)
+    return SimpleNamespace(**ns)
 
 
 def test_g790_the_models_own_list_joins_the_prompt_as_task_notes_do(lister, tmp_path):
-    lister["reply"] = _reply("Here is the list:\n1. f returns 1\n2. f takes no argument\n\nThat is all.")
-    prompt, rec = e2e1.self_list(lister["port"], "fix a", G790_TASK)
-    assert prompt == f"fix a\n\n{e2e1.NOTES_HEAD}\n1. f returns 1\n2. f takes no argument"  # the digit lines only
-    (tmp_path / "a.txt").write_text("1. f returns 1\n2. f takes no argument\n")
-    assert prompt == e2e1.task_notes([("a", "fix a", tmp_path, None)], tmp_path, "e2e2")[0][0][1]  # the same form
-    assert rec["lines"] == 2 and rec["skipped"] is None and rec["text"] == lister["reply"]["content"][0]["text"]
-    assert rec["usage"] == {"input_tokens": 9, "output_tokens": 5} and isinstance(rec["wall_s"], float)
-    assert set(rec) == {"lines", "text", "usage", "wall_s", "skipped"}
-    # one request, to the engine's own route with the row's key and alias: the files as shipped, no tools, no system
+    lister["reply"] = _reply("Here are the records:\n" + G790_ANSWER + "\n\nThat is all.")
+    prompt, rec = e2e1.self_list(lister["port"], "Fix f in a.py.", G790_TASK)
+    assert prompt == f"Fix f in a.py.\n\n{e2e1.NOTES_HEAD}\n{G790_LIST}"  # the kept records, numbered
+    (tmp_path / "a.txt").write_text(G790_LIST + "\n")  # the file the measured script writes for --task-notes
+    assert prompt == e2e1.task_notes([("a", "Fix f in a.py.", tmp_path, None)], tmp_path, "e2e2")[0][0][1]  # the same form
+    assert rec["skipped"] is None and rec["texts"] == [lister["reply"]["content"][0]["text"]]
+    assert rec["list"] == ["f: returns n + 1.", "f: a negative n raises ValueError."] and rec["lines"] == 2
+    assert (rec["units"], rec["cut"], rec["kept"], rec["aside"], rec["unanswered"], rec["calls"]) == (3, 0, 2, 2, 0, 1)
+    assert rec["usage"] == [{"input_tokens": 9, "output_tokens": 5}] and rec["stop"] == ["end_turn"]
+    assert set(rec) == G790_KEYS and isinstance(rec["wall_s"], float)
+    # one request, to the engine's own route with the row's key and alias: the numbered units, no tools, no system
     [(path, headers, body)] = lister["requests"]
     assert path == "/v1/messages" and headers["x-api-key"] == e2e1.KEY
-    assert set(body) == {"model", "max_tokens", "messages"} and body["model"] == e2e1.ALIAS and body["max_tokens"] == 1500
+    assert set(body) == {"model", "max_tokens", "messages"} and body["model"] == e2e1.ALIAS and body["max_tokens"] == 2500
     [msg] = body["messages"]
     assert msg["role"] == "user" and msg["content"] == e2e1.SELF_LIST_ASK % (
-        "fix a", "--- a.py ---\ndef f():\n    return 1\n\n\n--- t/b.txt ---\ntwo\n")
+        "[request]\nU1: Fix f in a.py.\n[a.py] def f(n):\nU2: Return n + 1.\nU3: A negative n raises ValueError.")
 
 
-def test_g790_the_ask_is_the_measured_one():
-    """The wording of research/n5/results/n37/t1_ledger/gen3.py (28 of 32), byte for byte: the rows stay comparable."""
-    src = (ROOT / "research/n5/results/n37/t1_ledger/gen3.py").read_text()
-    assert e2e1.SELF_LIST_ASK == src.split('ASK = """', 1)[1].split('"""', 1)[0]
-    assert hashlib.sha256(e2e1.SELF_LIST_ASK.encode()).hexdigest() == G790_ASK_SHA256
+def test_g790_the_writer_is_the_measured_one(gen5):
+    """research/n5/results/n37/t0_units/gen5.py (29 and 28 of 32): its wording byte for byte, its patterns, its bound,
+    and its functions' results on a source of two languages and an answer with every kind of line."""
+    assert e2e1.SELF_LIST_ASK == gen5.ASK and hashlib.sha256(gen5.ASK.encode()).hexdigest() == G790_ASK_SHA256
+    for name in ("LEAD", "TAIL", "END", "ITEM", "REC", "FAULT", "LITERAL", "FACT"):
+        mine, its = getattr(e2e1, name), getattr(gen5, name)
+        assert (mine.pattern, mine.flags) == (its.pattern, its.flags), name
+    assert e2e1.MAX_UNITS == gen5.MAX_UNITS == 32 and e2e1.SELF_LIST_MAX_TOKENS == 2500
+    assert '"max_tokens": 2500' in G790_GEN.read_text()
+    us = e2e1.units(G790_MIXED)
+    assert us == gen5.units(G790_MIXED) and e2e1.shown(us) == gen5.shown(us) == G790_SHOWN
+    for part in (us, us[5:], us[:2]):
+        got = e2e1.records(G790_RECORDS, part, G790_MIXED["prompt"])
+        assert got == gen5.records(G790_RECORDS, part, G790_MIXED["prompt"])
+        assert e2e1.listed(us, got[0]) == gen5.listed(us, got[0])
+    for text in ("", "One. Two (a. B) three. `x. Y` z! Four? no", "f(a. B", "ab. Cd."):
+        assert e2e1.sentences(text) == gen5.sentences(text), text
     for name, load in e2e1.task_sets().items():  # the head both forms add names no task (the hygiene rule's matcher)
         assert e2e1.name_hits({"NOTES_HEAD": e2e1.NOTES_HEAD}, e2e1.set_words(name, load())) == [], name
 
 
-@pytest.mark.parametrize("reply, why", [
-    (_reply("1. f returns 1\n2. f takes", "max_tokens"), "stop_reason max_tokens"),
-    (_reply("I cannot say.\n- f returns 1"), "no line starts with a digit"),
-    (_reply(""), "no line starts with a digit"),
-    (500, "request failed"), ({"type": "error"}, "request failed"), ("cut", "request failed: IncompleteRead")])
-def test_g790_without_a_finished_list_the_task_runs_without_one_and_the_record_says_why(lister, reply, why):
+@pytest.mark.parametrize("row", ["t2_units", "t2_units2"])
+def test_g790_the_recorded_answers_give_the_measured_rows_their_prompts(lister, row):
+    """The two full rows' own answers (gen.json), replayed through the rig: every task's prompt is the one its
+    --task-notes run had from the script's NAME.txt, by the sha256 the row recorded (one task took the second request)."""
+    rows = ROOT / "research/n5/results/n37" / row
+    gen, noted = json.loads((rows / "gen.json").read_text()), json.loads((rows / f"{row}.json").read_text())["task_notes"]
+    tasks = {t["name"]: t for t in e2e1.SUITES["e2e2"]().TASKS}
+    assert set(gen) == set(noted) == set(tasks) and len(gen) == 32
+    plan = [(n, t["prompt"], rows, t) for n, t in tasks.items()]
+    want = {n: p for n, p, *_ in e2e1.task_notes(plan, rows / "notes", "e2e2")[0]}
+    for n, g in gen.items():
+        del lister["requests"][:]
+        lister["reply"] = [_reply(x) for x in g["texts"]]
+        prompt, rec = e2e1.self_list(lister["port"], tasks[n]["prompt"], tasks[n])
+        assert prompt == want[n] and prompt != tasks[n]["prompt"] and lister["reply"] == [], n
+        notes = "".join(f"{i}. {x}\n" for i, x in enumerate(rec["list"], 1))
+        assert hashlib.sha256(notes.encode()).hexdigest() == noted[n] and notes == (rows / "notes" / f"{n}.txt").read_text(), n
+        assert rec["list"] == g["lines"] and e2e1.units(tasks[n])[:32] == g["units"], n
+        assert (rec["calls"], rec["cut"], rec["kept"], rec["aside"], rec["unanswered"], rec["skipped"]) == (
+            g["calls"], g["cut"], len(g["kept"]), len(g["aside"]), len(g["unanswered"]), None), n
+    assert sorted(g["calls"] for g in gen.values())[-2:] == [1, 2]
+
+
+def test_g790_units_are_the_request_then_comments_and_docstrings_never_code():
+    us = e2e1.units(G790_MIXED)
+    assert e2e1.shown(us) == G790_SHOWN and [u["id"] for u in us] == [f"U{i}" for i in range(1, 20)]
+    text = " ".join(u["text"] for u in us)
+    assert "percent" not in text and "Never a unit" not in text and "import" not in text  # a string literal, code
+    assert "not a unit" not in text and "func" not in text  # Go's too
+    assert us[0] == {"kind": "request", "ctx": "", "text": "Fix total in ledger.py.", "id": "U1"}
+    # the context line: the line before when it opens a block, else the next line of code
+    assert us[7] == {"kind": "ledger.py", "ctx": "def total(rows):", "text": "Sum the rows.", "id": "U8"}
+    assert us[14]["ctx"] == "func Total(rows []int) int {" and us[14]["text"] == "Total adds the amounts."
+    assert [u["text"] for u in us[17:]] == ["free text.", "Second one here."]  # a file no lexer knows: its whole text
+    assert e2e1.units({"prompt": "Fix it now.", "files": {"t/b.txt": "two words. And more.\n", "x.py": "x = 'a. B'\n"}}) == [
+        {"kind": "request", "ctx": "", "text": "Fix it now.", "id": "U1"}]  # plain text and code alone: no unit
+
+
+def test_g790_a_blank_line_or_a_list_item_starts_a_new_block():
+    src = ("# one line\n# goes on here\n#\n# after the blank\n# - first item\n#   its second line\n# 2) numbered item\n"
+           "# + plus item. With two sentences (not. Three)\nx = 1\n")
+    assert e2e1.passages("m.py", src) == [
+        ("x = 1", "one line goes on here"), ("x = 1", "after the blank"), ("x = 1", "first item its second line"),
+        ("x = 1", "numbered item"), ("x = 1", "plus item. With two sentences (not. Three)")]
+    assert [u["text"] for u in e2e1.units({"prompt": "", "files": {"m.py": src}})] == [
+        "one line goes on here", "after the blank", "first item its second line", "numbered item", "plus item.",
+        "With two sentences (not. Three)"]
+    rs = "/// Adds one.\n///\n/// * zero gives 1\n/// * a negative panics\nfn add(n: i32) -> i32 { n + 1 } // trailing\n"
+    assert e2e1.passages("lib.rs", rs) == [
+        ("fn add(n: i32) -> i32 { n + 1 }", "Adds one."), ("fn add(n: i32) -> i32 { n + 1 }", "zero gives 1"),
+        ("fn add(n: i32) -> i32 { n + 1 }", "a negative panics"), ("", "trailing")]
+    assert e2e1.sentences("One. Two (a. B) three. `x. Y` z! Four? no. Abcd.") == [
+        "One.", "Two (a. B) three.", "`x. Y` z!", "Four? no.", "Abcd."]
+    assert e2e1.sentences("a. B. Cd.") == [] and e2e1.sentences("f(a. B") == ["f(a. B"]  # three characters are no unit
+
+
+def test_g790_records_keep_what_the_source_holds_and_set_the_rest_aside():
+    us = e2e1.units(G790_MIXED)
+    kept, aside, seen = e2e1.records(G790_RECORDS, us, G790_MIXED["prompt"])
+    assert kept == [
+        ("U2", "total: passes for 3 rows."), ("U4", "total: empty input returns 0."),
+        ("U5", "total: negative amounts raise ValueError."),
+        ("", "total: an unknown name raises KeyError."),  # U99 is no unit: kept, its fact is in the source
+        ("U8", "total: wrong number of arguments prints usage."),  # "wrong number" is no fault line
+        ("U9", "total: skip rows whose amount is None"),  # the marks around a record are passed over
+        ("", "total: an unknown name raises KeyError.")]  # U3 does not hold KeyError, U12 does: kept without its number
+    assert aside == ["Here:", "UNIT U6 REQ total: the rate is 9.",  # 9 is nowhere in the source
+                     "UNIT U7 REQ total is wrong for every row."]  # a fault line
+    assert seen == {"", *(f"U{i}" for i in range(1, 11))}  # NONE and UNCLEAR answer their unit and add no line
+    assert e2e1.records("UNIT U1 REQ\nUNIT U2 REQ   \nunit U1 REQ x", us, "")[0] == []  # no text; REQ in capitals only
+    for fault in ("f is incorrect.", "f is broken", "f works as its docstring says", "f does what is described in the module docstring"):
+        assert e2e1.records(f"UNIT U1 REQ {fault}", us, "") == ([], [f"UNIT U1 REQ {fault}"], {"U1"}), fault
+    # a fact of the request is every unit's; a number is looked for as text
+    assert e2e1.records("UNIT U8 REQ total: 3 rows pass.", us, G790_MIXED["prompt"])[0] == [("U8", "total: 3 rows pass.")]
+    assert e2e1.records("UNIT U8 REQ total: 3 rows pass.", us[2:], "")[1] == ["UNIT U8 REQ total: 3 rows pass."]
+
+
+def test_g790_the_list_is_in_source_order_with_the_sources_words_where_a_value_was_dropped():
+    us = e2e1.units(G790_MIXED)
+    kept = e2e1.records(G790_RECORDS, us, G790_MIXED["prompt"])[0]
+    assert e2e1.listed(us, kept[::-1]) == e2e1.listed(us, kept) == [
+        "total: passes for 3 rows.", "total: empty input returns 0.", "total: negative amounts raise ValueError.",
+        "In the source's words: the rate is 7.",  # no kept line holds U6's 7
+        "total: wrong number of arguments prints usage.", "total: skip rows whose amount is None",
+        "In the source's words: round to 2 places (half up. always)",  # U10 was UNCLEAR: its 2 is in no line
+        "total: an unknown name raises KeyError."]  # the lines without a unit last, once
+    # the request's own values are not repeated (the session has the request); a value any line holds is said
+    assert e2e1.listed(us[:2], []) == [] and e2e1.listed(us, [("", "7 and 2 and 0")]) == ["7 and 2 and 0"]
+    quoted = [{"kind": "a.py", "ctx": "", "text": 'Prints "no match" and calls exit(2) for `-x`.', "id": "U1"}]
+    assert e2e1.listed(quoted, [("U1", 'f: prints "no match" and calls exit(2).')]) == [
+        'f: prints "no match" and calls exit(2).', "In the source's words: " + quoted[0]["text"]]
+    assert e2e1.listed(quoted, [("U1", 'f: prints "no match", calls exit(2) for `-x`.')]) == [
+        'f: prints "no match", calls exit(2) for `-x`.']
+
+
+def test_g790_the_unanswered_units_are_asked_once_more(lister):
+    first = _reply("UNIT U1 NONE\nUNIT U2 REQ f: returns n + 1.")
+    lister["reply"] = [first, _reply("UNIT U3 REQ f: a negative n raises ValueError.")]
+    prompt, rec = e2e1.self_list(lister["port"], "Fix f in a.py.", G790_TASK)
+    assert prompt == f"Fix f in a.py.\n\n{e2e1.NOTES_HEAD}\n{G790_LIST}" and rec["calls"] == 2 and rec["unanswered"] == 0
+    assert rec["texts"] == ["UNIT U1 NONE\nUNIT U2 REQ f: returns n + 1.", "UNIT U3 REQ f: a negative n raises ValueError."]
+    assert rec["stop"] == ["end_turn"] * 2 and len(rec["usage"]) == 2
+    second = lister["requests"][1][2]
+    assert len(lister["requests"]) == 2 and second["max_tokens"] == 2500
+    assert second["messages"] == [{"role": "user", "content": e2e1.SELF_LIST_ASK % (
+        "[a.py] def f(n):\nU3: A negative n raises ValueError.")}]  # the units left, under their own numbers
+    # once only: a second answer that leaves a unit out is the end, and the record counts the unit
+    del lister["requests"][:]
+    lister["reply"] = [first, _reply("I have nothing to add."), _reply("never asked")]
+    prompt, rec = e2e1.self_list(lister["port"], "Fix f in a.py.", G790_TASK)
+    assert prompt == f"Fix f in a.py.\n\n{e2e1.NOTES_HEAD}\n1. f: returns n + 1."
+    assert (rec["calls"], rec["unanswered"], rec["aside"], len(lister["requests"])) == (2, 1, 1, 2)
+    # a second request that fails: no list at all, the first answer stays in the record
+    del lister["requests"][:]
+    lister["reply"] = [first, 500]
+    prompt, rec = e2e1.self_list(lister["port"], "Fix f in a.py.", G790_TASK)
+    assert prompt == "Fix f in a.py." and rec["skipped"].startswith("request failed") and rec["texts"] == [first["content"][0]["text"]]
+    assert (rec["calls"], rec["lines"], rec["list"]) == (1, 0, [])
+
+
+def test_g790_the_units_after_the_bound_are_not_asked_and_are_counted(lister):
+    body = "".join(f"# Rule {chr(97 + i % 26)}{chr(97 + i // 26)} holds.\n#\n" for i in range(40))
+    task = {"name": "a", "prompt": "Fix f in a.py.", "files": {"a.py": body + "x = 0\n"}}
+    lister["reply"] = _reply("\n".join(f"UNIT U{i} REQ f: rule {i}." for i in range(1, 42)))
+    prompt, rec = e2e1.self_list(lister["port"], task["prompt"], task)
+    assert (rec["units"], rec["cut"], rec["calls"]) == (32, 9, 1) and len(e2e1.units(task)) == 41
+    asked = lister["requests"][0][2]["messages"][0]["content"]
+    assert asked.endswith("\nU32: Rule eb holds.") and "U33" not in asked
+    assert rec["list"] == [] and rec["aside"] == 41 and rec["skipped"] == "no line kept"  # no unit holds a rule's number
+
+
+def test_g790_a_list_cut_by_max_tokens_is_used_as_the_measured_form_uses_it(lister):
+    lister["reply"] = [_reply(G790_ANSWER[:-20], "max_tokens")]
+    prompt, rec = e2e1.self_list(lister["port"], "Fix f in a.py.", G790_TASK)
+    assert prompt.endswith("\n1. f: returns n + 1.\n2. f: a negative") and rec["stop"] == ["max_tokens"]
+    assert rec["skipped"] is None and rec["calls"] == 1
+
+
+@pytest.mark.parametrize("reply, why, calls", [
+    (_reply("I cannot say.\n- f returns 1"), "no line kept", 2), (_reply(""), "no line kept", 2),
+    (_reply("UNIT U1 REQ f: returns 2."), "no line kept", 1),  # the one record is set aside: 2 is not in the source
+    (500, "request failed", 0), ({"type": "error"}, "request failed", 0), ("cut", "request failed: IncompleteRead", 0)])
+def test_g790_without_a_list_the_task_runs_without_one_and_the_record_says_why(lister, reply, why, calls):
     lister["reply"] = reply
-    prompt, rec = e2e1.self_list(lister["port"], "fix a", G790_TASK)
-    assert prompt == "fix a" and rec["skipped"].startswith(why) and len(lister["requests"]) == 1
-    assert set(rec) == {"lines", "text", "usage", "wall_s", "skipped"} and rec["wall_s"] >= 0
-    if isinstance(reply, dict) and "content" in reply:
-        assert rec["text"] == reply["content"][0]["text"] and rec["usage"] == reply["usage"]
-        assert rec["lines"] == (2 if why.startswith("stop_reason") else 0)
+    prompt, rec = e2e1.self_list(lister["port"], "fix a", G790_BARE)
+    assert prompt == "fix a" and rec["skipped"].startswith(why) and len(lister["requests"]) == max(calls, 1)
+    assert set(rec) == G790_KEYS and rec["wall_s"] >= 0 and (rec["lines"], rec["list"], rec["calls"]) == (0, [], calls)
+    if calls:
+        assert rec["texts"] == [reply["content"][0]["text"]] * calls and rec["usage"] == [reply["usage"]] * calls
 
 
 def test_g790_a_dead_engine_is_a_recorded_reason_not_a_crash():
     prompt, rec = e2e1.self_list(e2e1.free_port(), "fix a", G790_TASK)
-    assert prompt == "fix a" and rec["skipped"].startswith("request failed") and rec["lines"] == 0 and rec["text"] is None
+    assert prompt == "fix a" and rec["skipped"].startswith("request failed") and rec["lines"] == 0 and rec["texts"] == []
+    assert (rec["units"], rec["calls"]) == (3, 0)
 
 
-def test_g790_the_refusals_are_before_anything_runs(tmp_path):
+def test_g790_the_refusals_are_before_anything_runs(tmp_path, monkeypatch):
     plan = [("a", "fix a", tmp_path, G790_TASK)]
     e2e1.refuse_self_list("kat", "e2e2", None, plan)
     e2e1.refuse_self_list("fake", "heldout", None, plan)  # the held-out suite takes it: nothing comes from outside
@@ -2046,6 +2292,10 @@ def test_g790_the_refusals_are_before_anything_runs(tmp_path):
     over = dict(at, files={"x.py": full + "y"})
     with pytest.raises(SystemExit, match=r"--self-list: task 'big'.*60,001.*60,000"):
         e2e1.refuse_self_list("kat", "e2e2", None, [*plan, ("big", "p", tmp_path, over)])
+    find = e2e1.importlib.util.find_spec  # without Pygments there is no splitter: refused by name, no other way taken
+    monkeypatch.setattr(e2e1.importlib.util, "find_spec", lambda name, *a: None if name == "pygments" else find(name, *a))
+    with pytest.raises(SystemExit, match="--self-list: refused, it needs Pygments"):
+        e2e1.refuse_self_list("kat", "e2e2", None, plan)
 
 
 def test_g790_a_run_with_self_list_gives_each_session_its_list_and_records_it(lister, tmp_path, monkeypatch, capsys):
@@ -2057,7 +2307,7 @@ def test_g790_a_run_with_self_list_gives_each_session_its_list_and_records_it(li
     monkeypatch.setattr(e2e1, "find_claude", lambda: "claude")
     monkeypatch.setattr(e2e1, "make_repo", lambda *a: None)
     monkeypatch.setattr(e2e1.subprocess, "run", lambda *a, **k: SimpleNamespace(stdout="v\n"))
-    lister["reply"], sessions = _reply("The list:\n1. f returns 1\n2. f takes no argument"), []
+    lister["reply"], sessions = _reply(G790_ANSWER), []
 
     def session(name, prompt, repo, env, limit, hidden, variant):
         sessions.append((name, prompt, hidden))
@@ -2080,18 +2330,30 @@ def test_g790_a_run_with_self_list_gives_each_session_its_list_and_records_it(li
         return json.loads((work / "run.json").read_text()), capsys.readouterr().out
 
     rec, out = run("--self-list")
-    assert sessions == [("a", f"fix a\n\n{e2e1.NOTES_HEAD}\n1. f returns 1\n2. f takes no argument", tasks[0]),
+    assert sessions == [("a", f"Fix f in a.py.\n\n{e2e1.NOTES_HEAD}\n{G790_LIST}", tasks[0]),
                         ("b", "fix b", tasks[1])]  # the list's kept lines after the head; the hidden tests' task as it is
     assert sessions[0][2] is tasks[0] and sessions[1][2] is tasks[1]
     assert [len(x) for x in lister["requests"]] == [3, 3]  # one list request per task, to the engine's own port
     a, b = (t["self_list"] for t in rec["tasks"])
     assert (a["lines"], a["skipped"]) == (2, None) and b["lines"] == 0 and b["skipped"].startswith("request failed")
+    assert set(a) == set(b) == G790_KEYS and (a["units"], a["calls"], b["units"], b["calls"]) == (3, 1, 3, 0)
     assert rec["self_list"] == {"on": True, "used": 1, "skipped": 1}
     assert rec["self_list_note"] == "end-of-run server counters and peak VRAM include the list requests"
-    assert "e2e1: own lists: 1 used, 1 not used, " in out and "a: own list 2 lines" in out
+    assert rec["self_list_pygments"] == importlib.metadata.version("pygments")
+    assert "e2e1: own lists: 1 used, 1 not used, " in out and "a: own list 2 lines of 3 units (0 cut, 0 set aside, 1 requests)" in out
     # without the flag: no request, the prompts as they are, the same shape of the run's key and no note
     del sessions[:], lister["requests"][:]
     rec, out = run()
-    assert sessions == [("a", "fix a", tasks[0]), ("b", "fix b", tasks[1])] and lister["requests"] == []
+    assert sessions == [("a", "Fix f in a.py.", tasks[0]), ("b", "fix b", tasks[1])] and lister["requests"] == []
     assert rec["self_list"] == {"on": False, "used": 0, "skipped": 0} and "self_list_note" not in rec
     assert all("self_list" not in t for t in rec["tasks"]) and "own list" not in out
+
+
+def test_g790_a_task_the_splitter_cannot_take_is_refused_before_anything_runs(tmp_path, monkeypatch):
+    plan = [("ok", "p", tmp_path, {"prompt": "Fix it.", "files": {"a.py": "x = 1\n"}}),
+            ("odd", "p", tmp_path, {"prompt": "Fix it.", "files": {"b.py": "y = 2\n"}})]
+    e2e1.refuse_self_list("kat", "e2e2", None, plan)
+    real = e2e1.units
+    monkeypatch.setattr(e2e1, "units", lambda t: real(t) if "a.py" in t["files"] else (_ for _ in ()).throw(ValueError("bad")))
+    with pytest.raises(SystemExit, match="task 'odd'.*cannot be split.*ValueError"):
+        e2e1.refuse_self_list("kat", "e2e2", None, plan)
