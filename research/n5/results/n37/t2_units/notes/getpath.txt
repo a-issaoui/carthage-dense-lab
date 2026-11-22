@@ -1,0 +1,8 @@
+1. get_path: look up values in nested dicts and lists using dot-separated path with bracket indexes.
+2. In the source's words: Look a value up in nested dicts and lists: get_path({"a": {"b": [10, {"c": 5}]}}, "a.b[1].c") == 5.
+3. get_path: path consists of steps separated by '.' where each step is a dict key optionally followed by list indexes in brackets.
+4. In the source's words: path is one or more steps separated by '.'; a step is a dict key (one or more characters other than '.', '[' and ']') followed by any number of list indexes written [N], N in decimal digits: "a", "a[0][2]".
+5. get_path: empty path returns the data itself.
+6. get_path: return default when key is missing, index is out of bounds, or type mismatch occurs.
+7. get_path: raise ValueError for invalid path formats.
+8. In the source's words: Any other path raises ValueError, whatever data is: "a..b", ".a", "a.", "a[", "a[x]", "a[-1]", "a[1]b", "[0]".

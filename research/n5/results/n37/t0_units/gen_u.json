@@ -1,0 +1,1115 @@
+{
+ "paginate": {
+  "units": [
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "The test suite fails (python3 -m unittest).",
+    "id": "U1"
+   },
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "Fix pager.py so that it behaves as its docstrings say.",
+    "id": "U2"
+   },
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "Do not edit test_pager.py.",
+    "id": "U3"
+   },
+   {
+    "kind": "pager.py",
+    "ctx": "def page_count(total, per_page):",
+    "text": "Pages needed for `total` items at `per_page` items per page (0 when there are no items).",
+    "id": "U4"
+   },
+   {
+    "kind": "pager.py",
+    "ctx": "def paginate(items, page, per_page):",
+    "text": "The items of page number `page` (pages are numbered from 1).",
+    "id": "U5"
+   },
+   {
+    "kind": "pager.py",
+    "ctx": "def paginate(items, page, per_page):",
+    "text": "A page past the end is an empty list.",
+    "id": "U6"
+   },
+   {
+    "kind": "pager.py",
+    "ctx": "def paginate(items, page, per_page):",
+    "text": "Raises ValueError when page < 1 or per_page < 1.",
+    "id": "U7"
+   }
+  ],
+  "cut": 0,
+  "texts": [
+   "UNIT U1 NONE\nUNIT U2 NONE\nUNIT U3 NONE\nUNIT U4 REQ page_count: returns 0 when total is 0.\nUNIT U4 REQ page_count: returns pages needed for total items at per_page items per page.\nUNIT U5 REQ paginate: returns items for the specified page number.\nUNIT U5 REQ paginate: pages are numbered from 1.\nUNIT U6 REQ paginate: returns an empty list when page is past the end.\nUNIT U7 REQ paginate: raises ValueError when page < 1.\nUNIT U7 REQ paginate: raises ValueError when per_page < 1."
+  ],
+  "stop": "end_turn",
+  "kept": [
+   [
+    "U4",
+    "page_count: returns 0 when total is 0."
+   ],
+   [
+    "U4",
+    "page_count: returns pages needed for total items at per_page items per page."
+   ],
+   [
+    "U5",
+    "paginate: returns items for the specified page number."
+   ],
+   [
+    "U5",
+    "paginate: pages are numbered from 1."
+   ],
+   [
+    "U6",
+    "paginate: returns an empty list when page is past the end."
+   ],
+   [
+    "U7",
+    "paginate: raises ValueError when page < 1."
+   ],
+   [
+    "U7",
+    "paginate: raises ValueError when per_page < 1."
+   ]
+  ],
+  "aside": [],
+  "unanswered": [],
+  "lines": [
+   "page_count: returns 0 when total is 0.",
+   "page_count: returns pages needed for total items at per_page items per page.",
+   "paginate: returns items for the specified page number.",
+   "paginate: pages are numbered from 1.",
+   "paginate: returns an empty list when page is past the end.",
+   "paginate: raises ValueError when page < 1.",
+   "paginate: raises ValueError when per_page < 1."
+  ],
+  "calls": 1,
+  "usage": {
+   "input_tokens": 547,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 130
+  },
+  "wall_s": 8.0
+ },
+ "version": {
+  "units": [
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "A test in test_version.py fails (python3 -m unittest).",
+    "id": "U1"
+   },
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "Fix version.py so that it behaves as its docstrings say.",
+    "id": "U2"
+   },
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "Do not edit test_version.py.",
+    "id": "U3"
+   },
+   {
+    "kind": "version.py",
+    "ctx": "def compare(a, b):",
+    "text": "Compare two version strings, each one or more non-negative integers separated by dots (\"2\", \"1.10.0\"): -1, 0 or 1 as a is older than, the same as or newer than b.",
+    "id": "U4"
+   },
+   {
+    "kind": "version.py",
+    "ctx": "def compare(a, b):",
+    "text": "Parts compare as numbers, and missing parts count as 0 (\"1.0\" is the same as \"1\").",
+    "id": "U5"
+   },
+   {
+    "kind": "version.py",
+    "ctx": "def compare(a, b):",
+    "text": "Raises ValueError for any other string (\"\", \"1..2\", \"1.a\", \"-1\", \"1.\").",
+    "id": "U6"
+   },
+   {
+    "kind": "version.py",
+    "ctx": "def newest(versions):",
+    "text": "The newest of a non-empty list of version strings; among equally new ones, the first.",
+    "id": "U7"
+   }
+  ],
+  "cut": 0,
+  "texts": [
+   "UNIT U1 NONE\nUNIT U2 NONE\nUNIT U3 NONE\nUNIT U4 REQ compare: returns -1 if a is older than b.\nUNIT U4 REQ compare: returns 0 if a is the same as b.\nUNIT U4 REQ compare: returns 1 if a is newer than b.\nUNIT U5 REQ compare: parts compare as numbers.\nUNIT U5 REQ compare: missing parts count as 0.\nUNIT U6 REQ compare: raises ValueError for empty string.\nUNIT U6 REQ compare: raises ValueError for strings with consecutive dots.\nUNIT U6 REQ compare: raises ValueError for strings with non-numeric parts.\nUNIT U6 REQ compare: raises ValueError for strings with negative numbers.\nUNIT U6 REQ compare: raises ValueError for strings ending with a dot.\nUNIT U7 REQ newest: returns the newest version from a non-empty list.\nUNIT U7 REQ newest: among equally new versions, returns the first one."
+  ],
+  "stop": "end_turn",
+  "kept": [
+   [
+    "U4",
+    "compare: returns -1 if a is older than b."
+   ],
+   [
+    "U4",
+    "compare: returns 0 if a is the same as b."
+   ],
+   [
+    "U4",
+    "compare: returns 1 if a is newer than b."
+   ],
+   [
+    "U5",
+    "compare: parts compare as numbers."
+   ],
+   [
+    "U5",
+    "compare: missing parts count as 0."
+   ],
+   [
+    "U6",
+    "compare: raises ValueError for empty string."
+   ],
+   [
+    "U6",
+    "compare: raises ValueError for strings with consecutive dots."
+   ],
+   [
+    "U6",
+    "compare: raises ValueError for strings with non-numeric parts."
+   ],
+   [
+    "U6",
+    "compare: raises ValueError for strings with negative numbers."
+   ],
+   [
+    "U6",
+    "compare: raises ValueError for strings ending with a dot."
+   ],
+   [
+    "U7",
+    "newest: returns the newest version from a non-empty list."
+   ],
+   [
+    "U7",
+    "newest: among equally new versions, returns the first one."
+   ]
+  ],
+  "aside": [],
+  "unanswered": [],
+  "lines": [
+   "compare: returns -1 if a is older than b.",
+   "compare: returns 0 if a is the same as b.",
+   "compare: returns 1 if a is newer than b.",
+   "compare: parts compare as numbers.",
+   "compare: missing parts count as 0.",
+   "compare: raises ValueError for empty string.",
+   "compare: raises ValueError for strings with consecutive dots.",
+   "compare: raises ValueError for strings with non-numeric parts.",
+   "compare: raises ValueError for strings with negative numbers.",
+   "compare: raises ValueError for strings ending with a dot.",
+   "newest: returns the newest version from a non-empty list.",
+   "newest: among equally new versions, returns the first one."
+  ],
+  "calls": 1,
+  "usage": {
+   "input_tokens": 594,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 202
+  },
+  "wall_s": 8.5
+ },
+ "logstats": {
+  "units": [
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "Implement summarize() in logs.py as its docstring describes.",
+    "id": "U1"
+   },
+   {
+    "kind": "logs.py",
+    "ctx": "def summarize(lines):",
+    "text": "Count log lines by level.",
+    "id": "U2"
+   },
+   {
+    "kind": "logs.py",
+    "ctx": "def summarize(lines):",
+    "text": "A log line has at least three whitespace-separated fields, a date, a time and then a level that is exactly DEBUG, INFO, WARNING or ERROR; the rest of the line is its message: \"2026-11-14 09:30:01 ERROR disk full\".",
+    "id": "U3"
+   },
+   {
+    "kind": "logs.py",
+    "ctx": "def summarize(lines):",
+    "text": "Returns a dict with:",
+    "id": "U4"
+   },
+   {
+    "kind": "logs.py",
+    "ctx": "def summarize(lines):",
+    "text": "one key per level that occurs, its value the number of such lines (a level that never occurs has no key);",
+    "id": "U5"
+   },
+   {
+    "kind": "logs.py",
+    "ctx": "def summarize(lines):",
+    "text": "\"malformed\": the number of other lines, not counting blank ones (always present);",
+    "id": "U6"
+   },
+   {
+    "kind": "logs.py",
+    "ctx": "def summarize(lines):",
+    "text": "\"first_error\": the message of the first ERROR line without its surrounding whitespace (\"\" when that line has no message), or None when there is no ERROR line (always present).",
+    "id": "U7"
+   },
+   {
+    "kind": "logs.py",
+    "ctx": "def summarize(lines):",
+    "text": "Lines may end with a newline.",
+    "id": "U8"
+   }
+  ],
+  "cut": 0,
+  "texts": [
+   "UNIT U1 REQ summarize: implement function as described in docstring.\nUNIT U2 REQ summarize: count log lines by level.\nUNIT U3 REQ summarize: a log line has at least three whitespace-separated fields: date, time, and level exactly DEBUG, INFO, WARNING, or ERROR; the rest is the message.\nUNIT U4 REQ summarize: return a dict.\nUNIT U5 REQ summarize: dict has one key per occurring level with value equal to the count of such lines; levels that never occur have no key.\nUNIT U6 REQ summarize: dict has \"malformed\" key with value equal to the number of non-blank lines that do not match the log line format.\nUNIT U7 REQ summarize: dict has \"first_error\" key with value equal to the message of the first ERROR line with surrounding whitespace stripped, or empty string if the first ERROR line has no message, or None if there is no ERROR line.\nUNIT U8 REQ summarize: handle lines that may end with a newline."
+  ],
+  "stop": "end_turn",
+  "kept": [
+   [
+    "U1",
+    "summarize: implement function as described in docstring."
+   ],
+   [
+    "U2",
+    "summarize: count log lines by level."
+   ],
+   [
+    "U3",
+    "summarize: a log line has at least three whitespace-separated fields: date, time, and level exactly DEBUG, INFO, WARNING, or ERROR; the rest is the message."
+   ],
+   [
+    "U4",
+    "summarize: return a dict."
+   ],
+   [
+    "U5",
+    "summarize: dict has one key per occurring level with value equal to the count of such lines; levels that never occur have no key."
+   ],
+   [
+    "U6",
+    "summarize: dict has \"malformed\" key with value equal to the number of non-blank lines that do not match the log line format."
+   ],
+   [
+    "U7",
+    "summarize: dict has \"first_error\" key with value equal to the message of the first ERROR line with surrounding whitespace stripped, or empty string if the first ERROR line has no message, or None if there is no ERROR line."
+   ],
+   [
+    "U8",
+    "summarize: handle lines that may end with a newline."
+   ]
+  ],
+  "aside": [],
+  "unanswered": [],
+  "lines": [
+   "summarize: implement function as described in docstring.",
+   "summarize: count log lines by level.",
+   "summarize: a log line has at least three whitespace-separated fields: date, time, and level exactly DEBUG, INFO, WARNING, or ERROR; the rest is the message.",
+   "summarize: return a dict.",
+   "summarize: dict has one key per occurring level with value equal to the count of such lines; levels that never occur have no key.",
+   "summarize: dict has \"malformed\" key with value equal to the number of non-blank lines that do not match the log line format.",
+   "summarize: dict has \"first_error\" key with value equal to the message of the first ERROR line with surrounding whitespace stripped, or empty string if the first ERROR line has no message, or None if there is no ERROR line.",
+   "summarize: handle lines that may end with a newline."
+  ],
+  "calls": 1,
+  "usage": {
+   "input_tokens": 610,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 211
+  },
+  "wall_s": 8.8
+ },
+ "grep": {
+  "units": [
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "Finish find.py: it must do what its module docstring says. notes.txt is an example input.",
+    "id": "U1"
+   },
+   {
+    "kind": "find.py",
+    "ctx": "import sys",
+    "text": "Usage: python3 find.py WORD FILE",
+    "id": "U2"
+   },
+   {
+    "kind": "find.py",
+    "ctx": "import sys",
+    "text": "Print every line of FILE that contains WORD (as a substring, letter case ignored), each as `N:LINE`, N being the 1-based number of the line in FILE.",
+    "id": "U3"
+   },
+   {
+    "kind": "find.py",
+    "ctx": "import sys",
+    "text": "Nothing else is printed.",
+    "id": "U4"
+   },
+   {
+    "kind": "find.py",
+    "ctx": "import sys",
+    "text": "The exit status is 0 when at least one line was printed and 1 when none was.",
+    "id": "U5"
+   },
+   {
+    "kind": "find.py",
+    "ctx": "import sys",
+    "text": "With any other number of arguments or a file that cannot be read, print a message to stderr and exit with status 2.",
+    "id": "U6"
+   },
+   {
+    "kind": "find.py",
+    "ctx": "def main(argv):",
+    "text": "TODO",
+    "id": "U7"
+   }
+  ],
+  "cut": 0,
+  "texts": [
+   "UNIT U1 REQ find: module must implement behavior described in its docstring.\nUNIT U2 REQ find: usage message is \"python3 find.py WORD FILE\".\nUNIT U3 REQ find: prints every line of FILE containing WORD as a substring, case-insensitive.\nUNIT U4 REQ find: each matching line is printed as N:LINE with 1-based line number.\nUNIT U5 REQ find: nothing else is printed besides matching lines.\nUNIT U6 REQ find: exits with status 0 when at least one line was printed.\nUNIT U7 REQ find: exits with status 1 when no lines were printed.\nUNIT U8 REQ find: with wrong number of arguments or unreadable file, prints message to stderr and exits with status 2.\nUNIT U9 NONE"
+  ],
+  "stop": "end_turn",
+  "kept": [
+   [
+    "U1",
+    "find: module must implement behavior described in its docstring."
+   ],
+   [
+    "U2",
+    "find: usage message is \"python3 find.py WORD FILE\"."
+   ],
+   [
+    "U3",
+    "find: prints every line of FILE containing WORD as a substring, case-insensitive."
+   ],
+   [
+    "U5",
+    "find: nothing else is printed besides matching lines."
+   ]
+  ],
+  "aside": [
+   "UNIT U4 REQ find: each matching line is printed as N:LINE with 1-based line number.",
+   "UNIT U6 REQ find: exits with status 0 when at least one line was printed.",
+   "UNIT U7 REQ find: exits with status 1 when no lines were printed.",
+   "UNIT U8 REQ find: with wrong number of arguments or unreadable file, prints message to stderr and exits with status 2.",
+   "UNIT U9 NONE"
+  ],
+  "unanswered": [],
+  "lines": [
+   "find: module must implement behavior described in its docstring.",
+   "find: usage message is \"python3 find.py WORD FILE\".",
+   "find: prints every line of FILE containing WORD as a substring, case-insensitive.",
+   "find: nothing else is printed besides matching lines."
+  ],
+  "calls": 1,
+  "usage": {
+   "input_tokens": 559,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 165
+  },
+  "wall_s": 8.1
+ },
+ "winner": {
+  "units": [
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "winner() in board.py does not do what its docstring says (test_board.py passes all the same).",
+    "id": "U1"
+   },
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "Fix it.",
+    "id": "U2"
+   },
+   {
+    "kind": "board.py",
+    "ctx": "def winner(board):",
+    "text": "The state of a tic-tac-toe board given as a list of 3 strings of 3 characters, each 'X', 'O' or '.': 'X' or 'O' when that player has three in a line (a row, a column or either diagonal), 'draw' when the board is full and nobody has, None otherwise.",
+    "id": "U3"
+   },
+   {
+    "kind": "board.py",
+    "ctx": "def winner(board):",
+    "text": "Raises ValueError when the board is not 3 rows of 3 such characters.",
+    "id": "U4"
+   }
+  ],
+  "cut": 0,
+  "texts": [
+   "UNIT U1 REQ winner: behavior must match docstring.\nUNIT U2 NONE\nUNIT U3 REQ winner: returns 'X' when X has three in a line.\nUNIT U3 REQ winner: returns 'O' when O has three in a line.\nUNIT U3 REQ winner: returns 'draw' when board is full and nobody has won.\nUNIT U3 REQ winner: returns None otherwise.\nUNIT U4 REQ winner: raises ValueError when board is not 3 rows of 3 characters."
+  ],
+  "stop": "end_turn",
+  "kept": [
+   [
+    "U1",
+    "winner: behavior must match docstring."
+   ],
+   [
+    "U3",
+    "winner: returns 'X' when X has three in a line."
+   ],
+   [
+    "U3",
+    "winner: returns 'O' when O has three in a line."
+   ],
+   [
+    "U3",
+    "winner: returns 'draw' when board is full and nobody has won."
+   ],
+   [
+    "U3",
+    "winner: returns None otherwise."
+   ],
+   [
+    "U4",
+    "winner: raises ValueError when board is not 3 rows of 3 characters."
+   ]
+  ],
+  "aside": [],
+  "unanswered": [],
+  "lines": [
+   "winner: behavior must match docstring.",
+   "winner: returns 'X' when X has three in a line.",
+   "winner: returns 'O' when O has three in a line.",
+   "winner: returns 'draw' when board is full and nobody has won.",
+   "winner: returns None otherwise.",
+   "winner: raises ValueError when board is not 3 rows of 3 characters."
+  ],
+  "calls": 1,
+  "usage": {
+   "input_tokens": 536,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 107
+  },
+  "wall_s": 6.2
+ },
+ "table": {
+  "units": [
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "Implement format_table() in table.py as its docstring describes.",
+    "id": "U1"
+   },
+   {
+    "kind": "table.py",
+    "ctx": "def format_table(rows):",
+    "text": "Format a table as a list of text lines. rows is a list of rows, each a list of strings; rows[0] is the header.",
+    "id": "U2"
+   },
+   {
+    "kind": "table.py",
+    "ctx": "def format_table(rows):",
+    "text": "Every cell is padded with spaces to the width of the widest cell of its column, and the cells of a row are joined by ' | '.",
+    "id": "U3"
+   },
+   {
+    "kind": "table.py",
+    "ctx": "def format_table(rows):",
+    "text": "A column is right-aligned when every cell below its header is an integer (digits with an optional leading '-'); any other column is left-aligned.",
+    "id": "U4"
+   },
+   {
+    "kind": "table.py",
+    "ctx": "def format_table(rows):",
+    "text": "Headers are aligned like their column.",
+    "id": "U5"
+   },
+   {
+    "kind": "table.py",
+    "ctx": "def format_table(rows):",
+    "text": "The second line is a rule: for each column as many '-' as its width, joined by '-+-'.",
+    "id": "U6"
+   },
+   {
+    "kind": "table.py",
+    "ctx": "def format_table(rows):",
+    "text": "No rows at all gives []; rows of different lengths raise ValueError.",
+    "id": "U7"
+   },
+   {
+    "kind": "table.py",
+    "ctx": "def format_table(rows):",
+    "text": "format_table([[\"name\", \"qty\"], [\"bolt\", \"5\"], [\"washer\", \"120\"]]) == [\"name | qty\", \"-------+----\", \"bolt | 5\", \"washer | 120\"]",
+    "id": "U8"
+   }
+  ],
+  "cut": 0,
+  "texts": [
+   "UNIT U1 REQ format_table: implement as docstring describes.\nUNIT U2 REQ format_table: returns list of text lines.\nUNIT U3 REQ format_table: rows is list of rows, each list of strings; first row is header.\nUNIT U4 REQ format_table: cells padded to widest cell in column.\nUNIT U5 REQ format_table: cells in row joined by ' | '.\nUNIT U6 REQ format_table: column right-aligned when all non-header cells are integers.\nUNIT U7 REQ format_table: integer defined as digits with optional leading '-'.\nUNIT U8 REQ format_table: non-integer columns are left-aligned.\nUNIT U9 REQ format_table: header aligned like its column.\nUNIT U10 REQ format_table: second line is rule of '-' joined by '-+-'.\nUNIT U11 REQ format_table: empty rows returns [].\nUNIT U12 REQ format_table: rows of different lengths raise ValueError.\nUNIT U13 REQ format_table: example produces specified output."
+  ],
+  "stop": "end_turn",
+  "kept": [
+   [
+    "U1",
+    "format_table: implement as docstring describes."
+   ],
+   [
+    "U2",
+    "format_table: returns list of text lines."
+   ],
+   [
+    "U3",
+    "format_table: rows is list of rows, each list of strings; first row is header."
+   ],
+   [
+    "U4",
+    "format_table: cells padded to widest cell in column."
+   ],
+   [
+    "U5",
+    "format_table: cells in row joined by ' | '."
+   ],
+   [
+    "U6",
+    "format_table: column right-aligned when all non-header cells are integers."
+   ],
+   [
+    "U7",
+    "format_table: integer defined as digits with optional leading '-'."
+   ],
+   [
+    "U8",
+    "format_table: non-integer columns are left-aligned."
+   ]
+  ],
+  "aside": [
+   "UNIT U9 REQ format_table: header aligned like its column.",
+   "UNIT U10 REQ format_table: second line is rule of '-' joined by '-+-'.",
+   "UNIT U11 REQ format_table: empty rows returns [].",
+   "UNIT U12 REQ format_table: rows of different lengths raise ValueError.",
+   "UNIT U13 REQ format_table: example produces specified output."
+  ],
+  "unanswered": [],
+  "lines": [
+   "format_table: implement as docstring describes.",
+   "format_table: returns list of text lines.",
+   "format_table: rows is list of rows, each list of strings; first row is header.",
+   "format_table: cells padded to widest cell in column.",
+   "format_table: cells in row joined by ' | '.",
+   "format_table: column right-aligned when all non-header cells are integers.",
+   "format_table: integer defined as digits with optional leading '-'.",
+   "format_table: non-integer columns are left-aligned."
+  ],
+  "calls": 1,
+  "usage": {
+   "input_tokens": 631,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 212
+  },
+  "wall_s": 8.5
+ },
+ "getpath": {
+  "units": [
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "Implement get_path() in paths.py as its docstring describes.",
+    "id": "U1"
+   },
+   {
+    "kind": "paths.py",
+    "ctx": "def get_path(data, path, default=None):",
+    "text": "Look a value up in nested dicts and lists: get_path({\"a\": {\"b\": [10, {\"c\": 5}]}}, \"a.b[1].c\") == 5.",
+    "id": "U2"
+   },
+   {
+    "kind": "paths.py",
+    "ctx": "def get_path(data, path, default=None):",
+    "text": "path is one or more steps separated by '.'; a step is a dict key (one or more characters other than '.', '[' and ']') followed by any number of list indexes written [N], N in decimal digits: \"a\", \"a[0][2]\".",
+    "id": "U3"
+   },
+   {
+    "kind": "paths.py",
+    "ctx": "def get_path(data, path, default=None):",
+    "text": "The empty path gives data itself.",
+    "id": "U4"
+   },
+   {
+    "kind": "paths.py",
+    "ctx": "def get_path(data, path, default=None):",
+    "text": "default is returned when a key is missing, an index is past the end of its list, or a step meets a value of the wrong kind (a key on a non-dict, an index on a non-list).",
+    "id": "U5"
+   },
+   {
+    "kind": "paths.py",
+    "ctx": "def get_path(data, path, default=None):",
+    "text": "Any other path raises ValueError, whatever data is: \"a..b\", \".a\", \"a.\", \"a[\", \"a[x]\", \"a[-1]\", \"a[1]b\", \"[0]\".",
+    "id": "U6"
+   }
+  ],
+  "cut": 0,
+  "texts": [
+   "UNIT U1 REQ get_path: implement according to docstring.\nUNIT U2 REQ get_path: look up values in nested dicts and lists using dot-separated path with bracket indexes.\nUNIT U3 REQ get_path: path consists of steps separated by '.' where each step is a dict key optionally followed by list indexes in brackets.\nUNIT U4 REQ get_path: empty path returns the data itself.\nUNIT U5 REQ get_path: return default when key is missing, index is out of bounds, or type mismatch occurs.\nUNIT U6 REQ get_path: raise ValueError for invalid path formats."
+  ],
+  "stop": "end_turn",
+  "kept": [
+   [
+    "U1",
+    "get_path: implement according to docstring."
+   ],
+   [
+    "U2",
+    "get_path: look up values in nested dicts and lists using dot-separated path with bracket indexes."
+   ],
+   [
+    "U3",
+    "get_path: path consists of steps separated by '.' where each step is a dict key optionally followed by list indexes in brackets."
+   ],
+   [
+    "U4",
+    "get_path: empty path returns the data itself."
+   ],
+   [
+    "U5",
+    "get_path: return default when key is missing, index is out of bounds, or type mismatch occurs."
+   ],
+   [
+    "U6",
+    "get_path: raise ValueError for invalid path formats."
+   ]
+  ],
+  "aside": [],
+  "unanswered": [],
+  "lines": [
+   "get_path: implement according to docstring.",
+   "get_path: look up values in nested dicts and lists using dot-separated path with bracket indexes.",
+   "get_path: path consists of steps separated by '.' where each step is a dict key optionally followed by list indexes in brackets.",
+   "get_path: empty path returns the data itself.",
+   "get_path: return default when key is missing, index is out of bounds, or type mismatch occurs.",
+   "get_path: raise ValueError for invalid path formats."
+  ],
+  "calls": 1,
+  "usage": {
+   "input_tokens": 643,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 123
+  },
+  "wall_s": 6.2
+ },
+ "inventory": {
+  "units": [
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "Two tests in test_inventory.py fail.",
+    "id": "U1"
+   },
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "Fix inventory.py so that the whole suite passes.",
+    "id": "U2"
+   },
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "Do not edit test_inventory.py.",
+    "id": "U3"
+   },
+   {
+    "kind": "inventory.py",
+    "ctx": "class Inventory:",
+    "text": "Item counts.",
+    "id": "U4"
+   },
+   {
+    "kind": "inventory.py",
+    "ctx": "class Inventory:",
+    "text": "An item whose count reaches zero is no longer listed.",
+    "id": "U5"
+   },
+   {
+    "kind": "inventory.py",
+    "ctx": "def remove(self, name, qty=1):",
+    "text": "Take qty of an item out.",
+    "id": "U6"
+   },
+   {
+    "kind": "inventory.py",
+    "ctx": "def remove(self, name, qty=1):",
+    "text": "Raises KeyError for an unknown item and ValueError when qty is not positive or more than what is in stock (the stock is then left unchanged).",
+    "id": "U7"
+   }
+  ],
+  "cut": 0,
+  "texts": [
+   "UNIT U1 NONE\nUNIT U2 NONE\nUNIT U3 NONE\nUNIT U4 REQ Inventory: track item counts.\nUNIT U5 REQ Inventory: remove items with zero count.\nUNIT U6 REQ Inventory.remove: take qty of an item out.\nUNIT U7 REQ Inventory.remove: raise KeyError for unknown item.\nUNIT U7 REQ Inventory.remove: raise ValueError when qty is not positive.\nUNIT U7 REQ Inventory.remove: raise ValueError when qty exceeds stock.\nUNIT U7 REQ Inventory.remove: leave stock unchanged on error."
+  ],
+  "stop": "end_turn",
+  "kept": [
+   [
+    "U4",
+    "Inventory: track item counts."
+   ],
+   [
+    "U5",
+    "Inventory: remove items with zero count."
+   ],
+   [
+    "U6",
+    "Inventory.remove: take qty of an item out."
+   ],
+   [
+    "U7",
+    "Inventory.remove: raise KeyError for unknown item."
+   ],
+   [
+    "U7",
+    "Inventory.remove: raise ValueError when qty is not positive."
+   ],
+   [
+    "U7",
+    "Inventory.remove: raise ValueError when qty exceeds stock."
+   ],
+   [
+    "U7",
+    "Inventory.remove: leave stock unchanged on error."
+   ]
+  ],
+  "aside": [],
+  "unanswered": [],
+  "lines": [
+   "Inventory: track item counts.",
+   "Inventory: remove items with zero count.",
+   "Inventory.remove: take qty of an item out.",
+   "Inventory.remove: raise KeyError for unknown item.",
+   "Inventory.remove: raise ValueError when qty is not positive.",
+   "Inventory.remove: raise ValueError when qty exceeds stock.",
+   "Inventory.remove: leave stock unchanged on error."
+  ],
+  "calls": 1,
+  "usage": {
+   "input_tokens": 522,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 112
+  },
+  "wall_s": 5.9
+ },
+ "wordfreq": {
+  "units": [
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "top_words() in wordfreq.py does not follow its docstring (case, punctuation and the order of ties are wrong).",
+    "id": "U1"
+   },
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "Fix it.",
+    "id": "U2"
+   },
+   {
+    "kind": "wordfreq.py",
+    "ctx": "def top_words(text, n):",
+    "text": "The n most frequent words of text as (word, count) pairs, most frequent first; words with equal counts are in alphabetical order.",
+    "id": "U3"
+   },
+   {
+    "kind": "wordfreq.py",
+    "ctx": "def top_words(text, n):",
+    "text": "Words are maximal runs of ASCII letters and apostrophes, compared in lower case (\"Don't\" and \"don't\" are one word); everything else separates words. n <= 0 gives an empty list.",
+    "id": "U4"
+   }
+  ],
+  "cut": 0,
+  "texts": [
+   "UNIT U1 REQ top_words: case handling is incorrect.\nUNIT U1 REQ top_words: punctuation handling is incorrect.\nUNIT U1 REQ top_words: tie order is incorrect.\nUNIT U2 NONE\nUNIT U3 REQ top_words: returns the n most frequent words as (word, count) pairs.\nUNIT U3 REQ top_words: pairs are ordered most frequent first.\nUNIT U3 REQ top_words: words with equal counts are in alphabetical order.\nUNIT U4 REQ top_words: words are maximal runs of ASCII letters and apostrophes.\nUNIT U4 REQ top_words: comparison is case-insensitive (lower case).\nUNIT U4 REQ top_words: non-word characters separate words.\nUNIT U4 REQ top_words: n <= 0 returns an empty list."
+  ],
+  "stop": "end_turn",
+  "kept": [
+   [
+    "U1",
+    "top_words: case handling is incorrect."
+   ],
+   [
+    "U1",
+    "top_words: punctuation handling is incorrect."
+   ],
+   [
+    "U1",
+    "top_words: tie order is incorrect."
+   ],
+   [
+    "U3",
+    "top_words: returns the n most frequent words as (word, count) pairs."
+   ],
+   [
+    "U3",
+    "top_words: pairs are ordered most frequent first."
+   ],
+   [
+    "U3",
+    "top_words: words with equal counts are in alphabetical order."
+   ],
+   [
+    "U4",
+    "top_words: words are maximal runs of ASCII letters and apostrophes."
+   ],
+   [
+    "U4",
+    "top_words: comparison is case-insensitive (lower case)."
+   ],
+   [
+    "U4",
+    "top_words: non-word characters separate words."
+   ],
+   [
+    "U4",
+    "top_words: n <= 0 returns an empty list."
+   ]
+  ],
+  "aside": [],
+  "unanswered": [],
+  "lines": [
+   "top_words: case handling is incorrect.",
+   "top_words: punctuation handling is incorrect.",
+   "top_words: tie order is incorrect.",
+   "top_words: returns the n most frequent words as (word, count) pairs.",
+   "top_words: pairs are ordered most frequent first.",
+   "top_words: words with equal counts are in alphabetical order.",
+   "top_words: words are maximal runs of ASCII letters and apostrophes.",
+   "top_words: comparison is case-insensitive (lower case).",
+   "top_words: non-word characters separate words.",
+   "top_words: n <= 0 returns an empty list."
+  ],
+  "calls": 1,
+  "usage": {
+   "input_tokens": 524,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 165
+  },
+  "wall_s": 7.4
+ },
+ "undo": {
+  "units": [
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "Implement the Editor class in editor.py as its docstrings describe.",
+    "id": "U1"
+   },
+   {
+    "kind": "editor.py",
+    "ctx": "class Editor:",
+    "text": "A text buffer with undo and redo.",
+    "id": "U2"
+   },
+   {
+    "kind": "editor.py",
+    "ctx": "class Editor:",
+    "text": "The attribute `text` is the current content (\"\" at first).",
+    "id": "U3"
+   },
+   {
+    "kind": "editor.py",
+    "ctx": "def insert(self, s):",
+    "text": "Append s to the text.",
+    "id": "U4"
+   },
+   {
+    "kind": "editor.py",
+    "ctx": "def delete(self, n):",
+    "text": "Remove the last n characters (everything when n exceeds the length).",
+    "id": "U5"
+   },
+   {
+    "kind": "editor.py",
+    "ctx": "def delete(self, n):",
+    "text": "Raises ValueError when n < 0; the editor is then unchanged.",
+    "id": "U6"
+   },
+   {
+    "kind": "editor.py",
+    "ctx": "def undo(self):",
+    "text": "Revert the latest insert or delete that is not undone yet and return True; return False (and change nothing) when there is none.",
+    "id": "U7"
+   },
+   {
+    "kind": "editor.py",
+    "ctx": "def redo(self):",
+    "text": "Reapply the change reverted by the latest undo that is not redone yet and return True; return False when there is none.",
+    "id": "U8"
+   },
+   {
+    "kind": "editor.py",
+    "ctx": "def redo(self):",
+    "text": "Any insert or delete discards the changes that could be redone.",
+    "id": "U9"
+   }
+  ],
+  "cut": 0,
+  "texts": [
+   "UNIT U1 REQ Editor: implement class as docstrings describe.\nUNIT U2 REQ Editor: text buffer supports undo and redo.\nUNIT U3 REQ Editor: text attribute is current content, starting as empty string.\nUNIT U4 REQ Editor.insert: append string s to text.\nUNIT U5 REQ Editor.delete: remove last n characters, or all when n exceeds length.\nUNIT U6 REQ Editor.delete: raise ValueError when n < 0, leaving editor unchanged.\nUNIT U7 REQ Editor.undo: revert latest undone insert or delete, return True; return False and change nothing when none.\nUNIT U8 REQ Editor.redo: reapply latest undone undo, return True; return False when none.\nUNIT U9 REQ Editor: insert or delete discards redoable changes."
+  ],
+  "stop": "end_turn",
+  "kept": [
+   [
+    "U1",
+    "Editor: implement class as docstrings describe."
+   ],
+   [
+    "U2",
+    "Editor: text buffer supports undo and redo."
+   ],
+   [
+    "U3",
+    "Editor: text attribute is current content, starting as empty string."
+   ],
+   [
+    "U4",
+    "Editor.insert: append string s to text."
+   ],
+   [
+    "U5",
+    "Editor.delete: remove last n characters, or all when n exceeds length."
+   ],
+   [
+    "U6",
+    "Editor.delete: raise ValueError when n < 0, leaving editor unchanged."
+   ],
+   [
+    "U7",
+    "Editor.undo: revert latest undone insert or delete, return True; return False and change nothing when none."
+   ],
+   [
+    "U8",
+    "Editor.redo: reapply latest undone undo, return True; return False when none."
+   ],
+   [
+    "U9",
+    "Editor: insert or delete discards redoable changes."
+   ]
+  ],
+  "aside": [],
+  "unanswered": [],
+  "lines": [
+   "Editor: implement class as docstrings describe.",
+   "Editor: text buffer supports undo and redo.",
+   "Editor: text attribute is current content, starting as empty string.",
+   "Editor.insert: append string s to text.",
+   "Editor.delete: remove last n characters, or all when n exceeds length.",
+   "Editor.delete: raise ValueError when n < 0, leaving editor unchanged.",
+   "Editor.undo: revert latest undone insert or delete, return True; return False and change nothing when none.",
+   "Editor.redo: reapply latest undone undo, return True; return False when none.",
+   "Editor: insert or delete discards redoable changes."
+  ],
+  "calls": 1,
+  "usage": {
+   "input_tokens": 617,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 165
+  },
+  "wall_s": 7.4
+ },
+ "intervals": {
+  "units": [
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "merge() in intervals.py does not do what its docstring says.",
+    "id": "U1"
+   },
+   {
+    "kind": "request",
+    "ctx": "",
+    "text": "Fix it.",
+    "id": "U2"
+   },
+   {
+    "kind": "intervals.py",
+    "ctx": "def merge(intervals):",
+    "text": "Merge a list of closed integer intervals (a, b) with a <= b, given in any order.",
+    "id": "U3"
+   },
+   {
+    "kind": "intervals.py",
+    "ctx": "def merge(intervals):",
+    "text": "Intervals that overlap or touch (the end of one equals the start of another) become one.",
+    "id": "U4"
+   },
+   {
+    "kind": "intervals.py",
+    "ctx": "def merge(intervals):",
+    "text": "Returns a new list of tuples sorted by start; the input is not modified.",
+    "id": "U5"
+   },
+   {
+    "kind": "intervals.py",
+    "ctx": "def merge(intervals):",
+    "text": "Raises ValueError for an interval with a > b.",
+    "id": "U6"
+   }
+  ],
+  "cut": 0,
+  "texts": [
+   "UNIT U1 NONE\nUNIT U2 NONE\nUNIT U3 REQ merge: merges a list of closed integer intervals (a, b) with a <= b.\nUNIT U4 REQ merge: overlapping or touching intervals are merged into one.\nUNIT U5 REQ merge: returns a new list of tuples sorted by start.\nUNIT U5 REQ merge: input list is not modified.\nUNIT U6 REQ merge: raises ValueError for an interval with a > b."
+  ],
+  "stop": "end_turn",
+  "kept": [
+   [
+    "U3",
+    "merge: merges a list of closed integer intervals (a, b) with a <= b."
+   ],
+   [
+    "U4",
+    "merge: overlapping or touching intervals are merged into one."
+   ],
+   [
+    "U5",
+    "merge: returns a new list of tuples sorted by start."
+   ],
+   [
+    "U5",
+    "merge: input list is not modified."
+   ],
+   [
+    "U6",
+    "merge: raises ValueError for an interval with a > b."
+   ]
+  ],
+  "aside": [],
+  "unanswered": [],
+  "lines": [
+   "merge: merges a list of closed integer intervals (a, b) with a <= b.",
+   "merge: overlapping or touching intervals are merged into one.",
+   "merge: returns a new list of tuples sorted by start.",
+   "merge: input list is not modified.",
+   "merge: raises ValueError for an interval with a > b."
+  ],
+  "calls": 1,
+  "usage": {
+   "input_tokens": 516,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 96
+  },
+  "wall_s": 5.4
+ }
+}

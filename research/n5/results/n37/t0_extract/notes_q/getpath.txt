@@ -1,0 +1,13 @@
+1. Looks up a value in nested dicts and lists
+2. Returns 5 for the example call
+3. Path consists of one or more steps separated by '.'
+4. A step is a dict key followed by any number of list indexes
+5. Dict keys are one or more characters other than '.', '[', and ']'
+6. List indexes are written as [N] where N is in decimal digits
+8. The empty path returns data itself
+9. Returns default when a key is missing
+10. Returns default when an index is past the end of its list
+11. Returns default when a step meets a value of the wrong kind
+12. Raising a key on a non-dict returns default
+13. Raising an index on a non-list returns default
+14. Any other path raises ValueError regardless of data

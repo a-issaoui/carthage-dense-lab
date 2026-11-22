@@ -1,0 +1,8 @@
+1. summarize: implement function as described in docstring.
+2. summarize: count log lines by level.
+3. summarize: a log line has at least three whitespace-separated fields: date, time, and level exactly DEBUG, INFO, WARNING, or ERROR; the rest is the message.
+4. summarize: return a dict.
+5. summarize: dict has one key per occurring level with value equal to the count of such lines; levels that never occur have no key.
+6. summarize: dict has "malformed" key with value equal to the number of non-blank lines that do not match the log line format.
+7. summarize: dict has "first_error" key with value equal to the message of the first ERROR line with surrounding whitespace stripped, or empty string if the first ERROR line has no message, or None if there is no ERROR line.
+8. summarize: handle lines that may end with a newline.

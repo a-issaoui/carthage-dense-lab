@@ -1,0 +1,12 @@
+1. Blank lines are not counted in "malformed
+2. A log line has at least three whitespace-separated fields
+3. The level is exactly DEBUG, INFO, WARNING or ERROR
+4. Lines with other levels are counted as "malformed
+5. malformed" key is always present in the returned dict
+6. first_error" key is always present in the returned dict
+7. first_error" is the message of the first ERROR line without surrounding whitespace
+8. If the first ERROR line has no message, "first_error" is
+9. If there is no ERROR line, "first_error" is None
+10. A level that never occurs has no key in the returned dict
+11. The value for each level key is the number of such lines
+12. Lines may end with a newline

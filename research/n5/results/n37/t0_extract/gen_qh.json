@@ -1,0 +1,145 @@
+{
+ "paginate": {
+  "text": "1. Returns pages needed for total items at per_page items per page | \"Pages needed for `total` items at `per_page` items per page\"\n2. Returns 0 when there are no items | \"0 when there are no items\"\n3. Call with pager.page_count(0, 3) returns 1 | \"0 when there are no items\"\n4. Returns items of page number page (pages numbered from 1) | \"The items of page number `page` (pages are numbered from 1)\"\n5. A page past the end is an empty list | \"A page past the end is an empty list\"\n6. Raises ValueError when page < 1 | \"Raises ValueError when page < 1\"\n7. Raises ValueError when per_page < 1 | \"or per_page < 1\"\n8. Call with pager.paginate([0,1,2,3,4,5,6,7,8,9], 1, 3) returns [0, 1, 2] | \"test_first_page\"\n9. Call with pager.page_count(10, 3) returns 4 | \"test_count\"",
+  "lines": 9,
+  "written": 9,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 505,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 250
+  },
+  "wall_s": 10.5
+ },
+ "version": {
+  "text": "1. Compare two version strings with non-negative integers separated by dots | \"Compare two version strings, each one or more non-negative integers separated by dots (\"2\", \"1.10.0\")\"\n2. Return -1 when a is older than b | \"-1, 0 or 1 as a is older than, the same as or newer than b.\"\n3. Return 0 when a is the same as b | \"-1, 0 or 1 as a is older than, the same as or newer than b.\"\n4. Return 1 when a is newer than b | \"-1, 0 or 1 as a is older than, the same as or newer than b.\"\n5. Compare parts as numbers | \"Parts compare as numbers\"\n6. Missing parts count as 0 | \"and missing parts count as 0 (\"1.0\" is the same as \"1\").\"\n7. \"1.0\" is the same as \"1\" | \"and missing parts count as 0 (\"1.0\" is the same as \"1\").\"\n8. Raises ValueError for empty string | 'Raises ValueError for any other string (\"\", \"1..2\", \"1.a\", \"-1\", \"1.\").'\n9. Raises ValueError for \"1..2\" | 'Raises ValueError for any other string (\"\", \"1..2\", \"1.a\", \"-1\", \"1.\").'\n10. Raises ValueError for \"1.a\" | 'Raises ValueError for any other string (\"\", \"1..2\", \"1.a\", \"-1\", \"1.\").'\n11. Raises ValueError for \"-1\" | 'Raises ValueError for any other string (\"\", \"1..2\", \"1.a\", \"-1\", \"1.\").'\n12. Raises ValueError for \"1.\" | 'Raises ValueError for any other string (\"\", \"1..2\", \"1.a\", \"-1\", \"1.\").'\n13. Return the newest of a non-empty list of version strings | \"The newest of a non-empty list of version strings\"\n14. Among equally new ones, return the first | \"among equally new ones, the first.\"",
+  "lines": 9,
+  "written": 14,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 537,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 460
+  },
+  "wall_s": 15.9
+ },
+ "logstats": {
+  "text": "1. Empty input returns dict with \"malformed\": 0 and \"first_error\": None | \"always present\" (referring to \"malformed\" and \"first_error\")\n2. Blank lines are not counted in \"malformed\" | \"not counting blank ones\"\n3. A log line has at least three whitespace-separated fields | \"A log line has at least three whitespace-separated fields\"\n4. The level is exactly DEBUG, INFO, WARNING or ERROR | \"a level that is exactly DEBUG, INFO, WARNING or ERROR\"\n5. Lines with other levels are counted as \"malformed\" | \"the number of other lines\"\n6. \"malformed\" key is always present in the returned dict | \"always present\"\n7. \"first_error\" key is always present in the returned dict | \"always present\"\n8. \"first_error\" is the message of the first ERROR line without surrounding whitespace | \"the message of the first ERROR line without its surrounding whitespace\"\n9. If the first ERROR line has no message, \"first_error\" is \"\" | \"the message of the first ERROR line without its surrounding whitespace (\"\" when that line has no message)\"\n10. If there is no ERROR line, \"first_error\" is None | \"or None when there is no ERROR line\"\n11. A level that never occurs has no key in the returned dict | \"a level that never occurs has no key\"\n12. The value for each level key is the number of such lines | \"its value the number of such lines\"\n13. Lines may end with a newline | \"Lines may end with a newline\"",
+  "lines": 12,
+  "written": 13,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 435,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 346
+  },
+  "wall_s": 12.1
+ },
+ "grep": {
+  "text": "1. Print lines containing WORD as substring, case ignored, as `N:LINE` | \"Print every line of FILE that contains WORD (as a substring, letter case ignored), each as `N:LINE`\"\n2. N is 1-based line number | \"N being the 1-based number of the line in FILE\"\n3. Print nothing else | \"Nothing else is printed\"\n4. Exit 0 when at least one line printed | \"The exit status is 0 when at least one line was printed\"\n5. Exit 1 when no lines printed | \"and 1 when none was\"\n6. With wrong argument count, print to stderr and exit 2 | \"With any other number of arguments ... print a message to stderr and exit with status 2\"\n7. With unreadable file, print to stderr and exit 2 | \"or a file that cannot be read, print a message to stderr and exit with status 2\"",
+  "lines": 6,
+  "written": 7,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 405,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 203
+  },
+  "wall_s": 8.0
+ },
+ "winner": {
+  "text": "1. Returns 'X' when X has three in a row | 'X' or 'O' when that player has three in a line (a row, a column or either diagonal) | board.winner([\"XXX\", \"OO.\", \"...\"]) == \"X\"\n2. Returns 'O' when O has three in a row | 'X' or 'O' when that player has three in a line (a row, a column or either diagonal) | board.winner([\"OOO\", \"XX.\", \"...\"]) == \"O\"\n3. Returns 'X' when X has three in a column | 'X' or 'O' when that player has three in a line (a row, a column or either diagonal) | board.winner([\"X..\", \"X..\", \"X..\"]) == \"X\"\n4. Returns 'O' when O has three in a column | 'X' or 'O' when that player has three in a line (a row, a column or either diagonal) | board.winner([\"O..\", \"O..\", \"O..\"]) == \"O\"\n5. Returns 'X' when X has three in the main diagonal | 'X' or 'O' when that player has three in a line (a row, a column or either diagonal) | board.winner([\"X..\", \".X.\", \"..X\"]) == \"X\"\n6. Returns 'O' when O has three in the anti-diagonal | 'X' or 'O' when that player has three in a line (a row, a column or either diagonal) | board.winner([\"..O\", \".O.\", \"O..\"]) == \"O\"\n7. Returns 'draw' when the board is full and nobody has won | 'draw' when the board is full and nobody has | board.winner([\"XOX\", \"XOO\", \"OXX\"]) == \"draw\"\n8. Returns None when the board is not full and nobody has won | None otherwise | board.winner([\"X..\", \"...\", \"...\"]) == None\n9. Raises ValueError when the board is not 3 rows of 3 such characters | Raises ValueError when the board is not 3 rows of 3 such characters | board.winner([\"XX\", \"XX\", \"XX\"]) raises ValueError",
+  "lines": 0,
+  "written": 9,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 540,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 481
+  },
+  "wall_s": 16.3
+ },
+ "table": {
+  "text": "1. Returns empty list for no rows | \"No rows at all gives []\"\n2. Raises ValueError for rows of different lengths | \"rows of different lengths raise ValueError\"\n3. Pads every cell with spaces to the width of the widest cell of its column | \"Every cell is padded with spaces to the width of the widest cell of its column\"\n4. Joins cells of a row by ' | ' | \"the cells of a row are joined by ' | '\"\n5. Right-aligns a column when every cell below its header is an integer | \"A column is right-aligned when every cell below its header is an integer\"\n6. Defines integer as digits with an optional leading '-' | \"(digits with an optional leading '-')\"\n7. Left-aligns any other column | \"any other column is left-aligned\"\n8. Aligns headers like their column | \"Headers are aligned like their column\"\n9. Second line is a rule with '-' per column width joined by '-+-' | \"The second line is a rule: for each column as many '-' as its width, joined by '-+-'\"\n10. format_table([[\"name\", \"qty\"], [\"bolt\", \"5\"], [\"washer\", \"120\"]]) equals [\"name   | qty\", \"-------+----\", \"bolt   |   5\", \"washer | 120\"] | 'format_table([[\"name\", \"qty\"], [\"bolt\", \"5\"], [\"washer\", \"120\"]]) ==\\n        [\"name   | qty\", \"-------+----\", \"bolt   |   5\", \"washer | 120\"]'",
+  "lines": 8,
+  "written": 10,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 461,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 347
+  },
+  "wall_s": 12.5
+ },
+ "getpath": {
+  "text": "1. Returns data when path is empty | \"The empty path gives data itself.\"\n2. Returns default when a key is missing | \"default is returned when a key is missing\"\n3. Returns default when an index is past the end of its list | \"default is returned when ... an index is past the end of its list\"\n4. Returns default when a step meets a value of the wrong kind | \"default is returned when ... a step meets a value of the wrong kind\"\n5. Returns default when a key is used on a non-dict | \"default is returned when ... a key on a non-dict\"\n6. Returns default when an index is used on a non-list | \"default is returned when ... an index on a non-list\"\n7. Raises ValueError for path \"a..b\" | \"Any other path raises ValueError, whatever data is: \"a..b\"\"\n8. Raises ValueError for path \".a\" | \"Any other path raises ValueError, whatever data is: ... \".a\"\"\n9. Raises ValueError for path \"a.\" | \"Any other path raises ValueError, whatever data is: ... \"a.\"\"\n10. Raises ValueError for path \"a[\" | \"Any other path raises ValueError, whatever data is: ... \"a[\"\"\n11. Raises ValueError for path \"a[x]\" | \"Any other path raises ValueError, whatever data is: ... \"a[x]\"\"\n12. Raises ValueError for path \"a[-1]\" | \"Any other path raises ValueError, whatever data is: ... \"a[-1]\"\"\n13. Raises ValueError for path \"a[1]b\" | \"Any other path raises ValueError, whatever data is: ... \"a[1]b\"\"\n14. Raises ValueError for path \"[0]\" | \"Any other path raises ValueError, whatever data is: ... \"[0]\"\"\n15. Example: get_path({\"a\": {\"b\": [10, {\"c\": 5}]}}, \"a.b[1].c\") == 5 | \"get_path({\"a\": {\"b\": [10, {\"c\": 5}]}}, \"a.b[1].c\") == 5\"",
+  "lines": 4,
+  "written": 15,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 473,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 465
+  },
+  "wall_s": 15.1
+ },
+ "inventory": {
+  "text": "1. Raises ValueError for unknown item | \"Raises KeyError for an unknown item\"\n2. Raises ValueError when qty is not positive | \"ValueError when qty is not positive\"\n3. Raises ValueError when qty exceeds stock | \"ValueError when qty is not positive or more than what is in stock\"\n4. Leaves stock unchanged when removing too many | \"the stock is then left unchanged\"\n5. Removes qty from item count | \"Take qty of an item out\"\n6. Empty input returns empty dict | \"self.items = {}\"\n7. Zero qty raises ValueError | \"if qty <= 0: raise ValueError\"\n8. Negative qty raises ValueError | \"if qty <= 0: raise ValueError\"\n9. Unknown name in count returns 0 | \"self.items.get(name, 0)\"\n10. Names returns sorted list | \"return sorted(self.items)\"\n11. Remove all unlists item | \"An item whose count reaches zero is no longer listed\"\n12. Add increments existing item | \"self.items[name] = self.items.get(name, 0) + qty\"\n13. Add creates new item | \"self.items[name] = self.items.get(name, 0) + qty\"\n14. Default qty is 1 | \"def add(self, name, qty=1)\"\n15. Default qty is 1 for remove | \"def remove(self, name, qty=1)\"",
+  "lines": 15,
+  "written": 15,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 591,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 302
+  },
+  "wall_s": 11.3
+ },
+ "wordfreq": {
+  "text": "1. Returns n most frequent words as (word, count) pairs, most frequent first | \"The n most frequent words of text as (word, count) pairs, most frequent first\"\n2. Words with equal counts are in alphabetical order | \"words with equal counts are in alphabetical order\"\n3. Words are maximal runs of ASCII letters and apostrophes | \"Words are maximal runs of ASCII letters and apostrophes\"\n4. Words are compared in lower case | \"compared in lower case\"\n5. \"Don't\" and \"don't\" are one word | \"\"Don't\" and \"don't\" are one word\"\n6. Everything else separates words | \"everything else separates words\"\n7. n <= 0 gives an empty list | \"n <= 0 gives an empty list\"",
+  "lines": 7,
+  "written": 7,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 360,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 171
+  },
+  "wall_s": 7.1
+ },
+ "undo": {
+  "text": "1. text is \"\" at first | \"The attribute `text` is the current content (\"\" at first).\" | Editor().text == \"\"\n2. Append s to the text | \"Append s to the text.\" | Editor().insert(\"abc\"); Editor().text == \"abc\"\n3. Remove the last n characters | \"Remove the last n characters\" | Editor().delete(2); Editor().text == \"\"\n4. Remove everything when n exceeds the length | \"(everything when n exceeds the length)\" | Editor().insert(\"ab\"); Editor().delete(5); Editor().text == \"\"\n5. Raises ValueError when n < 0 | \"Raises ValueError when n < 0\" | Editor().delete(-1) raises ValueError\n6. the editor is then unchanged | \"the editor is then unchanged.\" | Editor().insert(\"ab\"); Editor().delete(-1); Editor().text == \"ab\"\n7. Revert the latest insert or delete that is not undone yet and return True | \"Revert the latest insert or delete that is not undone yet and return True\" | e=Editor(); e.insert(\"a\"); e.undo(); e.text == \"\" and True\n8. return False (and change nothing) when there is none | \"return False (and change nothing) when there is none.\" | Editor().undo() == False\n9. Reapply the change reverted by the latest undo that is not redone yet and return True | \"Reapply the change reverted by the latest undo that is not redone yet and return True\" | e=Editor(); e.insert(\"a\"); e.undo(); e.redo(); e.text == \"a\" and True\n10. return False when there is none | \"return False when there is none.\" | Editor().redo() == False\n11. Any insert or delete discards the changes that could be redone | \"Any insert or delete discards the changes that could be redone.\" | e=Editor(); e.insert(\"a\"); e.undo(); e.insert(\"b\"); e.redo(); e.text == \"b\"",
+  "lines": 0,
+  "written": 11,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 447,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 433
+  },
+  "wall_s": 14.3
+ },
+ "intervals": {
+  "text": "\"Merge a list of closed integer intervals (a, b) with a <= b, given in any order.\" | \"Merge a list of closed integer intervals (a, b) with a <= b, given in any order.\"\n\"Intervals that overlap or touch (the end of one equals the start of another) become one.\" | \"Intervals that overlap or touch (the end of one equals the start of another) become one.\"\n\"Returns a new list of tuples sorted by start\" | \"Returns a new list of tuples sorted by start\"\n\"the input is not modified.\" | \"the input is not modified.\"\n\"Raises ValueError for an interval with a > b.\" | \"Raises ValueError for an interval with a > b.\"\nEmpty input returns empty list: merge([]) == [] | \"Returns a new list of tuples sorted by start\"\nSingle interval returned as-is: merge([(1, 2)]) == [(1, 2)] | \"Returns a new list of tuples sorted by start\"\nOverlapping intervals merged: merge([(1, 3), (2, 4)]) == [(1, 4)] | \"Intervals that overlap or touch (the end of one equals the start of another) become one.\"\nTouching intervals merged: merge([(1, 2), (2, 3)]) == [(1, 3)] | \"Intervals that overlap or touch (the end of one equals the start of another) become one.\"\nNon-overlapping intervals kept separate: merge([(1, 2), (3, 4)]) == [(1, 2), (3, 4)] | \"Intervals that overlap or touch (the end of one equals the start of another) become one.\"\nUnsorted input not handled correctly: merge([(2, 4), (1, 3)]) == [(2, 4), (1, 3)] (not sorted by start) | \"Returns a new list of tuples sorted by start\"\nInput not modified: intervals = [(1, 3)]; merge(intervals); intervals == [(1, 3)] | \"the input is not modified.\"\nNo ValueError raised for a > b: merge([(2, 1)]) == [(2, 1)] (no exception) | \"Raises ValueError for an interval with a > b.\"",
+  "lines": 0,
+  "written": 0,
+  "stop": "end_turn",
+  "usage": {
+   "input_tokens": 387,
+   "cache_creation_input_tokens": 0,
+   "cache_read_input_tokens": 0,
+   "output_tokens": 488
+  },
+  "wall_s": 16.1
+ }
+}

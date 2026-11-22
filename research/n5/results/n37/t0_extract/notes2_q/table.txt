@@ -1,0 +1,12 @@
+1. Format a table as a list of text lines
+2. rows is a list of rows, each a list of strings
+3. rows[0] is the header
+4. Every cell is padded with spaces to the width of the widest cell of its column
+5. A column is right-aligned when every cell below its header is an integer (digits with an optional leading '-')
+6. Any other column is left-aligned
+7. Headers are aligned like their column
+8. The second line is a rule
+9. For each column as many '-' as its width, joined by '-+-
+10. No rows at all gives []
+11. Rows of different lengths raise ValueError
+12. format_table([["name", "qty"], ["bolt", "5"], ["washer", "120"]]) equals ["name

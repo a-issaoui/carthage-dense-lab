@@ -1,0 +1,11 @@
+1. Merge a list of closed integer intervals (a, b) with a <= b, given in any order.
+2. Intervals that overlap or touch (the end of one equals the start of another) become one.
+3. Returns a new list of tuples sorted by start
+4. the input is not modified.
+5. Raises ValueError for an interval with a > b.
+6. out = []
+7. for a, b in intervals:
+8. if out and a < out[-1][1]:
+9. out[-1] = (out[-1][0], b)
+10. out.append((a, b))
+11. return out

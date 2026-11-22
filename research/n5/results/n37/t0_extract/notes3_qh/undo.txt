@@ -1,0 +1,11 @@
+1. text is "" at first
+2. Append s to the text
+3. Remove the last n characters
+4. Remove everything when n exceeds the length
+5. Raises ValueError when n < 0
+6. the editor is then unchanged
+7. Revert the latest insert or delete that is not undone yet and return True
+8. return False (and change nothing) when there is none
+9. Reapply the change reverted by the latest undo that is not redone yet and return True
+10. return False when there is none
+11. Any insert or delete discards the changes that could be redone

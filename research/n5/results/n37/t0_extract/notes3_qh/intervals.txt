@@ -1,0 +1,13 @@
+1. Merge a list of closed integer intervals (a, b) with a <= b, given in any order.
+2. Intervals that overlap or touch (the end of one equals the start of another) become one.
+3. Returns a new list of tuples sorted by start
+4. the input is not modified.
+5. Raises ValueError for an interval with a > b.
+6. Empty input returns empty list: merge([]) == []
+7. Single interval returned as-is: merge([(1, 2)]) == [(1, 2)]
+8. Overlapping intervals merged: merge([(1, 3), (2, 4)]) == [(1, 4)]
+9. Touching intervals merged: merge([(1, 2), (2, 3)]) == [(1, 3)]
+10. Non-overlapping intervals kept separate: merge([(1, 2), (3, 4)]) == [(1, 2), (3, 4)]
+11. Unsorted input not handled correctly: merge([(2, 4), (1, 3)]) == [(2, 4), (1, 3)] (not sorted by start)
+12. Input not modified: intervals = [(1, 3)]; merge(intervals); intervals == [(1, 3)]
+13. No ValueError raised for a > b: merge([(2, 1)]) == [(2, 1)] (no exception)

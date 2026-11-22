@@ -1,0 +1,23 @@
+carthage: cudaMalloc granularity 2097152 B (measured)
+carthage: grid snapshots: 6 x 65863680 B = 395182080 B (376.9 MiB) pinned host staging, 0 device bytes
+carthage: cancel checkpoint: 65863680 B (62.8 MiB) pinned host, 0 device bytes
+carthage: GEMV W4 512 x 2048 (group 64): rule 7.08 us (cached)
+carthage: GEMV W4 2048 x 4096 (group 64): rule 28.88 us (cached)
+carthage: GEMV W4 4096 x 2048 (group 64): ks4_pf1 29.19 us (cached)
+carthage: GEMV W4 248320 x 2048 (group 128): rule 1471.78 us (cached)
+carthage: GEMV W8 512 x 2048 (group 64): rule 9.27 us (cached)
+carthage: GEMV W4 512 x 2048 (group 64), 5-7 rows: rule 17.77 us (cached)
+carthage: GEMV W4 2048 x 4096 (group 64), 5-7 rows: rule 51.01 us (cached)
+carthage: GEMV W4 4096 x 2048 (group 64), 5-7 rows: rule 45.98 us (cached)
+carthage: GEMV W4 248320 x 2048 (group 128), 5-7 rows: rule 1927.45 us (cached)
+carthage: GEMV W8 512 x 2048 (group 64), 5-7 rows: rule 17.74 us (cached)
+NE1: 1318 expert blocks (2100.6 MiB) resident over 6 layers
+KV: elastic in steps of 1024 positions, 1318 expert blocks at 1024 positions, 929 at 32768
+carthage-server: reuse {"reuse": "snapshot512", "warm": false, "warm_delay_ms": null, "grid": 512, "store_cap_bytes": 4289713610, "disk_prefix": false}
+carthage-server: startup {"decision": "serving", "stage": "post-load", "reason": null, "plan": null, "preset": null, "gpu_uuid": "GPU-770aac93-bf4d-5d57-83bc-7f0937c8971a", "cap_mib": 3600.0, "cap_source": "VRAM_KILL_MB", "slots": 1, "max_len": 32768, "lo_cache_mb": null, "stream_layers": null, "batch_piece": null, "device_before_load_mib": 71.8, "device_after_load_mib": 3583.8, "engine_measured_mib": 3512.0, "engine_predicted_mib": null, "margin_mib": null, "reserve_mib": 16.0, "draft_tau": null, "lookup": null, "draft": null, "draft_k": 0, "spec_policy": null, "reuse": "snapshot512", "warm": false, "warm_delay_ms": null, "expert_cache_blocks": 1318, "kv_mode": "elastic", "kv_cap": 1024, "thinking": "off", "repeat_turn": "end", "reply_repeat": "stop:4:256:2048", "repeat_unedited": "hold:5", "edit_tools": "Edit,MultiEdit,NotebookEdit,Write", "dup_calls": "drop", "tool_result_order": "client", "truncated_call": "note:2", "stagnation_note": "on", "readonly_tools": "Glob,Grep,Read", "pre_stop_review": "off", "repeat_edited": "end", "edit_evidence": "tool", "repeat_results": "ignore"}
+carthage-server: serving kat-coder-v2.5-dev on 127.0.0.1:18768 (native engine)
+carthage: GEMV PF W4 grid 16: depth 1 taken (blocks per SM: needed 2, plain 4, PF 3)
+carthage: GEMV PF W4 grid 64: depth 1 taken (blocks per SM: needed 5, plain 4, PF 3)
+carthage: GEMV PF W4 grid 7760: depth 1 declined (blocks per SM: needed 555, plain 4, PF 3)
+HG1: this GPU reports a kernel run-time limit; the HG1 spin is bounded by one layer's CPU-expert time (CARTHAGE_HG1=0 turns it off)
+carthage-server: shutdown {"kv_mode": "elastic", "kv_cap": 2048, "expert_cache_blocks": 1305, "kv_growths": 1, "kv_shrinks": 0, "kv_evicted_blocks": 13}
