@@ -1,0 +1,362 @@
+{
+ "files": 61,
+ "ends": 31,
+ "same": 31,
+ "events": [
+  {
+   "row": "breaker/end",
+   "task": "ringbuffer",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"from ring import RingBuffer; rb = RingBuffer(3); rb.append(1); rb.append(2); rb.append(3); rb.append(4); print(rb[0], rb[-1], rb[",
+   "diff": null,
+   "lens": [
+    15
+   ]
+  },
+  {
+   "row": "breaker/end",
+   "task": "weekdays",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"from days import weekdays_between; print(weekdays_between('2026-11-13', '2026-11-16')); print(weekdays_between('2026-11-16', '202",
+   "diff": null,
+   "lens": [
+    941
+   ]
+  },
+  {
+   "row": "combined/e2e2_combined_r1",
+   "task": "roman",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"from roman import to_roman; valid = set(to_roman(n) for n in range(1, 4000)); print('IIII' in valid); print('IIII' in valid); pri",
+   "diff": null,
+   "lens": [
+    17
+   ]
+  },
+  {
+   "row": "combined/e2e2_combined_r1",
+   "task": "flatten",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"cat > /tmp/test_flat.py << 'PYEOF'\\nfrom flat import flatten, unflatten\\n\\n# Basic test\\nassert flatten({'a': {'b': 1, 'c': {'d': 2}}, 'e': 3}",
+   "diff": null,
+   "lens": [
+    66
+   ]
+  },
+  {
+   "row": "combined/e2e2_combined_r1",
+   "task": "template",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"git -C /tmp/w log --all --oneline --decorate --graph\", \"description\": \"Show all commits graph\"}",
+   "diff": null,
+   "lens": [
+    29
+   ]
+  },
+  {
+   "row": "combined/e2e2_combined_r2",
+   "task": "roman",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"from roman import to_roman; valid = set(to_roman(n) for n in range(1, 4000)); print('IIII' in valid); print('IIII' in valid); pri",
+   "diff": null,
+   "lens": [
+    17
+   ]
+  },
+  {
+   "row": "combined/e2e2_combined_r2",
+   "task": "flatten",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"cat > /tmp/test_flat.py << 'PYEOF'\\nfrom flat import flatten, unflatten\\n\\n# Basic test\\nassert flatten({'a': {'b': 1, 'c': {'d': 2}}, 'e': 3}",
+   "diff": null,
+   "lens": [
+    66
+   ]
+  },
+  {
+   "row": "combined/e2e2_combined_r2",
+   "task": "winner",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"import board; print(board.winner(['X..', 'OX.', 'X..']))\\\"\", \"description\": \"Test anti-diagonal X winning\"}",
+   "diff": null,
+   "lens": [
+    4
+   ]
+  },
+  {
+   "row": "combined/e2e2_combined_r3",
+   "task": "roman",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"from roman import to_roman; valid = set(to_roman(n) for n in range(1, 4000)); print('IIII' in valid); print('IIII' in valid); pri",
+   "diff": null,
+   "lens": [
+    17
+   ]
+  },
+  {
+   "row": "combined/e2e2_combined_r3",
+   "task": "flatten",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"cat > /tmp/test_flat.py << 'PYEOF'\\nfrom flat import flatten, unflatten\\n\\n# Basic test\\nassert flatten({'a': {'b': 1, 'c': {'d': 2}}, 'e': 3}",
+   "diff": null,
+   "lens": [
+    66
+   ]
+  },
+  {
+   "row": "t1_noselfcheck/t1_noselfcheck",
+   "task": "flatten",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"git ls-tree HEAD\", \"description\": \"List files in the init commit\"}",
+   "diff": null,
+   "lens": [
+    37
+   ]
+  },
+  {
+   "row": "t1_noselfcheck/t1_noselfcheck",
+   "task": "template",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"git -C /tmp/w ls-tree HEAD\", \"description\": \"List files in HEAD tree\"}",
+   "diff": null,
+   "lens": [
+    37
+   ]
+  },
+  {
+   "row": "reruns/t2f2_r2",
+   "task": "undo",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"\\nfrom editor import Editor\\n\\n# Test undo\\ne = Editor()\\ne.insert('abc')\\ne.insert('def')\\nprint('after inserts:', e.text)\\nr1 =",
+   "diff": null,
+   "lens": [
+    125
+   ]
+  },
+  {
+   "row": "t1_g640/g640_a",
+   "task": "weekdays",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"\\nfrom datetime import datetime, timedelta\\n\\ndef weekdays_between(start, end):\\n    if not isinstance(start, str) or len(start) ",
+   "diff": null,
+   "lens": [
+    777
+   ]
+  },
+  {
+   "row": "t1_g640/g640_b",
+   "task": "weekdays",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"\\nfrom datetime import datetime, timedelta\\n\\ndef weekdays_between(start, end):\\n    if not isinstance(start, str) or len(start) ",
+   "diff": null,
+   "lens": [
+    777
+   ]
+  },
+  {
+   "row": "t1_g695/g695_end",
+   "task": "roman",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"from roman import to_roman; valid = set(to_roman(n) for n in range(1, 4000)); print('IIII' in valid); print('IIII' in valid); pri",
+   "diff": null,
+   "lens": [
+    17
+   ]
+  },
+  {
+   "row": "t1_g695/g695_end",
+   "task": "flatten",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"cat > /tmp/test_flat.py << 'PYEOF'\\nfrom flat import flatten, unflatten\\n\\n# Basic test\\nassert flatten({'a': {'b': 1, 'c': {'d': 2}}, 'e': 3}",
+   "diff": null,
+   "lens": [
+    66
+   ]
+  },
+  {
+   "row": "t1_g695/g695_remind",
+   "task": "roman",
+   "run": 2,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"from roman import to_roman; valid = set(to_roman(n) for n in range(1, 4000)); print('IIII' in valid); print('IIII' in valid); pri",
+   "diff": null,
+   "lens": [
+    17,
+    17
+   ]
+  },
+  {
+   "row": "t1_g695/g695_remind",
+   "task": "winner",
+   "run": 2,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"import board; print(board.winner(['X..', 'OX.', 'X..']))\\\"\", \"description\": \"Test anti-diagonal X winning\"}",
+   "diff": null,
+   "lens": [
+    4,
+    4
+   ]
+  },
+  {
+   "row": "t1_g695/g695_remind_r2",
+   "task": "roman",
+   "run": 2,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"from roman import to_roman; valid = set(to_roman(n) for n in range(1, 4000)); print('IIII' in valid); print('IIII' in valid); pri",
+   "diff": null,
+   "lens": [
+    17,
+    17
+   ]
+  },
+  {
+   "row": "t2_free2/t2_free2",
+   "task": "undo",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"\\nfrom editor import Editor\\n\\n# Test basic insert and undo/redo\\ne = Editor()\\nassert e.text == ''\\ne.insert('hello')\\nassert e.",
+   "diff": null,
+   "lens": [
+    128
+   ]
+  },
+  {
+   "row": "t2_free3/t2_free3",
+   "task": "template",
+   "run": 2,
+   "same": true,
+   "call": "Bash {\"command\": \"git -C /tmp/w log --all --oneline -- template.py\", \"description\": \"Show all commits for template.py\"}",
+   "diff": null,
+   "lens": [
+    12,
+    12
+   ]
+  },
+  {
+   "row": "t1_recovery/rec_b",
+   "task": "undo",
+   "run": 3,
+   "same": true,
+   "call": "Edit {\"file_path\": \"/tmp/w/editor.py\", \"new_string\": \"        if op == \\\"insert\\\":\\n            self.text = before + after\\n        else:  # delete\\n           ",
+   "diff": null,
+   "lens": [
+    107,
+    107,
+    107
+   ]
+  },
+  {
+   "row": "t2_recovery/t2_rec",
+   "task": "undo",
+   "run": 3,
+   "same": true,
+   "call": "Edit {\"file_path\": \"/tmp/w/editor.py\", \"new_string\": \"        if op == \\\"insert\\\":\\n            self.text = before + after\\n        else:  # delete\\n           ",
+   "diff": null,
+   "lens": [
+    107,
+    107,
+    107
+   ]
+  },
+  {
+   "row": "t2_recovery/t2_rec2",
+   "task": "undo",
+   "run": 3,
+   "same": true,
+   "call": "Edit {\"file_path\": \"/tmp/w/editor.py\", \"new_string\": \"        if op == \\\"insert\\\":\\n            self.text = before + after\\n        else:  # delete\\n           ",
+   "diff": null,
+   "lens": [
+    107,
+    107,
+    107
+   ]
+  },
+  {
+   "row": "t1_prestop_call/call_a",
+   "task": "slugify",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"\\nfrom textutil import slugify\\nprint(slugify('Hello,  World!'))\\nprint(slugify(''))\\nprint(slugify('---hello---'))\\nprint(slugif",
+   "diff": null,
+   "lens": [
+    43
+   ]
+  },
+  {
+   "row": "t1_prestop_call/call_b",
+   "task": "slugify",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"\\nfrom textutil import slugify\\nprint(slugify('Hello,  World!'))\\nprint(slugify(''))\\nprint(slugify('---hello---'))\\nprint(slugif",
+   "diff": null,
+   "lens": [
+    43
+   ]
+  },
+  {
+   "row": "t1_prestop_contract/con_b",
+   "task": "undo",
+   "run": 3,
+   "same": true,
+   "call": "Edit {\"file_path\": \"/tmp/w/editor.py\", \"new_string\": \"        if op == \\\"insert\\\":\\n            self.text = before + after\\n        else:  # delete\\n           ",
+   "diff": null,
+   "lens": [
+    107,
+    107,
+    107
+   ]
+  },
+  {
+   "row": "t1_g731_order/ro_a",
+   "task": "extract",
+   "run": 2,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"import common; print(common.clean('  ada   LOVELACE '))\\\"\", \"description\": \"Test common module from workspace directory\"}",
+   "diff": null,
+   "lens": [
+    138,
+    138
+   ]
+  },
+  {
+   "row": "t1_g731_order/ro_b",
+   "task": "extract",
+   "run": 2,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"import common; print(common.clean('  ada   LOVELACE '))\\\"\", \"description\": \"Test common module from workspace directory\"}",
+   "diff": null,
+   "lens": [
+    138,
+    138
+   ]
+  },
+  {
+   "row": "t1_cycle/cy_b",
+   "task": "extract",
+   "run": 1,
+   "same": true,
+   "call": "Bash {\"command\": \"python3 -c \\\"import common; print(common.clean('  ada   LOVELACE '))\\\"\", \"description\": \"Test common module from workspace directory\"}",
+   "diff": null,
+   "lens": [
+    138
+   ]
+  }
+ ]
+}

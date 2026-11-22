@@ -1,0 +1,126 @@
+{
+ "name": "g771-repeat-results",
+ "status": "fail",
+ "stages": [
+  {
+   "stage": "build",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "-j12"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 0.4052734375,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "-j12"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": ""
+    }
+   ],
+   "load_after": 0.4052734375
+  },
+  {
+   "stage": "lint",
+   "commands": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 0.4052734375,
+   "status": "pass",
+   "log": [
+    {
+     "argv": [
+      "make",
+      "lint"
+     ],
+     "env": {},
+     "rc": 0,
+     "output": "_store.cpp native/test_tokenizer.cpp native/tokenize_main.cpp tools/hwprofile/cpp_check.cpp tools/hwprofile/host_buffer_probe.cpp tools/hwprofile/residual_bench.cpp | xargs -P 4 -n 1 clang-tidy -p . --quiet --extra-arg=-Wno-unknown-warning-option\ncppcheck --project=compile_commands.json --enable=warning,portability --inline-suppr -j4 --quiet --error-exitcode=1 -D__GNUC__=14 -D__x86_64__ --suppress=missingIncludeSystem '--suppress=*:/usr/local/cuda-13.2/*' '--suppress=*:<home>/.local/lib/python3.12/site-packages/torch/*' '--suppress=*:/usr/include/python3.12/*' '--suppress=*:/usr/include/*' --suppress=normalCheckLevelMaxBranches --suppress=dangerousTypeCast --suppress=invalidPointerCast\nfor t in build/asan/test_sampling build/asan/test_json build/asan/test_tokenizer build/asan/test_cbin_header build/asan/test_snapshot_store; do ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1 $t > $t.log 2>&1 \\\n\t|| { cat $t.log; echo \"FAIL $t under ASan/UBSan\"; exit 1; }; echo \"ok $t under ASan/UBSan\"; done\nok build/asan/test_sampling under ASan/UBSan\nok build/asan/test_json under ASan/UBSan\nok build/asan/test_tokenizer under ASan/UBSan\nok build/asan/test_cbin_header under ASan/UBSan\nok build/asan/test_snapshot_store under ASan/UBSan\n37393 warnings generated.\n32832 warnings generated.\n29895 warnings generated.\n59498 warnings generated.\n30079 warnings generated.\n29676 warnings generated.\n30494 warnings generated.\n23191 warnings generated.\n59977 warnings generated.\n26978 warnings generated.\n30479 warnings generated.\n60000 warnings generated.\n22055 warnings generated.\n15191 warnings generated.\n14018 warnings generated.\n14081 warnings generated.\n14980 warnings generated.\n30752 warnings generated.\n14070 warnings generated.\n17777 warnings generated.\n11092 warnings generated.\n19821 warnings generated.\n22982 warnings generated.\n23079 warnings generated.\n18028 warnings generated.\n13767 warnings generated.\n23202 warnings generated.\n38524 warnings generated.\n"
+    }
+   ],
+   "load_after": 2.67431640625
+  },
+  {
+   "stage": "tests",
+   "commands": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_server_reply_repeat.py",
+      "tests/test_server_repeat_turn.py",
+      "tests/test_server_messages.py",
+      "tests/test_e2e1_harness.py",
+      "tests/test_messages_loop.py",
+      "tests/test_server_native.py",
+      "tests/test_breaker_analyse.py",
+      "tests/test_server_recurrent_reuse.py",
+      "tests/test_knobs.py",
+      "tests/test_fixes_register.py",
+      "tests/test_tier1.py",
+      "tests/test_server_stagnation.py",
+      "tests/test_server_pre_stop.py",
+      "tests/test_fixes_index.py",
+      "tests/test_server_stagnation_cycle.py"
+     ],
+     "env": {}
+    }
+   ],
+   "load_before": 2.67431640625,
+   "status": "fail",
+   "log": [
+    {
+     "argv": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_server_reply_repeat.py",
+      "tests/test_server_repeat_turn.py",
+      "tests/test_server_messages.py",
+      "tests/test_e2e1_harness.py",
+      "tests/test_messages_loop.py",
+      "tests/test_server_native.py",
+      "tests/test_breaker_analyse.py",
+      "tests/test_server_recurrent_reuse.py",
+      "tests/test_knobs.py",
+      "tests/test_fixes_register.py",
+      "tests/test_tier1.py",
+      "tests/test_server_stagnation.py",
+      "tests/test_server_pre_stop.py",
+      "tests/test_fixes_index.py",
+      "tests/test_server_stagnation_cycle.py"
+     ],
+     "env": {},
+     "rc": 1,
+     "output": "n[end] ____\n\ntmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8794/test_g771_differing_results_ar2')\nunedited = 'end'\n\n    @pytest.mark.parametrize(\"unedited\", [\"hold\", \"remind\", \"end\"])\n    def test_g771_differing_results_are_no_repeat_where_the_turn_ends_at_n(tmp_path, unedited):\n        \"\"\"Code review: where the turn ends at N = 2 (after an edit, or --repeat-turn-unedited end) the count 1 would\n        still end a stepper. With two identical predecessors whose results differ the answer is no repeat: served, not\n        counted. Once the result repeats, the rule after an edit applies again (a run of 2: ended).\"\"\"\n        steps = [f\"step {i + 1} of 100\\n\" for i in range(5)]\n    \n        def edited(results: list[str]) -> dict[str, Any]:\n            b = edit_body(len(results))\n            for i, out in enumerate(results):\n                b[\"messages\"][4 + 2 * i][\"content\"][0][\"content\"] = out\n            return b\n        with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], *SAME_FLAGS, unedited=unedited) as s:\n            stops = [s.ask(edited(steps[:n]))[\"stop_reason\"] for n in range(2, 6)]\n>           assert stops == [\"tool_use\"] * 4 and s.metric(\"carthage_repeat_turn_total\") == 0, stops\nE           AssertionError: ['end_turn', 'end_turn', 'end_turn', 'end_turn']\nE           assert (['end_turn', ...', 'end_turn'] == ['tool_use', ...', 'tool_use']\nE             \nE             At index 0 diff: 'end_turn' != 'tool_use'\nE             Use -v to get more diff)\n\ntests/test_server_messages.py:4266: AssertionError\n=========================== short test summary info ============================\nFAILED tests/test_server_messages.py::test_g771_differing_results_are_no_repeat_where_the_turn_ends_at_n[hold]\nFAILED tests/test_server_messages.py::test_g771_differing_results_are_no_repeat_where_the_turn_ends_at_n[remind]\nFAILED tests/test_server_messages.py::test_g771_differing_results_are_no_repeat_where_the_turn_ends_at_n[end]\n3 failed, 960 passed, 1 skipped in 478.23s (0:07:58)\n"
+    }
+   ],
+   "load_after": 0.94140625
+  }
+ ],
+ "provenance": {
+  "spec": "research/n5/tier1/g771-repeat-results.json",
+  "spec_sha256": "5ae132d161d8898d6769e6a6ffb035d54f54c4094214f129203e7ad8809fb88c",
+  "head": "c3589e826aee03be8d8e27bcc1ca6745f42ad056",
+  "dirty": true,
+  "untracked": 8,
+  "gpu_before": "NVIDIA GeForce GTX 1650, 47, 300 MHz, 405 MHz, 0 %"
+ }
+}

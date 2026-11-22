@@ -1,0 +1,151 @@
+$ python3 -m pytest -q tests/test_server_reply_repeat.py tests/test_server_repeat_turn.py tests/test_server_messages.py tests/test_e2e1_harness.py tests/test_messages_loop.py tests/test_server_native.py tests/test_breaker_analyse.py tests/test_server_recurrent_reuse.py tests/test_knobs.py tests/test_fixes_register.py tests/test_tier1.py tests/test_server_stagnation.py tests/test_server_pre_stop.py tests/test_fixes_index.py tests/test_server_stagnation_cycle.py  (env {}) rc=1
+........................................................................ [  7%]
+........................................................................ [ 15%]
+........................................................................ [ 22%]
+...................................s.................................... [ 30%]
+........................................................................ [ 37%]
+........................................................................ [ 45%]
+........................................................................ [ 52%]
+...........................FF...F....................................... [ 60%]
+........................................................................ [ 67%]
+........................................................................ [ 75%]
+........................................................................ [ 82%]
+........................................................................ [ 90%]
+........................................................................ [ 97%]
+........................                                                 [100%]
+=================================== FAILURES ===================================
+__ test_g771_an_answer_whose_results_differ_is_never_ended_or_reminded[False] __
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8791/test_g771_an_answer_whose_resu0')
+streamed = False
+
+    @pytest.mark.parametrize("streamed", [False, True])
+    def test_g771_an_answer_whose_results_differ_is_never_ended_or_reminded(tmp_path, streamed):
+        """The cycles session of results/n37/g769_caps: one command, a different result each time. Under same every
+        answer is served whole and no request carries a reminder; the default server ends the fifth (the finding)."""
+        steps = [f"step {i + 1} of 100\n" for i in range(8)]
+        with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], *SAME_FLAGS, unedited="hold") as s:
+            seen = [_g719_ask(s, results_body(steps[:n]), streamed) for n in range(9)]
+            plain = [s.tokens(results_body(steps[:n])) for n in range(9)]
+            counts = _g719_counts(s)
+        assert [x[1] for x in seen] == ["tool_use"] * 9 and [x[2] for x in seen] == plain, seen
+        assert counts[0] == 0 and counts[2:] == (0, 0, 0), counts  # ended, reminded, reminded_later, ended_unedited
+>       with _Breaker(tmp_path / "d", [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", unedited="hold") as s:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_server_messages.py:4200: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_server_messages.py:2110: in __init__
+    key.write_text(KEY + "\n")
+/usr/lib64/python3.12/pathlib.py:1047: in write_text
+    with self.open(mode='w', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/tmp/pytest-of-anarchy/pytest-8791/test_g771_an_answer_whose_resu0/d/key')
+mode = 'w', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/tmp/pytest-of-anarchy/pytest-8791/test_g771_an_answer_whose_resu0/d/key'
+
+/usr/lib64/python3.12/pathlib.py:1013: FileNotFoundError
+__ test_g771_an_answer_whose_results_differ_is_never_ended_or_reminded[True] ___
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8791/test_g771_an_answer_whose_resu1')
+streamed = True
+
+    @pytest.mark.parametrize("streamed", [False, True])
+    def test_g771_an_answer_whose_results_differ_is_never_ended_or_reminded(tmp_path, streamed):
+        """The cycles session of results/n37/g769_caps: one command, a different result each time. Under same every
+        answer is served whole and no request carries a reminder; the default server ends the fifth (the finding)."""
+        steps = [f"step {i + 1} of 100\n" for i in range(8)]
+        with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], *SAME_FLAGS, unedited="hold") as s:
+            seen = [_g719_ask(s, results_body(steps[:n]), streamed) for n in range(9)]
+            plain = [s.tokens(results_body(steps[:n])) for n in range(9)]
+            counts = _g719_counts(s)
+        assert [x[1] for x in seen] == ["tool_use"] * 9 and [x[2] for x in seen] == plain, seen
+        assert counts[0] == 0 and counts[2:] == (0, 0, 0), counts  # ended, reminded, reminded_later, ended_unedited
+>       with _Breaker(tmp_path / "d", [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", unedited="hold") as s:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_server_messages.py:4200: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_server_messages.py:2110: in __init__
+    key.write_text(KEY + "\n")
+/usr/lib64/python3.12/pathlib.py:1047: in write_text
+    with self.open(mode='w', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/tmp/pytest-of-anarchy/pytest-8791/test_g771_an_answer_whose_resu1/d/key')
+mode = 'w', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/tmp/pytest-of-anarchy/pytest-8791/test_g771_an_answer_whose_resu1/d/key'
+
+/usr/lib64/python3.12/pathlib.py:1013: FileNotFoundError
+______ test_g771_text_only_repeats_and_an_edited_history_keep_their_rule _______
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8791/test_g771_text_only_repeats_an0')
+
+    def test_g771_text_only_repeats_and_an_edited_history_keep_their_rule(tmp_path):
+        """A tail that is no tool turn has no result to compare: the count is the identical answers, as before. After an
+        edit the turn ends at the first repetition, as G532 (the second step of G771 is not this flag)."""
+        text = ids(QWEN25, "Done.")
+        b = _bare(messages=[{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Done."},
+                            {"role": "user", "content": "And?"}], max_tokens=64)
+        with _Breaker(tmp_path, [text], *SAME_FLAGS, unedited="end") as s:
+            j = s.ask(b)
+            assert j["stop_reason"] == "end_turn" and j["content"][-1]["text"] == REPEAT_END_TEXT, j
+>       with _Breaker(tmp_path / "e", [ids(QWEN25, LOOP_CALL)], *SAME_FLAGS, unedited="hold") as s:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_server_messages.py:4238: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_server_messages.py:2110: in __init__
+    key.write_text(KEY + "\n")
+/usr/lib64/python3.12/pathlib.py:1047: in write_text
+    with self.open(mode='w', encoding=encoding, errors=errors, newline=newline) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/tmp/pytest-of-anarchy/pytest-8791/test_g771_text_only_repeats_an0/e/key')
+mode = 'w', buffering = -1, encoding = 'locale', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/tmp/pytest-of-anarchy/pytest-8791/test_g771_text_only_repeats_an0/e/key'
+
+/usr/lib64/python3.12/pathlib.py:1013: FileNotFoundError
+=========================== short test summary info ============================
+FAILED tests/test_server_messages.py::test_g771_an_answer_whose_results_differ_is_never_ended_or_reminded[False]
+FAILED tests/test_server_messages.py::test_g771_an_answer_whose_results_differ_is_never_ended_or_reminded[True]
+FAILED tests/test_server_messages.py::test_g771_text_only_repeats_and_an_edited_history_keep_their_rule
+3 failed, 956 passed, 1 skipped in 489.56s (0:08:09)
+

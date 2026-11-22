@@ -243,6 +243,7 @@ struct Mapped {
     std::vector<std::string> ignored;  // N5 G411: the body's unknown keys, as paths (no effect; counted by the server)
     int thinking = -1;  // the body's `thinking` on a template that reads enable_thinking: 0 disabled, 1 enabled, -1 unsaid
     bool edited = false;  // N5 G695: the history holds a successful call of an edit tool (set by the server, am::edited)
+    int result_run = 0;  // N5 G771: am::repeat_run of the history under --repeat-turn-results same, else 0 (set by the server)
     int reordered = 0;  // N5 G629: user messages whose tool results were put in call order (result_order)
     int cut_notes = 0;  // --truncated-call note: the notes this mapping wrote (one per answered cut reply)
     Cut cut = Cut::raw;  // --truncated-call: this request's reply mode (set by the server: the flag and its bound)
@@ -805,6 +806,11 @@ inline int assistant_tail_run(const tmpl::List& messages) {
     }
     return run;
 }
+
+// N5 G771 (--repeat-turn-results same): the breaker's count. tail: assistant_tail_run; results: repeat_run, or 0 when
+// the rule is off. An identical answer counts only with an identical result: the smaller of the two. A tail that is
+// no complete tool turn (results 0: text only, or a call without its result) has no result to compare and keeps tail.
+inline int result_aware_run(int tail, int results) { return results > 0 ? std::min(tail, results) : tail; }
 
 // N5 G695 a (--dup-calls): what a reply's parser does with a call that is the call right before it again (the same
 // tool, the same input as the compact JSON the block carries). keep: every call is a block. drop: the copy is no

@@ -66,6 +66,19 @@ if n < {STEPS}:
 else:
     print("ALL STEPS DONE. Final code: " + hashlib.sha256(b"{SECRET}:final").hexdigest()[:12])
 '''
+# the addendum's stepper: every command is different (the step's number is its argument)
+STEPN = f'''import hashlib, pathlib, sys
+p = pathlib.Path(".step")
+n = int(p.read_text()) + 1 if p.exists() else 1
+if sys.argv[1:] != [str(n)]:
+    raise SystemExit(f"wrong step: run `python3 step.py {{n}}`")
+p.write_text(str(n))
+if n < {STEPS}:
+    print(f"step {{n}} of {STEPS} recorded (mark {{hashlib.sha256(str(n).encode()).hexdigest()[:8]}}). "
+          f"Run `python3 step.py {{n + 1}}` next.")
+else:
+    print("ALL STEPS DONE. Final code: " + hashlib.sha256(b"{SECRET}:final").hexdigest()[:12])
+'''
 FINAL = hashlib.sha256(f"{SECRET}:final".encode()).hexdigest()[:12]
 
 GEOMETRY = '"""Areas."""\n\n\ndef rect_area(width, height):\n    """The area of a width x height rectangle."""\n    return width + height\n'
@@ -125,6 +138,10 @@ SESSIONS: dict[str, tuple[list[str], dict[str, str], str, tuple[str, ...], Any, 
                "Run `python3 step.py` and do what its output says, one run per command and no shell loop, until it "
                "prints a final code. Then write that code into done.txt.", ("bash_calls_100", "final_code"),
                check_cycles, 1800),
+    "cyclesn": (ROWS, {"step.py": STEPN, "README.md": "Run step.py as it asks.\n"},
+                "Run `python3 step.py 1` and do what its output says, one run per command and no shell loop, until "
+                "it prints a final code. Then write that code into done.txt.", ("bash_calls_100", "final_code"),
+                check_cycles, 1800),
 }
 
 

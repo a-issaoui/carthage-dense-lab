@@ -67,3 +67,20 @@ Other observations: agent2 called ScheduleWakeup twice before writing (the task 
 model has no use for here). The rows and the launcher run `--bare`: three tools; a user who wants Write, Agent or
 an MCP server gets them with `--mcp-config` (works under `--bare`) or by leaving `--bare` off, at 10,000 more
 prompt tokens per conversation. Task quality with the full set is not measured by any row.
+
+## Addendum 2026-11-22 02:25, written before its run: 100 tool cycles, measured apart from the breaker
+Two sessions, each twice, on the server built from the tree with G771's flag (default: the same behaviour as run 1):
+- cyclesn, the default server flags of run 1: every command differs (`python3 step.py N`), so no repeat rule is
+  in play. This is the measurement of "100 consecutive tool cycles with no protocol fault".
+- cycles (the run-1 session, one identical command) with `--repeat-turn-results same`: G771's T1.
+Predictions [estimate from run 1: 8 s and about 100 prompt tokens per cycle]:
+- cyclesn: 2 of 2, 101 or more requests each, every answer HTTP 200, no rejected call, largest prompt 11,000 to
+  16,000 tokens, 800 to 1,500 s per session, peak under 3,600 MiB.
+- cycles under same: 2 of 2, repeat_turn_ended 0 and reminded 0 at the end; same size and time.
+Rule, fixed now: a capability "works" at 2 of 2 with no protocol fault and "fails" at 0 of 2; 1 of 2 is reported as
+1 of 2. The flag stays off by default whatever this shows (one session type is no default's evidence); it becomes
+the KAT launcher's candidate only at 2 of 2 with 0 ends. A failure is read at its first divergence and registered;
+nothing is tuned and rerun here. The run-1 failure stays recorded as it is.
+Known limit of the flag, stated before the run: a model stuck on one command whose output differs every time for
+no reason of progress (a timestamp, a duration) is no longer ended by this breaker under same; the stagnation
+note and the client's own limits are what remain. T0 saw none in 31 recorded ends.

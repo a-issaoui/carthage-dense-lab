@@ -1,0 +1,103 @@
+$ python3 -m pytest -q tests/test_server_reply_repeat.py tests/test_server_repeat_turn.py tests/test_server_messages.py tests/test_e2e1_harness.py tests/test_messages_loop.py tests/test_server_native.py tests/test_breaker_analyse.py tests/test_server_recurrent_reuse.py tests/test_knobs.py tests/test_fixes_register.py tests/test_tier1.py tests/test_server_stagnation.py tests/test_server_pre_stop.py tests/test_fixes_index.py tests/test_server_stagnation_cycle.py  (env {}) rc=1
+........................................................................ [  7%]
+........................................................................ [ 14%]
+........................................................................ [ 22%]
+...................................s.................................... [ 29%]
+........................................................................ [ 37%]
+........................................................................ [ 44%]
+........................................................................ [ 52%]
+..................................FFF................................... [ 59%]
+........................................................................ [ 67%]
+........................................................................ [ 74%]
+........................................................................ [ 82%]
+........................................................................ [ 89%]
+........................................................................ [ 97%]
+............................                                             [100%]
+=================================== FAILURES ===================================
+___ test_g771_differing_results_are_no_repeat_where_the_turn_ends_at_n[hold] ___
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8794/test_g771_differing_results_ar0')
+unedited = 'hold'
+
+    @pytest.mark.parametrize("unedited", ["hold", "remind", "end"])
+    def test_g771_differing_results_are_no_repeat_where_the_turn_ends_at_n(tmp_path, unedited):
+        """Code review: where the turn ends at N = 2 (after an edit, or --repeat-turn-unedited end) the count 1 would
+        still end a stepper. With two identical predecessors whose results differ the answer is no repeat: served, not
+        counted. Once the result repeats, the rule after an edit applies again (a run of 2: ended)."""
+        steps = [f"step {i + 1} of 100\n" for i in range(5)]
+    
+        def edited(results: list[str]) -> dict[str, Any]:
+            b = edit_body(len(results))
+            for i, out in enumerate(results):
+                b["messages"][4 + 2 * i]["content"][0]["content"] = out
+            return b
+        with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], *SAME_FLAGS, unedited=unedited) as s:
+            stops = [s.ask(edited(steps[:n]))["stop_reason"] for n in range(2, 6)]
+>           assert stops == ["tool_use"] * 4 and s.metric("carthage_repeat_turn_total") == 0, stops
+E           AssertionError: ['end_turn', 'end_turn', 'end_turn', 'end_turn']
+E           assert (['end_turn', ...', 'end_turn'] == ['tool_use', ...', 'tool_use']
+E             
+E             At index 0 diff: 'end_turn' != 'tool_use'
+E             Use -v to get more diff)
+
+tests/test_server_messages.py:4266: AssertionError
+__ test_g771_differing_results_are_no_repeat_where_the_turn_ends_at_n[remind] __
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8794/test_g771_differing_results_ar1')
+unedited = 'remind'
+
+    @pytest.mark.parametrize("unedited", ["hold", "remind", "end"])
+    def test_g771_differing_results_are_no_repeat_where_the_turn_ends_at_n(tmp_path, unedited):
+        """Code review: where the turn ends at N = 2 (after an edit, or --repeat-turn-unedited end) the count 1 would
+        still end a stepper. With two identical predecessors whose results differ the answer is no repeat: served, not
+        counted. Once the result repeats, the rule after an edit applies again (a run of 2: ended)."""
+        steps = [f"step {i + 1} of 100\n" for i in range(5)]
+    
+        def edited(results: list[str]) -> dict[str, Any]:
+            b = edit_body(len(results))
+            for i, out in enumerate(results):
+                b["messages"][4 + 2 * i]["content"][0]["content"] = out
+            return b
+        with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], *SAME_FLAGS, unedited=unedited) as s:
+            stops = [s.ask(edited(steps[:n]))["stop_reason"] for n in range(2, 6)]
+>           assert stops == ["tool_use"] * 4 and s.metric("carthage_repeat_turn_total") == 0, stops
+E           AssertionError: ['end_turn', 'end_turn', 'end_turn', 'end_turn']
+E           assert (['end_turn', ...', 'end_turn'] == ['tool_use', ...', 'tool_use']
+E             
+E             At index 0 diff: 'end_turn' != 'tool_use'
+E             Use -v to get more diff)
+
+tests/test_server_messages.py:4266: AssertionError
+___ test_g771_differing_results_are_no_repeat_where_the_turn_ends_at_n[end] ____
+
+tmp_path = PosixPath('/tmp/pytest-of-anarchy/pytest-8794/test_g771_differing_results_ar2')
+unedited = 'end'
+
+    @pytest.mark.parametrize("unedited", ["hold", "remind", "end"])
+    def test_g771_differing_results_are_no_repeat_where_the_turn_ends_at_n(tmp_path, unedited):
+        """Code review: where the turn ends at N = 2 (after an edit, or --repeat-turn-unedited end) the count 1 would
+        still end a stepper. With two identical predecessors whose results differ the answer is no repeat: served, not
+        counted. Once the result repeats, the rule after an edit applies again (a run of 2: ended)."""
+        steps = [f"step {i + 1} of 100\n" for i in range(5)]
+    
+        def edited(results: list[str]) -> dict[str, Any]:
+            b = edit_body(len(results))
+            for i, out in enumerate(results):
+                b["messages"][4 + 2 * i]["content"][0]["content"] = out
+            return b
+        with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], *SAME_FLAGS, unedited=unedited) as s:
+            stops = [s.ask(edited(steps[:n]))["stop_reason"] for n in range(2, 6)]
+>           assert stops == ["tool_use"] * 4 and s.metric("carthage_repeat_turn_total") == 0, stops
+E           AssertionError: ['end_turn', 'end_turn', 'end_turn', 'end_turn']
+E           assert (['end_turn', ...', 'end_turn'] == ['tool_use', ...', 'tool_use']
+E             
+E             At index 0 diff: 'end_turn' != 'tool_use'
+E             Use -v to get more diff)
+
+tests/test_server_messages.py:4266: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_server_messages.py::test_g771_differing_results_are_no_repeat_where_the_turn_ends_at_n[hold]
+FAILED tests/test_server_messages.py::test_g771_differing_results_are_no_repeat_where_the_turn_ends_at_n[remind]
+FAILED tests/test_server_messages.py::test_g771_differing_results_are_no_repeat_where_the_turn_ends_at_n[end]
+3 failed, 960 passed, 1 skipped in 478.23s (0:07:58)
+

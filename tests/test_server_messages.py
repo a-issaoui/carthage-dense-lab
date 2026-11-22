@@ -4167,3 +4167,113 @@ def test_g731_the_default_ends_at_the_second_and_a_bad_value_is_refused(tmp_path
     assert r.returncode == 2 and "must be remind or end" in r.stderr, r.stderr
     r = _run_server("--repeat-turn-edited", "remind", "--repeat-turn", "count", "--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
     assert r.returncode == 2 and "--repeat-turn-edited remind is for --repeat-turn end" in r.stderr, r.stderr
+
+
+# --- N5 G771 (--repeat-turn-results same): an identical answer whose result differs is no repeat ---
+
+SAME_FLAGS = ("--repeat-turn", "end", "--repeat-turn-results", "same")
+
+
+def results_body(results: list[str]) -> dict[str, Any]:
+    """loop_body(len(results)) with the i-th turn's result results[i]."""
+    b = loop_body(len(results))
+    for i, out in enumerate(results):
+        b["messages"][2 + 2 * i]["content"][0]["content"] = out
+    return b
+
+
+def same_end_text(h: int) -> str:
+    return f"The server ended this turn: the same answer was given {h} times in a row and each gave the same result."
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+def test_g771_an_answer_whose_results_differ_is_never_ended_or_reminded(tmp_path, streamed):
+    """The cycles session of results/n37/g769_caps: one command, a different result each time. Under same every
+    answer is served whole and no request carries a reminder; the default server ends the fifth (the finding)."""
+    steps = [f"step {i + 1} of 100\n" for i in range(8)]
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], *SAME_FLAGS, unedited="hold") as s:
+        seen = [_g719_ask(s, results_body(steps[:n]), streamed) for n in range(9)]
+        plain = [s.tokens(results_body(steps[:n])) for n in range(9)]
+        counts = _g719_counts(s)
+    assert [x[1] for x in seen] == ["tool_use"] * 9 and [x[2] for x in seen] == plain, seen
+    assert counts[0] == 0 and counts[2:] == (0, 0, 0), counts  # ended, reminded, reminded_later, ended_unedited
+    (tmp_path / "d").mkdir()
+    with _Breaker(tmp_path / "d", [ids(QWEN25, LOOP_CALL)], "--repeat-turn", "end", unedited="hold") as s:
+        assert [s.ask(results_body(steps[:n]))["stop_reason"] for n in range(5)] == ["tool_use"] * 4 + ["end_turn"]
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+def test_g771_identical_results_are_held_to_the_cap_as_before(tmp_path, streamed):
+    """G719's event table under same when every result is the same: reminders after answers 2, 3 and 4, the fifth
+    ends, and its text claims the results, not the files."""
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], *SAME_FLAGS, "--reuse", "512", unedited="hold") as s:
+        seen = [_g719_ask(s, loop_body(p), streamed) for p in range(5)]
+        want = [s.tokens(loop_body(p)) for p in range(2)] + [s.tokens(with_text(loop_body(2), UNEDITED_TEXT))] + \
+            [s.tokens(with_text(loop_body(p), LATER_TEXT)) for p in (3, 4)]
+        counts = _g719_counts(s)
+    assert [x[1] for x in seen] == ["tool_use"] * 4 + ["end_turn"] and [x[2] for x in seen] == want, seen
+    assert seen[4][0] == [{"type": "text", "text": same_end_text(5)}], seen[4]
+    assert counts == (1, 3, 3, 2, 1), counts
+
+
+def test_g771_a_result_that_stops_changing_starts_the_count_there(tmp_path):
+    """Two different results, then the same one: the count is the run of identical results at the tail, so the turn
+    ends at the fifth answer of that run (history: 2 + 4 turns), never earlier."""
+    res = ["a\n", "b\n"] + [LOOP_RESULT] * 5
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], *SAME_FLAGS, unedited="hold") as s:
+        stops = [s.ask(results_body(res[:n]))["stop_reason"] for n in range(8)]
+        counts = _g719_counts(s)
+    assert stops == ["tool_use"] * 6 + ["end_turn"] * 2, stops
+    assert counts[0] == 2 and counts[2] == 4, counts  # reminded: the histories of 4, 5, 6 and 7 turns
+
+
+def test_g771_text_only_repeats_and_an_edited_history_keep_their_rule(tmp_path):
+    """A tail that is no tool turn has no result to compare: the count is the identical answers, as before. After an
+    edit the first repetition ends the turn as G532 (one predecessor: no second result to compare)."""
+    text = ids(QWEN25, "Done.")
+    b = _bare(messages=[{"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Done."},
+                        {"role": "user", "content": "And?"}], max_tokens=64)
+    with _Breaker(tmp_path, [text], *SAME_FLAGS, unedited="end") as s:
+        j = s.ask(b)
+        assert j["stop_reason"] == "end_turn" and j["content"][-1]["text"] == REPEAT_END_TEXT, j
+    (tmp_path / "e").mkdir()
+    with _Breaker(tmp_path / "e", [ids(QWEN25, LOOP_CALL)], *SAME_FLAGS, unedited="hold") as s:
+        assert [s.ask(edit_body(p))["stop_reason"] for p in (0, 1)] == ["tool_use", "end_turn"]
+
+
+def test_g771_values_refused_by_name_and_the_help_line():
+    r = _run_server("--repeat-turn-results", "noise", "--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
+    assert r.returncode == 2 and "must be ignore or same" in r.stderr, r.stderr
+    r = _run_server("--repeat-turn-results", "same", "--repeat-turn", "count", "--model-dir", str(QWEN25), "--fake-engine", "x", "--insecure-local")
+    assert r.returncode == 2 and "--repeat-turn-results same is for --repeat-turn end" in r.stderr, r.stderr
+    assert re.search(HELP_LINE.format(re.escape("--repeat-turn-results")), _run_server("--help").stdout, re.MULTILINE)
+
+
+@pytest.mark.parametrize("unedited", ["hold", "remind", "end"])
+def test_g771_differing_results_are_no_repeat_where_the_turn_ends_at_n(tmp_path, unedited):
+    """Code review: where the turn ends at N = 2 (after an edit, or --repeat-turn-unedited end) the count 1 would
+    still end a stepper. With two identical predecessors whose results differ the answer is no repeat: served, not
+    counted. Once the result repeats, the rule after an edit applies again (a run of 2: ended)."""
+    steps = [f"step {i + 1} of 100\n" for i in range(5)]
+
+    def edited(results: list[str]) -> dict[str, Any]:
+        b = edit_body(len(results))
+        for i, out in enumerate(results):
+            b["messages"][4 + 2 * i]["content"][0]["content"] = out
+        return b
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], *SAME_FLAGS, unedited=unedited) as s:
+        stops = [s.ask(edited(steps[:n]))["stop_reason"] for n in range(2, 6)]
+        assert stops == ["tool_use"] * 4 and s.metric("carthage_repeat_turn_total") == 0, stops
+        assert s.ask(edited(steps[:3] + steps[2:3]))["stop_reason"] == "end_turn"
+        if unedited == "end":
+            assert [s.ask(results_body(steps[:n]))["stop_reason"] for n in range(2, 6)] == ["tool_use"] * 4
+
+
+def test_g771_the_count_is_never_more_than_the_identical_answers(tmp_path):
+    """Code review: two tool turns with the same call and result whose assistant messages differ (a text before the
+    first call) are one identical answer, not two: at the cap 3 the answer after them is served."""
+    b = loop_body(2)
+    b["messages"][1]["content"].insert(0, {"type": "text", "text": "Checking."})
+    with _Breaker(tmp_path, [ids(QWEN25, LOOP_CALL)], *SAME_FLAGS, "--repeat-turn-unedited-limit", "3", unedited="hold") as s:
+        assert s.ask(b)["stop_reason"] == "tool_use"
+        assert s.ask(loop_body(2))["stop_reason"] == "end_turn"
