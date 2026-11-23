@@ -29,3 +29,15 @@ claim; 4 or fewer = a candidate loss, read first. Infra failure voids; timeouts 
 Same arm (server ec5525b4, `--ledger server`), same rig and tasks as the Rust baseline (lang_base d2rust: 3 of 13,
 8 timeouts). Rule (fixed): 5 or more = a candidate gain in Rust (a repeat follows); 2 to 4 = no claim; 1 or fewer =
 a candidate loss, read first. Infra failure voids; timeouts reported apart.
+
+### Rust read-out (run 2026-11-23 09:51:49 to 10:55:34, git c9ee56a8, server ec5525b4, rc 0) [measured, queue.log]
+| | with the list | baseline (lang_base) |
+|---|---|---|
+| passed of 13 | **3** | 3 |
+| timeouts | 7 | 8 |
+| hidden tests failed | 3 | 2 |
+| wall s | 3,664 | 3,933 |
+| turns | 204 | 220 |
+
+- Passed: gigasecond, macros, word-count (baseline: gigasecond, nucleotide-codons, word-count).
+- **Rule: 2 to 4 = no claim.** Timeouts dominate both rows. Load 1.3 at the start, 5.5 at the end.
