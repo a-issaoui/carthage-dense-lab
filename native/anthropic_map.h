@@ -499,7 +499,8 @@ inline std::vector<size_t> result_order(const cj::Value& ms, size_t i, bool call
 }
 
 // N5 G707: text the server appends to tool results when it renders the prompt, by (message index, block index) as the
-// client sent them (native/stagnation.h builds it; the client's history is never changed).
+// client sent them (native/stagnation.h builds it; the client's history is never changed). On a user text block (G802:
+// --ledger server's list in the request; a string content is block 0) the text is appended as it is, no separator.
 using ResultNotes = std::map<std::pair<size_t, size_t>, std::string>;
 
 // call_order: N5 G629, the tool results of one user message in the order of their calls (result_order); false: as sent
@@ -602,6 +603,7 @@ inline Mapped map_request(const cj::Value& b, const Format& fmt, bool count, boo
             // N5 G446: Claude Code sends an empty system message after the first user turn under a claude- model name
             // only (cc_trace claudealias); it says nothing, so the prompt does not depend on the name
             if (role == "system" && t.empty()) continue;
+            if (role == "user" && notes && notes->count({i, 0})) t += notes->at({i, 0});
             if (role == "user" && cut_open) t += (t.empty() ? "" : "\n") + cut_note();
             m.messages.push_back(msg(role, std::move(t)));
             if (role == "assistant" && cut != Cut::raw && cut_reply(c)) cut_open = cut_reply(c);
@@ -630,6 +632,7 @@ inline Mapped map_request(const cj::Value& b, const Format& fmt, bool count, boo
                 // N5 G416: one newline between the blocks of a run (a <system-reminder> block and the prompt were glued)
                 if (in_run) run += "\n";
                 run += omitted(t) ? omitted(t) : text_block(blk, bat);
+                if (t == "text" && notes && notes->count({i, k})) run += notes->at({i, k});
                 in_run = true;
                 continue;
             }

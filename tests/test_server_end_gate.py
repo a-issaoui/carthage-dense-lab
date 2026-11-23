@@ -845,10 +845,11 @@ def test_end_gate_counters_are_written_under_on(tmp_path):
 # ================================================================ part C: the list writer in the server (stage 1b)
 # --ledger server runs tools/ledger_units.py as `python3 -I` (Pygments from the system site) and its prompt on the fake
 # engine: one reply per engine run, the internal generation's included, in turn. The expected lists come from the
-# module itself (one implementation): its units, records and listed on the same answer.
+# module itself (one implementation): its units, records and listed on the same answer. G802: the list goes in the
+# request (message 0) in the rig's own bytes, not on a tool result.
 
 LEDGER = ("--ledger", "server")
-LIST_HEAD = "[Carthage requirement list, from the request and the files opened so far (R = requirement):]"
+NOTES_HEAD = "The behaviours required, all of them:"  # the rig's (e2e1.py NOTES_HEAD; test_list_in_the_request_*)
 DONE = "The fix is in place."
 TASK_T = "Fix total in t.py. It must return 0 for no rows."
 FILE_T = 'def total(rows):\n    """The sum of the rows. Empty input returns 0."""\n    return 1\n'
@@ -886,8 +887,22 @@ def list_lines(task: str, files: list[tuple[str, str]], answer: str, listed: int
     return lu.listed(us, kept), us
 
 
-def list_note(lines: list[str], first: int = 1) -> str:
-    return LIST_HEAD + "".join(f"\nR{first + k}. {x}" for k, x in enumerate(lines))
+def list_block(lines: list[str]) -> str:
+    """What the rig appended to a task's prompt (e2e1.py task_notes / self_list): the head, then "1. line" per line."""
+    return f"\n\n{NOTES_HEAD}\n" + "".join(f"{i}. {x}\n" for i, x in enumerate(lines, 1)).strip()
+
+
+def with_list(b: dict[str, Any], lines: list[str]) -> dict[str, Any]:
+    """The request whose plain render is the listed prompt: the block appended to message 0's request text (its last
+    text block that is no <system-reminder>)."""
+    c = copy.deepcopy(b)
+    content = c["messages"][0]["content"]
+    if isinstance(content, str):
+        c["messages"][0]["content"] = content + list_block(lines)
+        return c
+    blk = [x for x in content if x.get("type") == "text" and not x["text"].startswith("<system-reminder>")][-1]
+    blk["text"] += list_block(lines)
+    return c
 
 
 def _ledger_count(s: _Breaker) -> float:
@@ -895,47 +910,45 @@ def _ledger_count(s: _Breaker) -> float:
 
 
 def test_list_note_first_read(tmp_path):
-    """26: the request's and the first read file's units give one note on the last tool result of the read's message,
-    R1..; a later read before the edit adds a note with the new rows only, numbered on; after the edit, none. The
-    prompt is the request with each note as a final text block of its result; count_tokens counts the client's."""
+    """26 (G802): the request's and the first read file's units give the list, appended to the request in message 0;
+    a later read before the edit extends the same block, numbered on; after the edit, nothing new. Nothing rides on a
+    tool result; count_tokens counts the client's conversation."""
     lines1, _ = list_lines(TASK_T, [("t.py", FILE_T)], ANSWER_T)
     lines2, new = list_lines(TASK_T, [("t.py", FILE_T), ("u.py", FILE_U)], ANSWER_U, listed=4)
     assert [u["id"] for u in new] == ["U5", "U6"] and lines1 and lines2
-    note1, note2 = list_note(lines1), list_note(lines2, len(lines1) + 1)
     c = Convo(TASK_T).step(read("/w/t.py", as_read(FILE_T)))
     replies = [ids(QWEN25, x) for x in (ANSWER_T, "Reading.", ANSWER_U, "Reading.", "Done.")]
     with _Breaker(tmp_path, replies, *LEDGER) as s:
         b1 = c.body()
-        assert prompt_of(s.ask(b1)["usage"]) == s.tokens(with_notes(b1, [[2, 0, note1]])) > s.tokens(b1)
+        assert prompt_of(s.ask(b1)["usage"]) == s.tokens(with_list(b1, lines1)) > s.tokens(b1)
         assert _ledger_count(s) == 1
         c.step(read("/w/u.py", as_read(FILE_U)))
         b2 = c.body()
-        assert prompt_of(s.ask(b2)["usage"]) == s.tokens(with_notes(b2, [[2, 0, note1], [4, 0, note2]]))
-        assert _ledger_count(s) == 2, "the first note is a memo hit"
+        assert prompt_of(s.ask(b2)["usage"]) == s.tokens(with_list(b2, lines1 + lines2))
+        assert _ledger_count(s) == 2, "the first list is a memo hit"
         c.step(edit("/w/t.py", "return 1", "return sum(rows)")).step(read("/w/v.py", as_read(FILE_U)))
         b3 = c.body()
-        assert prompt_of(s.ask(b3)["usage"]) == s.tokens(with_notes(b3, [[2, 0, note1], [4, 0, note2]]))
+        assert prompt_of(s.ask(b3)["usage"]) == s.tokens(with_list(b3, lines1 + lines2))
         assert _ledger_count(s) == 2 and metric(s.url, "carthage_ledger_list_failed_total{") == 0
 
 
 def test_list_note_prefix_stable_and_memo(tmp_path):
     """27: a request sent again makes no internal generation (memo); a new server (an empty memo) recomputes the same
-    bytes; every note is a function of the history up to its message, so request k's prompt is request k + 1's prefix
-    (both are the client's history with the same notes as final text blocks)."""
+    bytes; the list is a function of the history, so from the request where it is first written on, request k's
+    prompt is request k + 1's prefix (both are the client's history with the same block in message 0)."""
     lines1, _ = list_lines(TASK_T, [("t.py", FILE_T)], ANSWER_T)
     b1 = Convo(TASK_T).step(read("/w/t.py", as_read(FILE_T))).body()
-    want = [[2, 0, list_note(lines1)]]
     seen = []
     for name in ("first", "second"):
         d = tmp_path / name
         d.mkdir()
         with _Breaker(d, [ids(QWEN25, x) for x in (ANSWER_T, "Reading.", "Reading.")], *LEDGER) as s:
             got = [prompt_of(s.ask(b1)["usage"]) for _ in range(2)]
-            assert got == [s.tokens(with_notes(b1, want))] * 2 and _ledger_count(s) == 1
+            assert got == [s.tokens(with_list(b1, lines1))] * 2 and _ledger_count(s) == 1
             seen.append(got[0])
     assert seen[0] == seen[1]
-    later = with_notes(Convo(TASK_T).step(read("/w/t.py", as_read(FILE_T))).step(bash("ls", "t.py\n")).body(), want)
-    a, b = renders([with_notes(b1, want), later])
+    later = with_list(Convo(TASK_T).step(read("/w/t.py", as_read(FILE_T))).step(bash("ls", "t.py\n")).body(), lines1)
+    a, b = renders([with_list(b1, lines1), later])
     assert b["text"].startswith(a["text"][:-len(GEN)])
 
 
@@ -1042,7 +1055,7 @@ def test_c1_needs_edit(tmp_path):
     with _Breaker(tmp_path, [ids(QWEN25, x) for x in (ANSWER_P, DONE)], *GATE, *LEDGER) as s:
         j = s.ask(b)
         assert (j["stop_reason"], [x["text"] for x in j["content"]]) == ("end_turn", [DONE]), j
-        assert prompt_of(j["usage"]) == s.tokens(with_notes(b, [[2, 0, list_note(lines)]]))
+        assert prompt_of(j["usage"]) == s.tokens(with_list(b, lines))
         assert gate_total(s) == 0
 
 
@@ -1153,7 +1166,7 @@ def test_a_cancelled_list_generation_is_not_remembered(tmp_path):
             time.sleep(0.1)
         assert s.metric('carthage_ledger_list_failed_total{why="generate"}') == 1
         j = s.ask(b1)
-        assert prompt_of(j["usage"]) == s.tokens(with_notes(b1, [[2, 0, list_note(lines1)]]))
+        assert prompt_of(j["usage"]) == s.tokens(with_list(b1, lines1))
         assert _ledger_count(s) == 1
 
 
@@ -1194,3 +1207,63 @@ def test_fact_examines_the_clipped_output():
     mid = Convo(MOVEFN).step(MOVE_EDIT).step(
         bash("python3 t.py", noise + "ModuleNotFoundError: No module named 'dates'\n" + noise + "done", True))
     assert gate(mid.body())["fact"] is None
+
+
+# ---------------------------------------------------------------- G802: the list in the request, the rig's bytes
+
+T2_UNITS = ROOT / "research/n5/results/n37/t2_units"  # the G790 row: the rig's recorded answers and lists
+
+
+def _e2e2_task(name: str) -> dict[str, Any]:
+    spec = importlib.util.spec_from_file_location("e2e2_tasks", ROOT / "research/n5/results/claude_backend/e2e1/e2e2_tasks.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return next(t for t in mod.TASKS if t["name"] == name)
+
+
+@pytest.mark.parametrize("name", ["paginate", "version"])
+def test_list_in_the_request_has_the_rig_bytes(tmp_path, name):
+    """G802: on a recorded task of the rig's list row (t2_units: its answers in gen.json, its lists in notes/), the
+    session that reads the task's files gets, from that request on, the prompt the rig sent: message 0 is the prompt
+    with "\n\n" + NOTES_HEAD + "\n" + the list, byte for byte (the stderr line's sha256 is the block's), and nothing
+    else changes (no note on a tool result). The next request keeps it (a prefix of its prompt; the memo, no
+    generation)."""
+    import json
+    assert NOTES_HEAD == _e2e1().NOTES_HEAD
+    t, g = _e2e2_task(name), json.loads((T2_UNITS / "gen.json").read_text())[name]
+    block = f"\n\n{NOTES_HEAD}\n" + (T2_UNITS / "notes" / f"{name}.txt").read_text().strip()
+    assert block == list_block(g["lines"])
+    c = Convo(t["prompt"]).step(*[read("/tmp/w/" + n, as_read(x)) for n, x in t["files"].items()])
+    b1 = c.body()
+    rig1 = copy.deepcopy(b1)
+    rig1["messages"][0]["content"][0]["text"] = t["prompt"] + block  # what task_notes sent (e2e1.py)
+    replies = [ids(QWEN25, x) for x in [*g["texts"], "Reading.", "Reading."]]
+    with _Breaker(tmp_path, replies, *LEDGER) as s:
+        assert prompt_of(s.ask(b1)["usage"]) == s.tokens(rig1) > s.tokens(b1)
+        c.step(bash("ls", "x\n"))
+        b2 = c.body()
+        rig2 = copy.deepcopy(b2)
+        rig2["messages"][0]["content"][0]["text"] = t["prompt"] + block
+        assert prompt_of(s.ask(b2)["usage"]) == s.tokens(rig2) and _ledger_count(s) == 1
+    log = s.log.read_text()
+    sha = hashlib.sha256(block.encode()).hexdigest()
+    want = f"ledger list placed in message 0 block 0: {len(g['lines'])} rows, sha256 {sha}"
+    assert log.count(want) == 2, log[-2000:]
+    a, b = renders([rig1, rig2])
+    assert b["text"].startswith(a["text"][:-len(GEN)])
+
+
+def test_a_list_with_no_request_text_is_dropped(tmp_path):
+    """G802 review M2: when message 0 holds only <system-reminder> blocks there is no request text to carry the list:
+    it is not placed, its rows are dropped (the gate never asks for what the model was not shown: a universal row
+    and an edit, yet the stop is served as it is) and one line says so."""
+    c = Convo("<system-reminder>Context only.</system-reminder>").step(read("/w/p.py", as_read(FILE_P))).step(
+        edit("/w/p.py", "return None", "return data"))
+    b = c.body()
+    with _Breaker(tmp_path, [ids(QWEN25, x) for x in (ANSWER_P, DONE)], *GATE, *LEDGER) as s:
+        j = s.ask(b)
+        assert (j["stop_reason"], [x["text"] for x in j["content"]]) == ("end_turn", [DONE]), j
+        assert prompt_of(j["usage"]) == s.tokens(b) and _ledger_count(s) == 1 and gate_total(s) == 0
+    log = s.log.read_text()
+    assert "ledger list not placed (no text block): 1 rows dropped" in log and "ledger list placed in" not in log

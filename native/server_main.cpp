@@ -112,10 +112,11 @@
 //   Counters carthage_end_gate_* (written only under on); the startup line names it ("end_gate").
 //   --ledger off|server (end-gate stage 1b; default off: none): server, the current turn's requirement list is written
 //   by tools/ledger_units.py (`python3 -I`, no shell; the measured G790 extractor) and this engine's own greedy
-//   generation of its prompt, before the request's job, and attached as a note to the last tool result of each message
-//   that brought new units (the files read before the turn's first edit); its rows feed --end-gate. --ledger-timeout S
-//   (default 30) bounds one helper run, --ledger-memo N (default 256) the lists kept, --ledger-helper PATH replaces
-//   the helper. A failure serves the request without the note (carthage_ledger_list_failed_total{why}); the startup
+//   generation of its prompt, before the request's job, from the files read before the turn's first edit, and appended
+//   to the request (message t0) in the rig's form, "The behaviours required, all of them:" and numbered lines (G802);
+//   one stderr line per request names its rows and their sha256; its rows feed --end-gate. --ledger-timeout S (default
+//   30) bounds one helper run, --ledger-memo N (default 256) the lists kept, --ledger-helper PATH replaces the
+//   helper. A failure serves the request without the list (carthage_ledger_list_failed_total{why}); the startup
 //   refuses when the helper's --check fails (Pygments). Counters carthage_ledger_* (only under server); the startup
 //   line names it ("ledger").
 //   --ping-s N (default 10, 1..290): /v1/messages streams write a ping after N s without an event (N5 G409)
@@ -683,9 +684,9 @@ struct Config {
     std::set<std::string> run_tools = {"Bash"};
     // --ledger off|server (end-gate spec stage 1b, 2.4): server, the turn's requirement list is written by the server
     // (tools/ledger_units.py, the measured G790 extractor, run as `python3 -I`; the extraction prompt on this engine) and
-    // attached as a note to the tool result that brought its units; its rows feed the end gate. Off by default until
-    // its T1 row decides. ledger_timeout_s (--ledger-timeout) bounds one helper run, ledger_memo (--ledger-memo) the
-    // lists kept in memory: stated bounds (register H3). ledger_helper (--ledger-helper): the helper's path, default
+    // appended to the request text of message t0 in the rig's form (G802); its rows feed the end gate. Off by default
+    // until its T1 row decides. ledger_timeout_s (--ledger-timeout) bounds one helper run, ledger_memo (--ledger-memo)
+    // the lists kept in memory: stated bounds (register H3). ledger_helper (--ledger-helper): the helper's path, default
     // <the binary's directory>/../tools/ledger_units.py
     bool ledger_server = false;
     int ledger_timeout_s = 30;
@@ -2628,8 +2629,9 @@ std::optional<std::string> generate_internal(Server& srv, int fd, const std::str
     }
 }
 
-// --ledger server: the head of a list note (FINAL_SPEC 2.4); each row follows as "R{k}. {line}"
-const char* const LIST_HEAD = "[Carthage requirement list, from the request and the files opened so far (R = requirement):]";
+// --ledger server (G802): the head of the list in the request, the rig's NOTES_HEAD (research/n5/results/
+// claude_backend/e2e1/e2e1.py self_list: prompt + "\n\n" + NOTES_HEAD + "\n" + "1. line\n2. line".strip())
+const char* const LIST_HEAD = "The behaviours required, all of them:";
 constexpr int LIST_MAX_TOKENS = 2500;  // tools/ledger_units.py SELF_LIST_MAX_TOKENS, the measured form's
 
 // One list (2.4): the helper's units of the request and the files read so far; those after the `listed` already listed
@@ -2703,15 +2705,33 @@ std::optional<Server::ListMemo> write_list(Server& srv, int fd, const std::strin
     return r;
 }
 
-// The turn's list notes and rows (2.4), a function of the history alone. The messages that bring units are each user
+// The turn's list and rows (2.4), a function of the history alone. The messages that bring units are each user
 // message holding the result of a successful read (an --readonly-tools call with a path) made from the turn's start t0
 // and before its first successful edit, or, with no such read, the message holding that edit's result (the request's
-// units alone). Each gets one note, on its last tool result, with the rows of the units it added, numbered on from the
-// notes before it; none after the first edit. A failure ends the list there (the request is served without the rest).
+// units alone). Each adds the rows of the units it brought, numbered on; none after the first edit. A failure ends the
+// list there (the request is served without the rest). G802: the rows go where the rig put its list, in the request
+// itself: appended to message t0's request text block (its last text block that is no <system-reminder>) in the rig's
+// bytes, "\n\n" + LIST_HEAD + "\n1. line\n2. line", from the request where the list is first written on; a later list
+// of the turn extends the same block (its prompt then differs from the first list's request from message t0 on). The
+// G801 T1 note on a tool result rode after the model's first reply and was ignored (G802 diagnosis).
 struct TurnList {
-    std::vector<am::FactNote> notes;  // (message, block, text)
+    bool placed = false;
+    size_t msg = 0, block = 0;  // message t0 and its request text block
+    std::string text;           // what is appended to that block
     std::vector<std::pair<int, std::string>> rows;
 };
+// A list the model is not shown is no list (G802 review M2): its rows are dropped, so the end gate never asks for what
+// the request does not say; one line says so
+TurnList& unplaced(TurnList& out) {
+    if (!out.rows.empty())
+        std::fprintf(stderr, "carthage-server: ledger list not placed (no text block): %zu rows dropped (--ledger "
+                     "server)\n", out.rows.size());
+    out.placed = false;
+    out.rows.clear();
+    out.text.clear();
+    return out;
+}
+
 TurnList list_writer(Server& srv, int fd, const cj::Value& j) {
     TurnList out;
     try {
@@ -2775,22 +2795,35 @@ TurnList list_writer(Server& srv, int fd, const cj::Value& j) {
                 srv.memo_put(key, *got);
             }
             listed = std::max(listed, got->units);
-            if (got->lines.empty()) continue;
-            std::string note = LIST_HEAD;
-            for (const std::string& line : got->lines) {
-                out.rows.emplace_back((int)out.rows.size() + 1, line);
-                note += "\nR" + std::to_string(out.rows.size()) + ". " + line;
-            }
-            const cj::Value& c = ms.arr[u]["content"];
-            size_t last = c.arr.size();
-            for (size_t k = 0; k < c.arr.size(); ++k)
-                if (c.arr[k].has("type") && c.arr[k]["type"].kind == cj::Value::Str && c.arr[k]["type"].str == "tool_result") last = k;
-            if (last < c.arr.size()) out.notes.push_back({u, last, note});
+            for (const std::string& line : got->lines) out.rows.emplace_back((int)out.rows.size() + 1, line);
         }
+        if (out.rows.empty()) return out;
+        if (t0 >= ms.arr.size() || !ms.arr[t0].has("content")) return unplaced(out);
+        // the rig's bytes: f"{prompt}\n\n{NOTES_HEAD}\n{notes.strip()}", notes = "".join(f"{i}. {x}\n")
+        std::string notes;
+        for (const auto& [k, line] : out.rows) notes += std::to_string(k) + ". " + line + "\n";
+        const size_t a = notes.find_first_not_of(" \t\n\r\v\f"), e = notes.find_last_not_of(" \t\n\r\v\f");
+        out.text = "\n\n" + std::string(LIST_HEAD) + "\n" + (a == std::string::npos ? "" : notes.substr(a, e + 1 - a));
+        const cj::Value& c = ms.arr[t0]["content"];
+        if (c.kind == cj::Value::Str) {  // a string content is its block 0 (map_request)
+            out.placed = true;
+            out.msg = t0;
+            return out;
+        }
+        for (size_t k = c.arr.size(); k-- > 0;) {
+            const cj::Value& blk = c.arr[k];
+            if (!blk.has("type") || blk["type"].kind != cj::Value::Str || blk["type"].str != "text" ||
+                !blk.has("text") || blk["text"].kind != cj::Value::Str || blk["text"].str.rfind("<system-reminder>", 0) == 0)
+                continue;
+            out.placed = true;
+            out.msg = t0;
+            out.block = k;
+            return out;
+        }
+        return unplaced(out);
     } catch (const std::exception&) {  // a body the mapping accepted always walks; anything else: no list
-        return out;
+        return unplaced(out);
     }
-    return out;
 }
 
 std::string sse(const char* name, const std::string& data) { return std::string("event: ") + name + "\ndata: " + data + "\n\n"; }
@@ -3055,17 +3088,21 @@ void messages(Server& srv, int fd, const std::string& body, bool count) {
         }
     };
     map_now();
-    // --ledger server (stage 1b): the turn's requirement list, written once the body is known to map (the writer may
-    // run the engine), as notes on the tool results that brought its units: after the other notes of a result, on a
-    // line of their own. Generation only. The mapping is redone with them; their rows feed the end gate.
+    // --ledger server (stage 1b, G802): the turn's requirement list, written once the body is known to map (the writer
+    // may run the engine), appended to the request text of message t0 in the rig's bytes (list_writer). Generation
+    // only. The mapping is redone with it; its rows feed the end gate. One line per request that carries it (G801 b):
+    // where, how many rows, and the block's sha256, so a row can audit what the model read.
     TurnList list;
     if (srv.cfg.ledger_server && !count) {
         list = list_writer(srv, fd, j);
-        for (const am::FactNote& f : list.notes) {
-            std::string& n = notes[{f.msg, f.block}];
-            n += (n.empty() ? "" : "\n") + f.text;
+        if (list.placed) {
+            notes[{list.msg, list.block}] = list.text;
+            map_now();
+            carthage::Sha256 h;
+            h.update(list.text.data(), list.text.size());
+            std::fprintf(stderr, "carthage-server: ledger list placed in message %zu block %zu: %zu rows, sha256 %s "
+                         "(--ledger server)\n", list.msg, list.block, list.rows.size(), h.hex().c_str());
         }
-        if (!list.notes.empty()) map_now();
     }
     if (m.reordered) {  // N5 G629
         std::lock_guard<std::mutex> g(srv.metrics.mu);
@@ -3670,7 +3707,7 @@ constexpr Option OPTIONS[] = {
     {"--run-tools", "A,B,..", "the tools whose calls are runs for --end-gate (default Bash)"},
     {"--ledger", "off|server", "the turn's requirement list (end-gate stage 1b): server, the server writes it with "
                                "tools/ledger_units.py (run as python3 -I; Pygments needed, checked at startup) and its "
-                               "own generation, as a note on the tool result that brought its units, and its rows feed "
+                               "own generation, appended to the request in the rig's form (G802), and its rows feed "
                                "--end-gate; off (default), none"},
     {"--ledger-timeout", "S", "seconds one helper run may take under --ledger server (default 30, 1..3600)"},
     {"--ledger-memo", "N", "lists kept in memory under --ledger server (default 256, at least 1)"},
