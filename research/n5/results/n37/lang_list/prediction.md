@@ -24,3 +24,8 @@ claim; 4 or fewer = a candidate loss, read first. Infra failure voids; timeouts 
 - **Rule: 4 or fewer: a candidate loss; the cause is read first** (which list lines the model followed on
   error-handling and say; whether a long list costs the time). One row: a 2-task difference is inside G740's noise,
   so it is not called a regression either.
+
+## Rust, 13 tasks (written 2026-11-23 09:49 before the run)
+Same arm (server ec5525b4, `--ledger server`), same rig and tasks as the Rust baseline (lang_base d2rust: 3 of 13,
+8 timeouts). Rule (fixed): 5 or more = a candidate gain in Rust (a repeat follows); 2 to 4 = no claim; 1 or fewer =
+a candidate loss, read first. Infra failure voids; timeouts reported apart.
