@@ -17,3 +17,19 @@ Rule (fixed):
 - 2 of 4: one repeat of the six, then read the pair by the same rule;
 - 1 or fewer: the first reply (made before any file is read, so before any list) is the cause; the server form is
   dropped for now and recorded; the rig's --self-list stays the measured form.
+
+## Read-out 2026-11-23 03:46 (rc 0, no infra failure) [measured]
+| task | server list as a note (t2_ledger_server) | list in the first message (this run) | rig list (t2_units, t2_units2) |
+|---|---|---|---|
+| paginate | fail | **fail** | pass, pass |
+| table | fail (timeout) | **pass** | pass, pass |
+| version | fail | **pass** | pass, pass |
+| logstats | fail | **pass** | pass, pass |
+| template | fail (timeout) | **pass** | pass, pass |
+| movefn | fail | **pass** | fail, fail |
+
+The audit line shows the list placed in message 0 on every list request. Wall 7.5 min for the six (443 s of task
+time against about 1,000 s in the note row for the same tasks).
+**Rule: 3 of 4 with template passing: position confirmed; the full row follows** (results/n37/t2_list0, its rule
+written before it). One run per task: movefn's pass, against its failures with every list so far, is one session and
+no claim.
