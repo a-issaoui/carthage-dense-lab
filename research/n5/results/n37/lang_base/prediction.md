@@ -30,3 +30,7 @@ run during this row; the load average is in the stamps.
 - "No hidden test ran" on 4 tasks: the class is read before the gate arm (compile failure at the end, or the
   scorer); it is registered with this read-out.
 - Host: load 1.5 at the start, 4.4 to 6.8 during the row (the gate's CPU tests, nice); timeouts are reported with that.
+
+## Second batch: Rust, 13 tasks (written 2026-11-23 02:47 before the run)
+Same arm and rule as above. Prediction [estimate]: 4 to 7 of 13 (devset2_ref on the old rig: 5 of 13 over two
+batches, accumulate's pass tainted by the box fault G777, so 4 clean).
