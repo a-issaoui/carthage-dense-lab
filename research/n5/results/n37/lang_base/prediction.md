@@ -34,3 +34,21 @@ run during this row; the load average is in the stamps.
 ## Second batch: Rust, 13 tasks (written 2026-11-23 02:47 before the run)
 Same arm and rule as above. Prediction [estimate]: 4 to 7 of 13 (devset2_ref on the old rig: 5 of 13 over two
 batches, accumulate's pass tainted by the box fault G777, so 4 clean).
+
+### Rust read-out (run 2026-11-23 06:06:02 to 07:14:49, git fa121002, server dddba0b6, rc 0) [measured, queue.log]
+| | this row | prediction |
+|---|---|---|
+| passed of 13 | **3** | 4 to 7 |
+| timeouts | 8 | none written |
+| hidden tests failed | 2 (acronym 1 of 10, ocr-numbers 3 of 17) | none written |
+| no hidden test ran | 0 | none written |
+| wall s | 3,933 | 45 to 75 min |
+| turns | 220 | none written |
+| peak MiB | 3,590 | none written |
+
+- Passed: gigasecond, nucleotide-codons, word-count. Timeouts: accumulate, decimal, doubly-linked-list, fizzy,
+  luhn-from, macros, simple-cipher, xorcism.
+- The prediction missed downward by one task (3 against 4 to 7). 8 of 10 failures are timeouts: on Rust the
+  375 s budget, not the reading of the task, decides most sessions (cargo builds inside the box are part of each turn).
+- Host: load 0.8 at the start, 4.9 at the end (a read-only diagnosis agent ran during the row): timeouts are
+  reported with that caveat. This row is the Rust baseline for the list's arm (G806).
