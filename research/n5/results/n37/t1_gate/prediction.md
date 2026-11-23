@@ -1,6 +1,6 @@
 # T1: the server end gate and the server's requirement list, targeted (G790 stage 1, G791, G800)
 
-Written before the run. Arm C: server built from the stage-1 commit, `--stagnation-note on --repeat-turn-results same
+Written before the run, 2026-11-23 00:53, at commit 5620d7e0. Arm C: server built from the stage-1 commit, `--stagnation-note on --repeat-turn-results same
 --end-gate on --ledger server`, no rig list; kat-dev-g64s.cbin, window 32,768; variant
 run,short,terse,validator,selfcheck,lessons,free; task limit 375 s; thinking off.
 Tasks (fixed by T0, FINAL_SPEC 3.4): targets getpath, grep, movefn, winner; guards defaults, ringbuffer, wrap, config,

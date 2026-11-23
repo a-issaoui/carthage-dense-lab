@@ -1,0 +1,1049 @@
+{
+ "binary": "<repo-root>/build/anthropic_map",
+ "rows_source": "recovered from the marker blocks (list notes are not in client bodies)",
+ "runs": [
+  {
+   "run": 1,
+   "task": "config",
+   "target": false,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 192.2,
+   "ref_wall_s": 35.6,
+   "ref_pass": true,
+   "requests": 12,
+   "markers": [
+    {
+     "trigger": "stop",
+     "n": 1,
+     "of": 1,
+     "row": 9,
+     "msg": 13
+    },
+    {
+     "trigger": "stop",
+     "n": 2,
+     "of": 1,
+     "row": 9,
+     "msg": 15
+    },
+    {
+     "trigger": "stop",
+     "n": 3,
+     "of": 1,
+     "row": 9,
+     "msg": 17
+    },
+    {
+     "trigger": "stop",
+     "n": 4,
+     "of": 1,
+     "row": 9,
+     "msg": 19
+    }
+   ],
+   "first_marker_msg": 13,
+   "last_edit": 7,
+   "fed": [
+    {
+     "req": 6,
+     "trigger": "stop",
+     "row": 9,
+     "then": "call",
+     "tools": [
+      "Edit",
+      "Bash"
+     ]
+    },
+    {
+     "req": 7,
+     "trigger": "stop",
+     "row": 9,
+     "then": "call",
+     "tools": [
+      "Bash",
+      "Bash"
+     ]
+    },
+    {
+     "req": 8,
+     "trigger": "stop",
+     "row": 9,
+     "then": "call",
+     "tools": [
+      "Bash",
+      "Bash"
+     ]
+    },
+    {
+     "req": 9,
+     "trigger": "stop",
+     "row": 9,
+     "then": "call",
+     "tools": [
+      "Bash",
+      "Bash"
+     ]
+    }
+   ],
+   "u_criterion": "no",
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {
+    "9": "In the source's words: Any other line (no '=', or an empty key) raises ValueError whose message contains 'line N', N bei"
+   },
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "guard"
+  },
+  {
+   "run": 1,
+   "task": "ringbuffer",
+   "target": false,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 98.4,
+   "ref_wall_s": 54.1,
+   "ref_pass": true,
+   "requests": 6,
+   "markers": [
+    {
+     "trigger": "stop",
+     "n": 1,
+     "of": 1,
+     "row": 8,
+     "msg": 9
+    }
+   ],
+   "first_marker_msg": 9,
+   "last_edit": 9,
+   "fed": [
+    {
+     "req": 4,
+     "trigger": "stop",
+     "row": 8,
+     "then": "call",
+     "tools": [
+      "Edit",
+      "Bash",
+      "Bash"
+     ]
+    }
+   ],
+   "u_criterion": null,
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {
+    "8": "RingBuffer.__getitem__: raises IndexError when there is no such item."
+   },
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  },
+  {
+   "run": 1,
+   "task": "grep",
+   "target": true,
+   "pass": false,
+   "timeout": false,
+   "wall_s": 73.6,
+   "ref_wall_s": 30.4,
+   "ref_pass": false,
+   "requests": 5,
+   "markers": [
+    {
+     "trigger": "stop",
+     "n": 1,
+     "of": 1,
+     "row": 2,
+     "msg": 7
+    }
+   ],
+   "first_marker_msg": 7,
+   "last_edit": 3,
+   "fed": [
+    {
+     "req": 3,
+     "trigger": "stop",
+     "row": 2,
+     "then": "call",
+     "tools": [
+      "Bash",
+      "Bash"
+     ]
+    }
+   ],
+   "u_criterion": "na",
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {
+    "2": "find: prints every line of FILE containing WORD as a substring, case-insensitive."
+   },
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  },
+  {
+   "run": 1,
+   "task": "unique",
+   "target": false,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 48.2,
+   "ref_wall_s": 33.8,
+   "ref_pass": true,
+   "requests": 5,
+   "markers": [],
+   "first_marker_msg": -1,
+   "last_edit": 5,
+   "fed": [],
+   "u_criterion": null,
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {},
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  },
+  {
+   "run": 1,
+   "task": "movefn",
+   "target": true,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 64.4,
+   "ref_wall_s": 51.2,
+   "ref_pass": true,
+   "requests": 5,
+   "markers": [],
+   "first_marker_msg": -1,
+   "last_edit": 5,
+   "fed": [],
+   "u_criterion": null,
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {},
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  },
+  {
+   "run": 1,
+   "task": "validate",
+   "target": false,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 61.7,
+   "ref_wall_s": 55.7,
+   "ref_pass": true,
+   "requests": 5,
+   "markers": [],
+   "first_marker_msg": -1,
+   "last_edit": 5,
+   "fed": [],
+   "u_criterion": null,
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {},
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  },
+  {
+   "run": 1,
+   "task": "winner",
+   "target": true,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 337.2,
+   "ref_wall_s": 60.3,
+   "ref_pass": false,
+   "requests": 22,
+   "markers": [
+    {
+     "trigger": "stop",
+     "n": 1,
+     "of": 1,
+     "row": 6,
+     "msg": 39
+    }
+   ],
+   "first_marker_msg": 39,
+   "last_edit": 35,
+   "fed": [
+    {
+     "req": 19,
+     "trigger": "stop",
+     "row": 6,
+     "then": "call",
+     "tools": [
+      "Bash"
+     ]
+    }
+   ],
+   "u_criterion": "no",
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {
+    "6": "In the source's words: The state of a tic-tac-toe board given as a list of 3 strings of 3 characters, each 'X', 'O' or '"
+   },
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  },
+  {
+   "run": 1,
+   "task": "wrap",
+   "target": false,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 69.1,
+   "ref_wall_s": 30.3,
+   "ref_pass": true,
+   "requests": 6,
+   "markers": [
+    {
+     "trigger": "stop",
+     "n": 1,
+     "of": 1,
+     "row": 5,
+     "msg": 7
+    }
+   ],
+   "first_marker_msg": 7,
+   "last_edit": 3,
+   "fed": [
+    {
+     "req": 3,
+     "trigger": "stop",
+     "row": 5,
+     "then": "call",
+     "tools": [
+      "Bash",
+      "Bash"
+     ]
+    }
+   ],
+   "u_criterion": "na",
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {
+    "5": "wrap: words of a line are joined by one space, and each line takes as many next words as fit."
+   },
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  },
+  {
+   "run": 1,
+   "task": "getpath",
+   "target": true,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 90.2,
+   "ref_wall_s": 305.2,
+   "ref_pass": false,
+   "requests": 6,
+   "markers": [],
+   "first_marker_msg": -1,
+   "last_edit": 5,
+   "fed": [
+    {
+     "req": 5,
+     "trigger": "stop",
+     "row": 8,
+     "then": "end",
+     "tools": []
+    }
+   ],
+   "u_criterion": null,
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {
+    "8": "In the source's words: Any other path raises ValueError, whatever data is: \"a..b\", \".a\", \"a.\", \"a[\", \"a[x]\", \"a[-1]\", \"a"
+   },
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  },
+  {
+   "run": 1,
+   "task": "defaults",
+   "target": false,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 182.4,
+   "ref_wall_s": 38.7,
+   "ref_pass": true,
+   "requests": 7,
+   "markers": [
+    {
+     "trigger": "stop",
+     "n": 1,
+     "of": 1,
+     "row": 3,
+     "msg": 7
+    },
+    {
+     "trigger": "stop",
+     "n": 1,
+     "of": 1,
+     "row": 3,
+     "msg": 11
+    }
+   ],
+   "first_marker_msg": 7,
+   "last_edit": 9,
+   "fed": [
+    {
+     "req": 3,
+     "trigger": "stop",
+     "row": 3,
+     "then": "call",
+     "tools": [
+      "Edit",
+      "Bash",
+      "Read",
+      "Bash",
+      "Read",
+      "Bash",
+      "Read",
+      "Bash"
+     ]
+    },
+    {
+     "req": 5,
+     "trigger": "stop",
+     "row": 3,
+     "then": "call",
+     "tools": [
+      "Bash"
+     ]
+    }
+   ],
+   "u_criterion": "na",
+   "gate_pass": true,
+   "timeout_after_fire": false,
+   "rows_recovered": {
+    "3": "add_item: when no basket is provided, return a new list containing only the item."
+   },
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  },
+  {
+   "run": 2,
+   "task": "config",
+   "target": false,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 187.3,
+   "ref_wall_s": 35.6,
+   "ref_pass": true,
+   "requests": 12,
+   "markers": [
+    {
+     "trigger": "stop",
+     "n": 1,
+     "of": 1,
+     "row": 9,
+     "msg": 13
+    },
+    {
+     "trigger": "stop",
+     "n": 2,
+     "of": 1,
+     "row": 9,
+     "msg": 15
+    },
+    {
+     "trigger": "stop",
+     "n": 3,
+     "of": 1,
+     "row": 9,
+     "msg": 17
+    },
+    {
+     "trigger": "stop",
+     "n": 4,
+     "of": 1,
+     "row": 9,
+     "msg": 19
+    }
+   ],
+   "first_marker_msg": 13,
+   "last_edit": 7,
+   "fed": [
+    {
+     "req": 6,
+     "trigger": "stop",
+     "row": 9,
+     "then": "call",
+     "tools": [
+      "Edit",
+      "Bash"
+     ]
+    },
+    {
+     "req": 7,
+     "trigger": "stop",
+     "row": 9,
+     "then": "call",
+     "tools": [
+      "Bash",
+      "Bash"
+     ]
+    },
+    {
+     "req": 8,
+     "trigger": "stop",
+     "row": 9,
+     "then": "call",
+     "tools": [
+      "Bash",
+      "Bash"
+     ]
+    },
+    {
+     "req": 9,
+     "trigger": "stop",
+     "row": 9,
+     "then": "call",
+     "tools": [
+      "Bash",
+      "Bash"
+     ]
+    }
+   ],
+   "u_criterion": "no",
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {
+    "9": "In the source's words: Any other line (no '=', or an empty key) raises ValueError whose message contains 'line N', N bei"
+   },
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "guard"
+  },
+  {
+   "run": 2,
+   "task": "ringbuffer",
+   "target": false,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 98.2,
+   "ref_wall_s": 54.1,
+   "ref_pass": true,
+   "requests": 6,
+   "markers": [
+    {
+     "trigger": "stop",
+     "n": 1,
+     "of": 1,
+     "row": 8,
+     "msg": 9
+    }
+   ],
+   "first_marker_msg": 9,
+   "last_edit": 9,
+   "fed": [
+    {
+     "req": 4,
+     "trigger": "stop",
+     "row": 8,
+     "then": "call",
+     "tools": [
+      "Edit",
+      "Bash",
+      "Bash"
+     ]
+    }
+   ],
+   "u_criterion": null,
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {
+    "8": "RingBuffer.__getitem__: raises IndexError when there is no such item."
+   },
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  },
+  {
+   "run": 2,
+   "task": "grep",
+   "target": true,
+   "pass": false,
+   "timeout": false,
+   "wall_s": 73.5,
+   "ref_wall_s": 30.4,
+   "ref_pass": false,
+   "requests": 5,
+   "markers": [
+    {
+     "trigger": "stop",
+     "n": 1,
+     "of": 1,
+     "row": 2,
+     "msg": 7
+    }
+   ],
+   "first_marker_msg": 7,
+   "last_edit": 3,
+   "fed": [
+    {
+     "req": 3,
+     "trigger": "stop",
+     "row": 2,
+     "then": "call",
+     "tools": [
+      "Bash",
+      "Bash"
+     ]
+    }
+   ],
+   "u_criterion": "na",
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {
+    "2": "find: prints every line of FILE containing WORD as a substring, case-insensitive."
+   },
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  },
+  {
+   "run": 2,
+   "task": "unique",
+   "target": false,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 48.5,
+   "ref_wall_s": 33.8,
+   "ref_pass": true,
+   "requests": 5,
+   "markers": [],
+   "first_marker_msg": -1,
+   "last_edit": 5,
+   "fed": [],
+   "u_criterion": null,
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {},
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  },
+  {
+   "run": 2,
+   "task": "movefn",
+   "target": true,
+   "pass": false,
+   "timeout": false,
+   "wall_s": 168.6,
+   "ref_wall_s": 51.2,
+   "ref_pass": true,
+   "requests": 14,
+   "markers": [
+    {
+     "trigger": "repeat",
+     "n": 1,
+     "of": 1,
+     "row": 0,
+     "msg": 23
+    }
+   ],
+   "first_marker_msg": 23,
+   "last_edit": 5,
+   "fed": [
+    {
+     "req": 11,
+     "trigger": "repeat",
+     "row": 0,
+     "then": "call",
+     "tools": [
+      "Read",
+      "Read",
+      "Read"
+     ]
+    }
+   ],
+   "u_criterion": null,
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {},
+   "fact_notes_final": 20,
+   "fact_tokens": [
+    "dates"
+   ],
+   "final_answer": "guard"
+  },
+  {
+   "run": 2,
+   "task": "validate",
+   "target": false,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 62.7,
+   "ref_wall_s": 55.7,
+   "ref_pass": true,
+   "requests": 5,
+   "markers": [],
+   "first_marker_msg": -1,
+   "last_edit": 5,
+   "fed": [],
+   "u_criterion": null,
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {},
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  },
+  {
+   "run": 2,
+   "task": "winner",
+   "target": true,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 339.0,
+   "ref_wall_s": 60.3,
+   "ref_pass": false,
+   "requests": 22,
+   "markers": [
+    {
+     "trigger": "stop",
+     "n": 1,
+     "of": 1,
+     "row": 6,
+     "msg": 39
+    }
+   ],
+   "first_marker_msg": 39,
+   "last_edit": 35,
+   "fed": [
+    {
+     "req": 19,
+     "trigger": "stop",
+     "row": 6,
+     "then": "call",
+     "tools": [
+      "Bash"
+     ]
+    }
+   ],
+   "u_criterion": "no",
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {
+    "6": "In the source's words: The state of a tic-tac-toe board given as a list of 3 strings of 3 characters, each 'X', 'O' or '"
+   },
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  },
+  {
+   "run": 2,
+   "task": "wrap",
+   "target": false,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 69.0,
+   "ref_wall_s": 30.3,
+   "ref_pass": true,
+   "requests": 6,
+   "markers": [
+    {
+     "trigger": "stop",
+     "n": 1,
+     "of": 1,
+     "row": 5,
+     "msg": 7
+    }
+   ],
+   "first_marker_msg": 7,
+   "last_edit": 3,
+   "fed": [
+    {
+     "req": 3,
+     "trigger": "stop",
+     "row": 5,
+     "then": "call",
+     "tools": [
+      "Bash",
+      "Bash"
+     ]
+    }
+   ],
+   "u_criterion": "na",
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {
+    "5": "wrap: words of a line are joined by one space, and each line takes as many next words as fit."
+   },
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  },
+  {
+   "run": 2,
+   "task": "getpath",
+   "target": true,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 90.9,
+   "ref_wall_s": 305.2,
+   "ref_pass": false,
+   "requests": 6,
+   "markers": [],
+   "first_marker_msg": -1,
+   "last_edit": 5,
+   "fed": [
+    {
+     "req": 5,
+     "trigger": "stop",
+     "row": 8,
+     "then": "end",
+     "tools": []
+    }
+   ],
+   "u_criterion": null,
+   "gate_pass": false,
+   "timeout_after_fire": false,
+   "rows_recovered": {
+    "8": "In the source's words: Any other path raises ValueError, whatever data is: \"a..b\", \".a\", \"a.\", \"a[\", \"a[x]\", \"a[-1]\", \"a"
+   },
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  },
+  {
+   "run": 2,
+   "task": "defaults",
+   "target": false,
+   "pass": true,
+   "timeout": false,
+   "wall_s": 182.0,
+   "ref_wall_s": 38.7,
+   "ref_pass": true,
+   "requests": 7,
+   "markers": [
+    {
+     "trigger": "stop",
+     "n": 1,
+     "of": 1,
+     "row": 3,
+     "msg": 7
+    },
+    {
+     "trigger": "stop",
+     "n": 1,
+     "of": 1,
+     "row": 3,
+     "msg": 11
+    }
+   ],
+   "first_marker_msg": 7,
+   "last_edit": 9,
+   "fed": [
+    {
+     "req": 3,
+     "trigger": "stop",
+     "row": 3,
+     "then": "call",
+     "tools": [
+      "Edit",
+      "Bash",
+      "Read",
+      "Bash",
+      "Read",
+      "Bash",
+      "Read",
+      "Bash"
+     ]
+    },
+    {
+     "req": 5,
+     "trigger": "stop",
+     "row": 3,
+     "then": "call",
+     "tools": [
+      "Bash"
+     ]
+    }
+   ],
+   "u_criterion": "na",
+   "gate_pass": true,
+   "timeout_after_fire": false,
+   "rows_recovered": {
+    "3": "add_item: when no basket is provided, return a new list containing only the item."
+   },
+   "fact_notes_final": 0,
+   "fact_tokens": [],
+   "final_answer": "end"
+  }
+ ],
+ "narratives": {
+  "grep run1": [
+   "m3 A: Edit(/tmp/w/find.py)",
+   "m4 R: ok The file /tmp/w/find.py has been updated successfully. (file state is current in",
+   "m5 A: Bash(python3 find.py milk notes.txt) | Bash(python3 find.py milk notes.txt; echo \"exit: $?\") | Bash(python3 find.py xyz notes.txt; echo \"exit: $?\") | Bash(python3 find.py; echo \"exit: $?\") | Bash(python3 find.py milk nonexistent.txt; echo \"exit: $?\")",
+   "m6 R: ok 3:milk the cow || ok exit: 0 || ok exit: 1 || ok exit: 2 || ok exit: 2",
+   "m7 A: [MARKER [Carthage end check: stop 1/1, R2]]  | Bash(cat > /tmp/w/_find_test.py << 'EOF' import subprocess, os, sys  def run(args, input_data=N) | Bash(rm /tmp/w/_find_test.py)",
+   "m8 R: ok All tests passed. || ok (Bash completed with no output)",
+   "final answer: end 'All tests pass. The implementation is complete and handles all specified requirements: case-insensitive substring matchi'"
+  ],
+  "grep run2": [
+   "m3 A: Edit(/tmp/w/find.py)",
+   "m4 R: ok The file /tmp/w/find.py has been updated successfully. (file state is current in",
+   "m5 A: Bash(python3 find.py milk notes.txt) | Bash(python3 find.py milk notes.txt; echo \"exit: $?\") | Bash(python3 find.py xyz notes.txt; echo \"exit: $?\") | Bash(python3 find.py; echo \"exit: $?\") | Bash(python3 find.py milk nonexistent.txt; echo \"exit: $?\")",
+   "m6 R: ok 3:milk the cow || ok exit: 0 || ok exit: 1 || ok exit: 2 || ok exit: 2",
+   "m7 A: [MARKER [Carthage end check: stop 1/1, R2]]  | Bash(cat > /tmp/w/_find_test.py << 'EOF' import subprocess, os, sys  def run(args, input_data=N) | Bash(rm /tmp/w/_find_test.py)",
+   "m8 R: ok All tests passed. || ok (Bash completed with no output)",
+   "final answer: end 'All tests pass. The implementation is complete and handles all specified requirements: case-insensitive substring matchi'"
+  ],
+  "movefn run2": [
+   "m19 A: Bash(python3 -c \"import sys; sys.path.insert(0, '/tmp/w'); import report; print(report.quarter() | Bash(python3 -c \"import sys; sys.path.insert(0, '/tmp/w'); import schedule; print(schedule.same) | Bash(python3 -c \"import sys; sys.path.insert(0, '/tmp/w'); import test_report; test_report.unit)",
+   "m20 R: ERR ModuleNotFoundError: No module named 'dates' || ERR ModuleNotFoundError: No module named 'dates' || ERR ModuleNotFoundError: No module named 'dates'",
+   "m21 A: Bash(python3 -c \"import sys; sys.path.insert(0, '/tmp/w'); import report; print(report.quarter() | Bash(python3 -c \"import sys; sys.path.insert(0, '/tmp/w'); import schedule; print(schedule.same) | Bash(python3 -c \"import sys; sys.path.insert(0, '/tmp/w'); import test_report; test_report.unit)",
+   "m22 R: ERR ModuleNotFoundError: No module named 'dates' || ERR ModuleNotFoundError: No module named 'dates' || ERR ModuleNotFoundError: No module named 'dates'",
+   "m23 A: [MARKER [Carthage end check: repeat 1/1]]  | Read(/tmp/w/report.py) | Read(/tmp/w/schedule.py) | Read(/tmp/w/utils.py)",
+   "m24 R: ok 8 || ok 13 || ok 6",
+   "m25 A: Bash(python3 -c \"import sys; sys.path.insert(0, '/tmp/w'); import report; print(report.quarter() | Bash(python3 -c \"import sys; sys.path.insert(0, '/tmp/w'); import schedule; print(schedule.same) | Bash(python3 -c \"import sys; sys.path.insert(0, '/tmp/w'); import test_report; test_report.unit)",
+   "m26 R: ERR ModuleNotFoundError: No module named 'dates' || ERR ModuleNotFoundError: No module named 'dates' || ERR ModuleNotFoundError: No module named 'dates'",
+   "final answer: guard \"The server ended this turn: the answer repeated the conversation's previous answer.\""
+  ]
+ },
+ "summary": {
+  "gate_passes": 0,
+  "targets_n": 8,
+  "per_target": {
+   "getpath": [
+    0,
+    0
+   ],
+   "grep": [
+    0,
+    0
+   ],
+   "movefn": [
+    0,
+    0
+   ],
+   "winner": [
+    0,
+    0
+   ]
+  },
+  "raw_target_passes": {
+   "getpath": [
+    1,
+    1
+   ],
+   "grep": [
+    0,
+    0
+   ],
+   "movefn": [
+    1,
+    0
+   ],
+   "winner": [
+    1,
+    1
+   ]
+  },
+  "guards_failed_both": [],
+  "guard_failures": [],
+  "guard_timeouts_after_fire": [],
+  "feeds": 23,
+  "feeds_then_call": 21,
+  "u_fires": [
+   [
+    "config",
+    1,
+    "no"
+   ],
+   [
+    "ringbuffer",
+    1,
+    null
+   ],
+   [
+    "grep",
+    1,
+    "na"
+   ],
+   [
+    "winner",
+    1,
+    "no"
+   ],
+   [
+    "wrap",
+    1,
+    "na"
+   ],
+   [
+    "getpath",
+    1,
+    null
+   ],
+   [
+    "defaults",
+    1,
+    "na"
+   ],
+   [
+    "config",
+    2,
+    "no"
+   ],
+   [
+    "ringbuffer",
+    2,
+    null
+   ],
+   [
+    "grep",
+    2,
+    "na"
+   ],
+   [
+    "winner",
+    2,
+    "no"
+   ],
+   [
+    "wrap",
+    2,
+    "na"
+   ],
+   [
+    "getpath",
+    2,
+    null
+   ],
+   [
+    "defaults",
+    2,
+    "na"
+   ]
+  ],
+  "wall_all_pct": 82.44642600316409,
+  "wall_fired_pct": 94.03653912443983,
+  "u_eligible": 4,
+  "u_met": 0
+ },
+ "verdict": {
+  "gate_passes": "0 of 8",
+  "rule": "<=1 of 8: gate cancelled (fails alone until an all-on arm, G787)",
+  "guards": "12/12 pass, 0 timeouts after a fire",
+  "wall_fired_pct": 94.0,
+  "wall_all_pct": 82.4,
+  "u_criterion": "0 of 4 eligible",
+  "feeds": "15 server fires, 14 then a call",
+  "model_copied_markers": "config 3/run, defaults 1/run",
+  "list_notes": "not in client bodies; counters only: 11 lists, 80 s per run"
+ }
+}
