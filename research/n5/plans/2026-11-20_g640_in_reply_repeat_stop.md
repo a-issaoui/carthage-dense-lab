@@ -102,7 +102,7 @@ fired on them), read from the counter and the records.
 | # | Finding | Verdict |
 |---|---|---|
 | 1 | The rule can become true on a byte inside a token; the whole token is served, so the reply may end a few bytes past the last whole copy | By design, now stated: tokens are the unit of generation, and a reply cut by max_tokens also ends on a whole token. The served reply is the one a server without the rule gives when capped at that token count (the test's comparison). |
-| 2 | The flags accept bounds below 4 copies and 256 bytes and periods up to 65,536 | By design: 4, 256 and 2,048 are measured defaults (T0), not correctness bounds, and stay tunable per model (CLAUDE.md, dynamic, never imposed). The refusals are the stated bounds: at least 2 copies, at least one byte per copy. |
+| 2 | The flags accept bounds below 4 copies and 256 bytes and periods up to 65,536 | By design: 4, 256 and 2,048 are measured defaults (T0), not correctness bounds, and stay tunable per model (AGENTS.md, dynamic, never imposed). The refusals are the stated bounds: at least 2 copies, at least one byte per copy. |
 | 3 | No test with a stop string holding bytes back when the rule fires | Test added (`test_bytes_a_stop_string_holds_back_are_served_when_the_rule_fires`): 256 bytes served, not 255. The code already flushed them. |
 | 4 | No test with the repetition inside thinking text | Open, in the G640 row. The rule reads the reply's bytes before the thinking and tool-call mapping, so thinking text is covered by construction and an unfinished thinking block takes the existing max_tokens path; the fake engine's template has no thinking block to test it with. |
 

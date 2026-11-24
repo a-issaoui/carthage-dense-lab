@@ -1,6 +1,6 @@
 # N5 G208 stage 1: engine-change predictions (2026-11-11, written before the engine edit)
 
-CLAUDE.md rule 1 (predict before changing code). The model: qwen2.5-7b-bpts (L 28, NH 28, KVH 4, D 128, G 7, H 3584,
+AGENTS.md rule 1 (predict before changing code). The model: qwen2.5-7b-bpts (L 28, NH 28, KVH 4, D 128, G 7, H 3584,
 V 152064), GTX 1650 (14 SMs, ~192 GB/s peak). Design: research/n5/plans/2026-11-11_g208_stage1_design.md (B.2, G.1-G.3).
 Every number here is [calc] (arithmetic from the code / tools/vram_model_bpts.py) unless labelled otherwise. The
 measurements that close the loop (Q5 capacity, Q6 family A/B timing, nsys / ncu) are the stage-1 queue's, not this step's.

@@ -134,7 +134,7 @@ Deferred: GPTQ-style compensation, selective W6 (0.91x [calc]). Rejected: expert
 - Register: about twenty rows look done but are open (G528, G530, G531, G534, G536, G537, G538, G603, G608, G570,
   G635, G638, G639, G645, G651, G663, G633; G493, G497, G451 without status); duplicates G475/G532,
   G618(g)/G620(e); contradictions G575 against G615(d), G496 against G637, G583 against the shipped path.
-- CLAUDE.md cites research/n5/ROADMAP.md, which does not exist. tools/vram_model_bpts.py has no KAT terms (G436).
+- AGENTS.md cites research/n5/ROADMAP.md, which does not exist. tools/vram_model_bpts.py has no KAT terms (G436).
 - Three leftover `worktree-agent-*` branches and their worktrees break the one-branch rule: remove.
 - Commit the five rows' records after scrubbing paths; README for n37/combined with the read-out.
 

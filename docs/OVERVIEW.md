@@ -92,7 +92,7 @@ files behind them (see the cited reports / result directories).
 | Peak VRAM @128 (1K / 4K) | **638 MiB** (808 / 1,144) | 570 MiB shipped |
 | Quality vs shipped | WikiText-2 ppl **+1.01%**, code/source +1.77%, task acc −0.53 / −0.07 pts, GSM8K −0.6 pts | all inside the gates |
 
-Sources: [`README.md`](../README.md) status table and [`reports/CLAUDE_QUALITY_AUDIT.md`](../reports/CLAUDE_QUALITY_AUDIT.md),
+Sources: [`README.md`](../README.md) status table and [`reports/QUALITY_AUDIT.md`](../reports/QUALITY_AUDIT.md),
 `reports/performance/*`. A faster artifact exists (+0.6%) but fails the task-accuracy CI gate; a quality artifact
 (W6 down-projections) is level-or-better on every gate at 341.6 tok/s.
 

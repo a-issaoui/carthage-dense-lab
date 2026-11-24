@@ -6,7 +6,7 @@
 // (d % 32) * (D / 32) + d / 32), with one fp16 scale per KV8_GROUP = 32 consecutive stored elements (carthage_kv8.cuh):
 //   code = clamp(rint(y / s), -127, 127),  s = fp16(absmax(group) / 127)   (symmetric, per token, head and group)
 // One scale per whole row (the first version) cost 0.028 nats and 1.1 task points on Qwen3-0.6B (reports/
-// CLAUDE_DECODE_PROFILE.md); groups of 32 stored values bound the step by the group's own absmax instead of the row's.
+// DECODE_PROFILE.md); groups of 32 stored values bound the step by the group's own absmax instead of the row's.
 // Readers (decode_attention_kv8*, PA2's tile loader, DT1) dequantise with the group's scale.
 // KV8V (CARTHAGE_KV8V=1, k8 = false): only V is INT8; K rows stay fp16 in the KV1 layout, written exactly as
 // rope_kv_kv1 writes them. Rounding K and V together cost GSM8K points, either alone did not (CARTHAGE_KV8_SIM).

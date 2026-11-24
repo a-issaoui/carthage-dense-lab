@@ -40,7 +40,7 @@ Recommended artifact: `models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.c
 | Decode at real context | 297.9 / 177.0 tok/s at context 1,024 / 4,096 (shipped 259.8 / 163.6) | same method ([raw](reports/performance/safe13_vs_shipped_ctx1024.json)) |
 | Prompt processing | 4,072 tok/s at 128 tokens, 4,454 at 512, 3,866 at 1,024, 3,041 at 2,048, 2,139 at 4,096; TTFT 31.6 ms … 1.92 s; PA2b then cut 1–4% (4K: 1.84 s) | `prefillprof`, 512-row chunks, median of 5 ([raw](reports/performance/safe13_prefill.jsonl), [PA2b A/B](reports/performance/pa2b_prefill_ab.json)) |
 | Peak VRAM | 638 MiB at context 128 (808 / 1,144 MiB at 1,024 / 4,096; shipped 570 MiB) | `decodebench` |
-| Quality vs shipped | WikiText-2 ppl **+1.01%**, source/code **+1.77%**, task accuracy −0.53 / −0.07 points (CIs inside the −2 gate), GSM8K −0.6 points (500 items) | [quality audit](reports/CLAUDE_QUALITY_AUDIT.md) |
+| Quality vs shipped | WikiText-2 ppl **+1.01%**, source/code **+1.77%**, task accuracy −0.53 / −0.07 points (CIs inside the −2 gate), GSM8K −0.6 points (500 items) | [quality audit](reports/QUALITY_AUDIT.md) |
 
 The earlier headline artifact `…-gu128all.cbin` decodes 0.6% faster (359.5 tok/s in the same paired run; 359.6 tok/s
 in its original legacy-mode measurement). However, it fails the task-accuracy gate judged on its 95% CI (−1.80 / −1.60
@@ -48,7 +48,7 @@ points, lower bounds −3.20 / −2.87), so it remains configured only as the ma
 
 A **quality option** is configured too: `…-gu128safe13-down6.cbin`, the recommended artifact with W6 down projections.
 It is level with or above shipped on every gate (GSM8K +1.0 points, source perplexity −0.06%) and decodes at
-341.6 tok/s: 6% slower than the recommended artifact, 12% faster than shipped ([quality audit §5](reports/CLAUDE_QUALITY_AUDIT.md)).
+341.6 tok/s: 6% slower than the recommended artifact, 12% faster than shipped ([quality audit §5](reports/QUALITY_AUDIT.md)).
 
 Under the project's inference-only, defined-order constraints, 400 tok/s short-context decode has no surviving measured
 candidate and 500 tok/s is closed for the tested representations; see [Limits](#limits-and-research-summary).
@@ -201,7 +201,7 @@ last row.
 - The KV cache is FP16, per layer `[slots, kv_heads, max_len, head_dim]`, in the permuted `KV1` row layout (each
   lane's dims contiguous). An INT8 cache (`CARTHAGE_KV8=1`, one scale per 32 values, read by the tiled DT1 decode
   kernel) decodes 27% faster and uses 18% less VRAM at a 4K context, but it costs 3.4 GSM8K points, so it stays an
-  opt-in candidate ([decode profile §4](reports/CLAUDE_DECODE_PROFILE.md)). Rounding K or V alone costs nothing
+  opt-in candidate ([decode profile §4](reports/DECODE_PROFILE.md)). Rounding K or V alone costs nothing
   (§4.5): `CARTHAGE_KV8V=1` keeps K in FP16 and stores only V as INT8. It passes every quality gate, including GSM8K
   (+1.0), and decodes ×1.05 / ×1.14 at 2K / 4K with 9% less VRAM at 4K; ×1.00 at 1K and ×0.98 at 128 (§4.6–4.7,
   §4.10). In batched serving (4 users) both INT8 caches now run level with FP16 (§4.11). The Qwen3-0.6B artifacts'
@@ -263,7 +263,7 @@ export CARTHAGE_PAIR_SILUFUSE=1 CARTHAGE_O_RESFUSE=1 CARTHAGE_D_RESFUSE=1 CARTHA
 Every fusion accepts any supported shape: the head works with W4 or W8, and the fused residual with hidden sizes up to
 4,096 and W4 or W8. Fusions are still chosen per model by measurement. On Qwen2.5-1.5B and 3B none clears the +1%
 paired gate (pair+SiLU measured −0.8% to −0.9%), so those artifacts run the defaults
-([decode profile](reports/CLAUDE_DECODE_PROFILE.md)). An enabled fusion that cannot serve a shape prints a one-time
+([decode profile](reports/DECODE_PROFILE.md)). An enabled fusion that cannot serve a shape prints a one-time
 notice.
 
 ## Performance
@@ -285,7 +285,7 @@ O/down projections, the main limiter, run at ~62–69%. Graph gaps are 4.5% of t
 At long context attention dominates. AS1 (exact split) adds ×1.015 / ×1.029 / ×1.043 at context 1K / 2K / 4K, and in
 isolation it then reads the FP16 cache at about 85% of DRAM bandwidth, so the remaining lever is fewer bytes. The INT8
 cache with the tiled DT1 kernel provides that (4K: 219.5 vs 177.6 tok/s), but it fails the GSM8K gate and is opt-in
-([decode profile](reports/CLAUDE_DECODE_PROFILE.md)).
+([decode profile](reports/DECODE_PROFILE.md)).
 
 ### Prompt processing and time to first token
 
@@ -303,7 +303,7 @@ once per 64-key tile. It replaced PA1, which was 85% of a 4K-token prefill. Pair
 
 PA2 is a tier-2 change. Its error against an FP64 reference equals PA1's, it is deterministic, and a row's output does
 not depend on how the prompt is chunked (prompt reuse stays exact). Its quality deltas vs PA1 are +0.0006 / +0.0029
-NLL and −0.20 / −0.33 task points, inside every gate ([prefill report](reports/CLAUDE_PREFILL_TTFT_PROFILE.md)). TTFT
+NLL and −0.20 / −0.33 task points, inside every gate ([prefill report](reports/PREFILL_TTFT_PROFILE.md)). TTFT
 here is GPU prefill plus logits transfer; it excludes tokenization and model load. PA2b (a register prefetch of the
 next K/V tile, byte-identical) then cut prefill time by 1.0 / 1.7 / 2.7 / 3.9% at 512 / 1K / 2K / 4K tokens.
 
@@ -335,7 +335,7 @@ The recommended artifact vs the shipped `qwen3-0.6b-gptq-had-v8.cbin`; every gat
 
 An ablation of the recipe chain shows where the loss comes from: the W4 V projections are nearly free, and
 group-128 gate/up in all 28 layers costs about 1.4 task points (ARC-Easy about 4) for +0.6% speed
-([quality audit](reports/CLAUDE_QUALITY_AUDIT.md)). Calibration uses WikiText-2 *train*. Evaluation uses the test
+([quality audit](reports/QUALITY_AUDIT.md)). Calibration uses WikiText-2 *train*. Evaluation uses the test
 split, the repository's own source code, pinned task data ([tools/fetch_task_data.py](tools/fetch_task_data.py)) and
 pinned GSM8K items ([tools/gsm8k_eval.py](tools/gsm8k_eval.py)).
 
@@ -360,7 +360,7 @@ its header (`recipe_5_2d`). Rebuilding the last two steps from the files here re
 | 2 | → `qwen3-0.6b-head-w4g256-v4wide13.cbin`: W4 V in layers 1, 2, 4, 5, 8, 10, 12, 13, 14, 21, 22, 25, 26 | `tools/calibrate_gptq_w4_vproj.py --layers all --mse` (`vproj_w4g64_prod_gptq_all_mse.json`) |
 | 3a | → `…-v4wide13-gu128safe13.cbin` (**recommended**): W4 g128 gate/up in layers 2, 3, 5, 6, 7, 12, 15, 19–23, 25 | `tools/calibrate_gptq_w4_mlp.py --group 128 --mse` (`mlp_w4g128_prod_gptq_all_mse.json`) |
 | 3b | → `…-v4wide13-gu128all.cbin` (max speed): W4 g128 gate/up in all layers | same calibration file |
-| 4 | 3a → `…-gu128safe13-down6.cbin` (quality option): W6 GPTQ down projections | `tools/calibrate_gptq_w4_mlp.py --bits 6 --group 64 --projections down --mse` ([command](reports/CLAUDE_QUALITY_AUDIT.md)) |
+| 4 | 3a → `…-gu128safe13-down6.cbin` (quality option): W6 GPTQ down projections | `tools/calibrate_gptq_w4_mlp.py --bits 6 --group 64 --projections down --mse` ([command](reports/QUALITY_AUDIT.md)) |
 
 ```bash
 python3 tools/make_hb_cbin.py models/cbin/qwen3-0.6b-gptq-had-v8-head4.cbin models/cbin/qwen3-0.6b-head-w4g256-prod-gptq.cbin \
@@ -410,7 +410,7 @@ needs its own quality evaluation and its own measured flag choice. The file form
 - **Compute Sanitizer** on the recommended fused configuration with PA2 and AS1 active (600- and 1,100-token
   contexts): memcheck, initcheck and synccheck report 0 errors; racecheck reports 0 hazards. The inter-block ticket
   protocols live in global memory, which racecheck does not check; they are argued valid under the PTX memory model in
-  [the audit](reports/CLAUDE_FULL_REPO_AUDIT.md).
+  [the audit](reports/FULL_REPO_AUDIT.md).
 - **Python suite**: 1,216 passed, 6 skipped by design (2026-11-03, `tools/run_suite.py`, one run on the exact
   committed tree; the 2 VRAM-pressure tests are opt-in, `CARTHAGE_TEST_VRAM_PRESSURE=1`).
 
@@ -455,10 +455,10 @@ reasons, not for durations.
 Every rejected candidate, with numbers and raw evidence, is in [docs/RESEARCH_LOG.md](docs/RESEARCH_LOG.md) and the
 2026-10 audit reports:
 
-- [full audit and fixes](reports/CLAUDE_FULL_REPO_AUDIT.md)
-- [prefill](reports/CLAUDE_PREFILL_TTFT_PROFILE.md)
-- [decode](reports/CLAUDE_DECODE_PROFILE.md)
-- [quality](reports/CLAUDE_QUALITY_AUDIT.md)
+- [full audit and fixes](reports/FULL_REPO_AUDIT.md)
+- [prefill](reports/PREFILL_TTFT_PROFILE.md)
+- [decode](reports/DECODE_PROFILE.md)
+- [quality](reports/QUALITY_AUDIT.md)
 
 The scope contract (no training, fine-tuning, distillation or learned proposers; post-training quantization allowed)
 is [docs/INFERENCE_ONLY_SCOPE.md](docs/INFERENCE_ONLY_SCOPE.md).

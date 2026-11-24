@@ -6,7 +6,7 @@
 #  1. Fail-fast: the Codex fixes' tests and the tools' tests.
 #  2. Release gate r1 --sanitize (the engine binaries changed; outputs must stay byte-identical with DT1F off).
 #  3. The stage-2 speed cells, DT1F on vs off, both models, with VRAM_KILL_MB declared (E20).
-#  4. The full suite (CLAUDE.md: on the exact tree before a merge). 5. EC1 v1 (the server changed).
+#  4. The full suite (AGENTS.md: on the exact tree before a merge). 5. EC1 v1 (the server changed).
 #  6. tools/pred_check.py on q14.json (queue 14's D8 / D9 rows, splits recomputed by E19's parser) and q15.json.
 # Invalidated by: any change to the engine sources or build (the stamps), to the models, or to tools/run_suite.py.
 cd "$(dirname "$0")/../.." || exit 1

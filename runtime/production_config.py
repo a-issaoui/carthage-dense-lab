@@ -25,12 +25,12 @@ from functools import lru_cache
 from pathlib import Path
 from typing import MutableMapping
 
-# Recommended Qwen3-0.6B artifact since 2026-10-25 (reports/CLAUDE_QUALITY_AUDIT.md): group-128 gate/up in 13
+# Recommended Qwen3-0.6B artifact since 2026-10-25 (reports/QUALITY_AUDIT.md): group-128 gate/up in 13
 # layers instead of all 28 - every quality gate passes (the all-layer version fails the task-accuracy CI gate) at
 # -0.6% decode speed. The all-layer artifact remains configured as the maximum-speed option.
 QWEN3_06B_ACCEPTED_ARTIFACT = "qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin"
 QWEN3_06B_SPEED_ARTIFACT = "qwen3-0.6b-head-w4g256-v4wide13-gu128all.cbin"
-# Quality option (2026-10-25, reports/CLAUDE_QUALITY_AUDIT.md section 5): safe13 with W6 GPTQ down projections - every
+# Quality option (2026-10-25, reports/QUALITY_AUDIT.md section 5): safe13 with W6 GPTQ down projections - every
 # gate passes against shipped (GSM8K +1.0, source perplexity -0.06%) at -6% decode speed vs safe13 (+12% vs shipped).
 QWEN3_06B_QUALITY_ARTIFACT = "qwen3-0.6b-head-w4g256-v4wide13-gu128safe13-down6.cbin"
 QWEN3_06B_ACCEPTED_ENV = {
@@ -44,7 +44,7 @@ QWEN3_06B_ACCEPTED_ENV = {
 # native/engine_forward.cu), so CARTHAGE_D_RESFUSE would only print a refusal there (N5 B2): not configured.
 QWEN3_06B_QUALITY_ENV = {k: v for k, v in QWEN3_06B_ACCEPTED_ENV.items() if k != "CARTHAGE_D_RESFUSE"}
 # The recommended artifact only (its quality gates include KV8V): INT8-V cache for engines created with max_len >= 2048,
-# else FP16 (reports/CLAUDE_DECODE_PROFILE.md section 4.14). Measurement tools pin it to FP16 unless told otherwise
+# else FP16 (reports/DECODE_PROFILE.md section 4.14). Measurement tools pin it to FP16 unless told otherwise
 # (tools/bench_stats.launch_env).
 QWEN3_06B_RECOMMENDED_ENV = {**QWEN3_06B_ACCEPTED_ENV, "CARTHAGE_KV8V": "auto"}
 
@@ -56,7 +56,7 @@ ARTIFACT_CONFIGS = {
         "env": QWEN3_06B_RECOMMENDED_ENV,
         "gpu_cc": "7.5",
         "gpu_name": "GTX 1650",
-        "evidence": "reports/CLAUDE_QUALITY_AUDIT.md",
+        "evidence": "reports/QUALITY_AUDIT.md",
     },
     "18473533fa2df6a6ef0a75b7d846cce37f8c222144e7ef378e3209d0f90e512d": {
         "name": QWEN3_06B_SPEED_ARTIFACT,
@@ -72,7 +72,7 @@ ARTIFACT_CONFIGS = {
         "env": QWEN3_06B_QUALITY_ENV,
         "gpu_cc": "7.5",
         "gpu_name": "GTX 1650",
-        "evidence": "reports/CLAUDE_QUALITY_AUDIT.md",
+        "evidence": "reports/QUALITY_AUDIT.md",
     },
 }
 

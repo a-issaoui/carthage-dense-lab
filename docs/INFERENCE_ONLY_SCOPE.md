@@ -107,4 +107,4 @@ Consequently:
   the serialized bytes and dimensions of each dense model.
 
 The live program optimizes the generic engine without claiming an unmeasured
-result. The 2026-10-24 audit (reports/CLAUDE_FULL_REPO_AUDIT.md) lists the open items.
+result. The 2026-10-24 audit (reports/FULL_REPO_AUDIT.md) lists the open items.

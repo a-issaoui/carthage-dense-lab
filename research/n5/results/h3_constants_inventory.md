@@ -34,7 +34,7 @@ Numerics column: **BI** = byte-identical, **RA** = reassociation, **PR** = preci
 |---|---|---|---|---|---|
 | `PREFILL_CHUNK` (7B) | `native/engine_bpts.h:67` | 256 | rows per 7B prefill chunk, cut at absolute multiples (CR1); plane rebuild ~84 ms + H2D ~138 ms paid per chunk | no sweep; registered as G21 (`research/n5/FIXES.md:136`) | RA (`bpts.prefill.chunking`) |
 | `FRESH_CHUNK` / `max_rows` / prefill `chunk` | `native/capi_dense.cpp:24`, `native/engine.h:92,112-117` | 512 | dense prefill chunk; activation VRAM sized R = 512 (`native/engine_load.cu:612-626`) | "the certified session's chunk"; no sweep | RA (`chunking.dense.prefill_chunk`, detcheck 2.4M/2.4M logits differ) |
-| `O19_MIN_POS` | `native/engine.h:207`; used at `native/engine_forward.cu:601` | 1024 | long_rows_ graph class: AS1 on, DT1 long parts, O19 | O19's threshold, PREREG_O19 not in this tree; AS1 measured active at 1K / 2K / 4K but never below (`reports/CLAUDE_DECODE_PROFILE.md:57-63`) | BI for AS1; RA for DT1 (parts change at the boundary; position-determined) |
+| `O19_MIN_POS` | `native/engine.h:207`; used at `native/engine_forward.cu:601` | 1024 | long_rows_ graph class: AS1 on, DT1 long parts, O19 | O19's threshold, PREREG_O19 not in this tree; AS1 measured active at 1K / 2K / 4K but never below (`reports/DECODE_PROFILE.md:57-63`) | BI for AS1; RA for DT1 (parts change at the boundary; position-determined) |
 | `GEMV_MAXM` | `kernels/carthage_qlinear.cu:381` (+ duplicates, finding 4) | 16 | GEMV vs GEMM crossover for a pass | no crossover A/B found | RA (`chunking.dense.row_class`) |
 | `GRAPH_MAX_ROWS` | `native/engine_internal.h:223` | 8 | dense CUDA graphs only for ≤ 8 rows (9-16 run eager); logits buffers 2·8·vocab (`native/engine_load.cu:621,688`) | open as A8; ROADMAP S5(b) (`docs/ROADMAP.md:204`) | BI |
 | `GEMV_KS`, `HB_GEMV_KS`, `B3_KS` | `kernels/carthage_qlinear.cu:380`, `kernels/carthage_qlinear_hb.cu:25`, `native/bpts.cu:19` | 8 | split-K slices per GEMV block | none | numerics-defining (split-K order); fixed per build |
@@ -66,8 +66,8 @@ Numerics column: **BI** = byte-identical, **RA** = reassociation, **PR** = preci
 
 | Constant | file:line | Value | Evidence | Numerics |
 |---|---|---|---|---|
-| `AS1_PARTS` | `native/engine.h:161` | 2 | P 2 vs 4: equal at 4K, P 2 better at 1K (`reports/CLAUDE_DECODE_PROFILE.md:47-65`); 0.6B only | BI |
-| `KV8V_AUTO_MIN_LEN` | `native/engine.h:174` | 2048 | KV8V −1.8% < 1K, wins from 2K (`reports/CLAUDE_DECODE_PROFILE.md:460-480`); 0.6B only, scoped by `runtime/production_config.py:47` | PR, keyed on max_len (stable) |
+| `AS1_PARTS` | `native/engine.h:161` | 2 | P 2 vs 4: equal at 4K, P 2 better at 1K (`reports/DECODE_PROFILE.md:47-65`); 0.6B only | BI |
+| `KV8V_AUTO_MIN_LEN` | `native/engine.h:174` | 2048 | KV8V −1.8% < 1K, wins from 2K (`reports/DECODE_PROFILE.md:460-480`); 0.6B only, scoped by `runtime/production_config.py:47` | PR, keyed on max_len (stable) |
 | LO cache | `native/server_main.cpp:1594`, `native/bpts_main.cpp:24`, `runtime/native_bpts.py:123` | 240 MB | R7b(3) sweep 240 / 350 / 460, certificate pins 240 (`docs/HWTUNE.md:159-170`) | RA (cached layers round on the GPU) |
 | plan LO / presets | `tools/serve_plan.py:39-45`, `:159` | 120 MB; slots × len presets | x5 presets, `trace_replay` (`tools/serve_plan.py:19-20`) | RA (finding 5) |
 | 7B K | `native/server_main.cpp:1592`, `native/capi_bpts.cpp:33` | 3 | R7b(2) K sweep K3 23.51 tok/s (`docs/HWTUNE.md:254-262`) | neutral |

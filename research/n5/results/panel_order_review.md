@@ -24,7 +24,7 @@
 3. **Stage-1 engine changes (G4, G6) have no prediction: 3 / 6.** Accepted.
    - Each stage-1 engine change now carries its hand roofline prediction. Until D5 exists, hand estimates are
      allowed if labelled as such.
-   - G6 (capture at load) also updates the VRAM model (CLAUDE.md rule 3).
+   - G6 (capture at load) also updates the VRAM model (AGENTS.md rule 3).
 4. **The cost model has no validation step: 1 / 6.** Accepted as a criterion.
    - D5 passes on predictions of measurements it was not fitted on (leave-one-out / held-out rows), not on its
      calibration rows.

@@ -318,7 +318,7 @@ class Engine {
     bool pa1_ = env_flag("CARTHAGE_PA1", true);
     // PA2 (kernels/carthage_prefill_flash.cu): tiled causal prefill attention for single-slot prompt chunks; tier 2
     // (different FP32 association from PA1, position-determined). Default since 2026-10-25: x1.14 .. x2.60 prefill
-    // at 128 .. 4,096 tokens, quality deltas inside every gate (reports/CLAUDE_PREFILL_TTFT_PROFILE.md); =0 -> PA1
+    // at 128 .. 4,096 tokens, quality deltas inside every gate (reports/PREFILL_TTFT_PROFILE.md); =0 -> PA1
     bool pa2_ = env_flag("CARTHAGE_PA2", true);
     bool rows_contiguous_ = false;  // stage_rows: every row is one slot at consecutive positions (prefill chunks)
     // AS1 (kernels/carthage_attention.cu): one-row decode attention + o-proj quantiser with each head split over
@@ -335,7 +335,7 @@ class Engine {
     // attention without sliding windows, head_dim 64 / 128 and O19 off (refused at load otherwise).
     bool kv8_ = env_flag("CARTHAGE_KV8", false);
     // KV8V (CARTHAGE_KV8V=1, tier 2): only V is INT8, K stays fp16 (no K scales). Rounding K and V together cost GSM8K
-    // points, either alone did not (reports/CLAUDE_DECODE_PROFILE.md section 4.5). At load it sets kv8_ too, so every
+    // points, either alone did not (reports/DECODE_PROFILE.md section 4.5). At load it sets kv8_ too, so every
     // KV8 path is taken with k8 = !kv8v_. CARTHAGE_KV8V=auto (the Qwen3-0.6B artifacts' configuration) resolves at load:
     // KV8V when max_len >= KV8V_AUTO_MIN_LEN and the model supports the INT8 cache, else FP16 (section 4.14).
     static constexpr int KV8V_AUTO_MIN_LEN = 2048;

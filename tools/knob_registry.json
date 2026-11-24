@@ -117,7 +117,7 @@
     "CARTHAGE_PA2": {
       "class": "production",
       "default": "1",
-      "doc": "tiled (flash) causal prefill attention for single-slot prompt chunks, tier 2; also the qwen3_5_moe gated attention above 16 rows at head dim 256 (G614 a); 0 = PA1 (reports/CLAUDE_PREFILL_TTFT_PROFILE.md)"
+      "doc": "tiled (flash) causal prefill attention for single-slot prompt chunks, tier 2; also the qwen3_5_moe gated attention above 16 rows at head dim 256 (G614 a); 0 = PA1 (reports/PREFILL_TTFT_PROFILE.md)"
     },
     "CARTHAGE_O19": {
       "class": "research",
@@ -382,12 +382,12 @@
     "CARTHAGE_KV8": {
       "class": "research",
       "default": "0",
-      "doc": "INT8 KV cache, one fp16 scale per 32 stored values (tier 2): decode x0.98 at ctx 128, x1.04 at 1K, x1.13 at 2K, x1.27 at 4K, -18% VRAM at 4K; passes NLL / task / perplexity / long-context gates but FAILS GSM8K (-3.4 pts, CI [-6.4, -0.4]); see reports/CLAUDE_DECODE_PROFILE.md sections 4 and 4.7; superseded by KV8V (every gate passes); kept for reproduction and DT1's INT8-K instantiations (N5 G125)"
+      "doc": "INT8 KV cache, one fp16 scale per 32 stored values (tier 2): decode x0.98 at ctx 128, x1.04 at 1K, x1.13 at 2K, x1.27 at 4K, -18% VRAM at 4K; passes NLL / task / perplexity / long-context gates but FAILS GSM8K (-3.4 pts, CI [-6.4, -0.4]); see reports/DECODE_PROFILE.md sections 4 and 4.7; superseded by KV8V (every gate passes); kept for reproduction and DT1's INT8-K instantiations (N5 G125)"
     },
     "CARTHAGE_KV8V": {
       "class": "accepted",
       "default": "0",
-      "doc": "INT8 V cache with fp16 K (tier 2; exclusive with CARTHAGE_KV8): 0 / 1, or auto = KV8V when the engine's max_len >= 2048 (the Qwen3-0.6B artifacts' configuration; measurement tools pin it to 0). Passes every quality gate incl. GSM8K (+1.0); decode x1.05 / x1.14 at 2K / 4K, x0.98-1.00 at 128-1K, -9% VRAM at 4K; see reports/CLAUDE_DECODE_PROFILE.md sections 4.6-4.14"
+      "doc": "INT8 V cache with fp16 K (tier 2; exclusive with CARTHAGE_KV8): 0 / 1, or auto = KV8V when the engine's max_len >= 2048 (the Qwen3-0.6B artifacts' configuration; measurement tools pin it to 0). Passes every quality gate incl. GSM8K (+1.0); decode x1.05 / x1.14 at 2K / 4K, x0.98-1.00 at 128-1K, -9% VRAM at 4K; see reports/DECODE_PROFILE.md sections 4.6-4.14"
     },
     "CARTHAGE_AS1": {
       "class": "production",

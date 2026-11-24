@@ -1,4 +1,4 @@
-"""Regression tests for the issues found by the 2026-10-24 repository audit (reports/CLAUDE_FULL_REPO_AUDIT.md)."""
+"""Regression tests for the issues found by the 2026-10-24 repository audit (reports/FULL_REPO_AUDIT.md)."""
 
 from __future__ import annotations
 

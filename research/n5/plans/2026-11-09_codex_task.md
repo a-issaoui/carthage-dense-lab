@@ -1,4 +1,4 @@
-# tools/codex_task.py - Codex as a bounded CPU-only worker (CLAUDE.md 'The engineering workflow')
+# tools/codex_task.py - Codex as a bounded CPU-only worker (AGENTS.md 'The engineering workflow')
 
 Goal: delegate a bounded implementation task to Codex in its own git worktree while the orchestrator (Claude) keeps
 working; Codex never commits or merges; the orchestrator verifies independently and decides.

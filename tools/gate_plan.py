@@ -12,14 +12,14 @@ Classes (renames count at both ends, deletions at their old path):
   tools   other tools/, scripts/, bench/, research/ code, tests/ and native/test_*: the tests that name the module
   engine  kernels/, native/ (not native/test_*), runtime/, serving/, Makefile: --tier is required, because a diff
           cannot show its own numerics (the tier is the author's claim, its gate the proof)
-Tiers (CLAUDE.md, docs/GATES.md): byte_identical = release gate against the newest frozen release (E35) + the touched area's tests; reassociation adds the
+Tiers (AGENTS.md, docs/GATES.md): byte_identical = release gate against the newest frozen release (E35) + the touched area's tests; reassociation adds the
 long-context NLL and GSM8K set C arms and the speed cells; precision adds the LM NLL A / B and the needle gates.
 The release gate runs only when a changed engine file can reach the binaries it runs (N5 E59): runtime/ (its C ABI
 case loads runtime.native_dense), the Makefile, or a prerequisite of build/carthage-native / build/libcarthage_dense.so
 in the Makefile's own database at HEAD; a native/ or kernels/ file only another target builds (carthage-server's
 server_main.cpp) does not, and serving/ (the Python twin server) is loaded by no gated binary. A native/ or kernels/
 file no target lists (an indirect include) fails closed: the gate.
---merge adds the full suite (CLAUDE.md: once, on the exact tree, before a merge) and EC1 when the server changed.
+--merge adds the full suite (AGENTS.md: once, on the exact tree, before a merge) and EC1 when the server changed.
 The register lint runs whenever research/n5/FIXES.md changes; the dispatch tests whenever the engine or
 dispatch.json does. An engine file whose diff shows no lines (binary) touches every entry that names it (fail closed).
 Exit 2 when an engine change has no --tier."""

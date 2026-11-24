@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""One deterministic Tier 1 run per lever (research/n5/plans/2026-11-09_tier1.md; CLAUDE.md 'The engineering workflow').
+"""One deterministic Tier 1 run per lever (research/n5/plans/2026-11-09_tier1.md; AGENTS.md 'The engineering workflow').
 
   python3 tools/tier1.py SPEC.json [--dry-run]
 

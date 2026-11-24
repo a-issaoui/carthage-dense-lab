@@ -7,7 +7,7 @@ A predictions file is a JSON list. Each row:
   source     the register row it comes from ("FIXES A1")
   unit       for the report
   predicted  a number, or [lo, hi] (a predicted range: the miss is measured from the nearer end)
-  tol        relative tolerance (default 0.15, the CLAUDE.md rule); 0 means exact (equality, D9's exact class)
+  tol        relative tolerance (default 0.15, the AGENTS.md rule); 0 means exact (equality, D9's exact class)
   bound      instead of predicted: "<= x" or ">= x" (a gate-style bound, e.g. an NLL delta's upper CI)
   measure    where the measurement is:
     {"kind": "wlong_tps", "run": DIR}         median over runs of 1 / median inter-token time (driver.jsonl)

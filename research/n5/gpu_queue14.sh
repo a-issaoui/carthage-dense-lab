@@ -13,7 +13,7 @@
 #  3. Release gate r1 --sanitize (byte-identical with DT1F off), before step 2: run.py times only a gated build.
 #  3b. Stage 2's prerequisite (panel review #1): the frozen speed-matrix cells (w128, w1, wlong:2048 / 4096, w2),
 #      DT1F on vs off, both models; predicted ratios in q14.json.
-#  4. The full suite (CLAUDE.md: on the exact tree before a merge).
+#  4. The full suite (AGENTS.md: on the exact tree before a merge).
 #  5. EC1 v1 validator (the server was rebuilt: engine.h changed).
 #  6. tools/pred_check.py on q14.json: predicted vs measured side by side (E12); a miss fails the queue.
 cd "$(dirname "$0")/../.." || exit 1

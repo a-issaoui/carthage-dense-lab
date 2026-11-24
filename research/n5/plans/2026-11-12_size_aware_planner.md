@@ -2,7 +2,7 @@
 
 User, 2026-11-12: "xb where x is a number and everything is calculated depend on x"; "there is even models smaller than
 0.5b so the engine need to read the model config and choose the perfect config". The project rule it implements:
-dynamic, never imposed (CLAUDE.md). Order: after G208 / GATE #1; it is the core of step 6 (every dense family).
+dynamic, never imposed (AGENTS.md). Order: after G208 / GATE #1; it is the core of step 6 (every dense family).
 
 ## Inputs (all already available)
 - Model: the .cbin header config (params x, layers L, heads, KV heads, head_dim D, hidden, vocab V, max positions,

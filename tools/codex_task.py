@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Codex as a bounded CPU-only worker (research/n5/plans/2026-11-09_codex_task.md; CLAUDE.md 'The engineering workflow').
+"""Codex as a bounded CPU-only worker (research/n5/plans/2026-11-09_codex_task.md; AGENTS.md 'The engineering workflow').
 
   python3 tools/codex_task.py TASK.json [--dry-run]     # run one task; prints one JSON result
   python3 tools/codex_task.py --cleanup TASK_ID         # remove its worktree and branch (the artifacts are kept)
@@ -95,7 +95,7 @@ def prompt(t: dict) -> str:
             "- Do not commit, do not create branches, do not touch .git: the orchestrator reviews and commits.\n"
             "- Do NOT run anything on the GPU (no CUDA binaries, no GPU tests, no nvidia-smi): the GPU is reserved; "
             "CPU-only builds and tests are fine.\n"
-            "- Follow AGENTS.md / CLAUDE.md in the repository.\n\n"
+            "- Follow AGENTS.md / AGENTS.md in the repository.\n\n"
             f"Before reporting, check each acceptance criterion:\n{li(t['acceptance_criteria'])}\n\n"
             "Report with the required JSON schema: status completed only if every criterion holds; list every file "
             "you changed, every test command you ran, and every known issue honestly.")

@@ -93,7 +93,7 @@ decode tok/s on the GTX 1650 - not the Shannon bound, not a paper's Tensor Core 
    boundary, not only the final outputs.
 3. **Performance:** end-to-end tok/s / TTFT faster on the GTX 1650, including discovery and execution overhead.
 Passing only 1 and 2 never merges. Every observation becomes a falsifiable hypothesis with a predicted cost before any
-engine code (CLAUDE.md: predict -> trace -> explain a > 15% miss). A negative result is recorded as eliminating that
+engine code (AGENTS.md: predict -> trace -> explain a > 15% miss). A negative result is recorded as eliminating that
 shortcut class for those weights.
 
 ## Steps

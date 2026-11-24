@@ -81,7 +81,7 @@ written, too long for this step's short GPU runs.
 | vram::test_pf_overlap_second_stage_is_modelled | lo_stage2_ between misc and the draft vocabulary; PF_OVERLAP=0 is 10.0 MiB less | G233, correction f | xfail |
 | vram::test_kv8v_after_load_matches_the_design_ledger | the G.2 table at PG 3, +-0.1 MiB | G.2, R1 | xfail |
 | vram::test_kv8v_capacity_candidates | 13,696 / 13,696 / 13,632 / 13,504 for PG 0 / 3 / 7 / 32 | G.2-G.3 (Q5's candidates) | xfail |
-| dispatch::test_kv8v_entry_is_tabled (8) | id, numerics class, kernel, numerics_vs, knob, engine anchor | B.2, CLAUDE.md rule 2 | xfail |
+| dispatch::test_kv8v_entry_is_tabled (8) | id, numerics class, kernel, numerics_vs, knob, engine anchor | B.2, AGENTS.md rule 2 | xfail |
 | dispatch::test_the_mode_knob_is_registered | knob classes and defaults | F.1, I.7 | xfail |
 | dispatch::test_kv8v_launches_no_fp16_reader (kv8, dt1) | nsys: PA2_kv8 + rope_kv8 + GQA draft launch; PA1 / fp16 decode / rope_kv / old draft never; the family's own kernels only | B.1, I.6 speed note, R3 R1-R7 / W1-W4 | xfail |
 | knobs::test_fp16_mode_loads_every_tiny_shape (4) | today's engine loads G 1 / 7 / 3 / D 64 tiny files | baseline of R11 | pass |

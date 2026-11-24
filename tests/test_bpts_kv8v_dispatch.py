@@ -1,4 +1,4 @@
-"""N5 G208 stage 1, tests first: the KV8V dispatch of the 7B in research/n5/dispatch.json (CLAUDE.md rule 2) and, on the
+"""N5 G208 stage 1, tests first: the KV8V dispatch of the 7B in research/n5/dispatch.json (AGENTS.md rule 2) and, on the
 GPU, the kernels that actually launch per reader family (design B.1, I.6 "nsys kernel names must show no fp16 reader").
 The entry ids and numerics classes below are the ones the design's B.2 numerics list implies (tests_first.md):
 V quantisation = precision (the mode), DT1 / PA2 vs the per-position kernels = reassociation, the PERM ring writers and
