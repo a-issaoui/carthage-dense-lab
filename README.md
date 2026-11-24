@@ -10,6 +10,24 @@ native executable, a C ABI library and a small Python ctypes wrapper.
 The repository also contains the research that produced the current Qwen3-0.6B artifacts, including many rejected
 experiments. That history is in [docs/RESEARCH_LOG.md](docs/RESEARCH_LOG.md); this README documents the engine.
 
+## What this project demonstrates
+
+Carthage is a from-scratch systems-ML project — an INT8/DP4A inference engine, a quantization toolchain, and an
+agent-evaluation harness — built for a deliberately hard target (a **4 GB, Tensor-Core-less GTX 1650**) and held to a
+falsifiable, predict-then-measure discipline. Two milestones:
+
+- **A dense W4A8 engine for Qwen3-0.6B** that decodes **+17% faster** than the shipped baseline at a **+1.0%
+  perplexity** cost — every number measured on the card and gated by bootstrap confidence intervals (see
+  [Status at a glance](#status-at-a-glance) below).
+- **A native path for a 256-expert MoE coding agent (KAT-Coder-V2.5)** that runs a **32,768-token** agent workload in
+  **3.6 GB** and decodes **~1.8× faster than llama.cpp** on the same GPU — while its current end-to-end task score
+  (20/32) still trails llama.cpp (26/32), a gap tracked openly (see **Coding agent: KAT-Coder-V2.5** below).
+
+The method is as much the point as the numbers: every change ships a written prediction (`[calc]`) and a matched
+measurement (`[measured]`), a >15% miss is a bug to explain; numerics changes pass tiered statistical gates; a
+137-entry dispatch table at 100% kernel coverage is enforced by tests; and **every finding, losses included, is
+registered with evidence.** A guided tour for readers is in **[docs/OVERVIEW.md](docs/OVERVIEW.md)**.
+
 ## Status at a glance
 
 Recommended artifact: `models/cbin/qwen3-0.6b-head-w4g256-v4wide13-gu128safe13.cbin`
@@ -34,6 +52,30 @@ It is level with or above shipped on every gate (GSM8K +1.0 points, source perpl
 
 Under the project's inference-only, defined-order constraints, 400 tok/s short-context decode has no surviving measured
 candidate and 500 tok/s is closed for the tested representations; see [Limits](#limits-and-research-summary).
+
+## Coding agent: KAT-Coder-V2.5
+
+Beyond the dense engine, Carthage gained a native path for a **coding agent**: KAT-Coder-V2.5-Dev, a `qwen3_5_moe`
+256-expert mixture-of-experts (Gated DeltaNet + gated attention, head_dim 256), served at a **32,768-token** window
+with group-64 weights and CPU-resident experts (AVX2). It is driven end-to-end by the agent harness and scored by
+E2E-2's hidden tests — the same way a plain agent run is. All numbers measured on the GTX 1650; raw rows in
+`research/n5/results/n35/stage7/` (commits `883aec73`, `f8cc64f7`).
+
+| Area | Native Carthage | llama.cpp (same GPU, same tasks) |
+| --- | --- | --- |
+| Decode throughput | **32.5 / 32.3 tok/s** | 18.3 tok/s (**~1.8× slower**) |
+| Peak VRAM @ 32,768 ctx | **3,588 MiB** (under the 3,600 cap, on 4 GB) | 3,136 MiB |
+| E2E-2 tasks solved | **20 / 32** (both runs, deterministic) | **26 / 32** (band 23.6 ± 1.6, 8 rows) |
+| Thinking | off | off |
+| First request vs reference | byte-identical on 32 / 32 | — |
+
+**Read this honestly:** the engine runs the agent **faster and inside the 4 GB budget**, but its current **task score
+(20/32) trails llama.cpp (26/32)**. The deficit is behavioural — repeated identical tool calls and loops causing 5–6
+timeouts — not a numerics or infrastructure failure, and only two native rows exist (the project's rule wants ≥3 per
+side before a firm ranking, so the ranking is provisional). Closing that gap via server-side recovery, loop-breaking
+and requirement-list experiments is the current frontier; one such experiment (the server's own requirement list)
+raised the dev score to 25/32 but **did not carry to the held-out set (7/34)**, and was recorded as "no gain" by its
+pre-registered rule. The full story is in [docs/OVERVIEW.md](docs/OVERVIEW.md).
 
 ## Quick start
 
